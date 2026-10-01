@@ -108,6 +108,7 @@ prompts/03-multiline.txt
 - 用画图 / PS / 格式工厂 另存过的
 - 图床转码过的（比如 PNG → WebP）
 - 网上随手下载、来源不明的 AI 图
+- **AVIF / HEIC 等解析库读不了的容器格式**
 
 **要求**：每张**写清它是怎么来的**，放在 `unreadable/notes.md` 里。因为"读不出的原因"决定了
 它该被判成哪一类状态（`no-metadata` / `provenance-only` / `unrecognized` / `unsupported` /
@@ -116,14 +117,23 @@ prompts/03-multiline.txt
 > 判定标准：只要这张图**不应该**被解析出生成参数，就放这里。哪怕它其实能读出来 ——
 > 那也是一个有价值的发现（说明元数据比你以为的更顽强）。
 
+**AVIF / HEIC 的特别说明**：这类文件放在这里，不用单开目录 —— 它们和"元数据被剥离"一样，
+同属"不应该读出来"，测试断言也完全相同。区别只在快照里会记录成
+`status: "unsupported"` + `container: "avif"`，而不是 `no-metadata`，一眼能分开。
+
+> 注意 `mif1` 是**通用 HEIF 品牌**：有些编码器写 AVIF 时用它当 major brand、把 `avif` 放进
+> compatible brands。`detectContainer` 已经会同时读两边并让 AVIF 优先，这条逻辑有单测覆盖。
+
 ---
 
 ## ④ `tools/` —— 其它工具出的图
 
-**要多少**：你用到的每个工具 1–2 张。
+**要多少**：你用到的每个工具 1–2 张（**可选**，不用特意去找）。
 
 A1111 系和 ComfyUI 已经有很多样本了，这里主要是**别的工具**：NovelAI、InvokeAI、SwarmUI、
 TensorArt、Civitai、LiblibAI、星流、即梦、Fooocus、Easy Diffusion……
+
+已在用的工具不需要再补 —— vendored 样本里已经覆盖了 16 个。只有**新工具**才有边际价值。
 
 **放法**：
 
@@ -136,15 +146,18 @@ tools/liblibai/
 
 ---
 
-## ⑤ `heavy/` —— 很大的 ComfyUI workflow
+## ⑤ `heavy/` —— 较大的 ComfyUI workflow
 
 **要多少**：1–2 张。
 
-**要什么样的**：custom node 特别多、`workflow` JSON 尽量大（几百 KB 以上）的图。带
-ControlNet、多 LoRA、复杂链路的更好。
+**要什么样的**：你手上节点最多的那种。日常 10–15 个节点、20 个就算非常多，那就用 20 个的。
 
-**为什么**：`rawEntries` 会把 JSON 美化后再显示，而且是**展开时才渲染**。这个设计需要一张
-真正的大图来验证 —— 小样本测不出卡顿。
+**为什么**：`rawEntries` 会把 JSON 美化后再显示，而且是**展开时才渲染**。这需要一张比日常
+更大的图来验证 —— 但"比日常大"就够了，不必刻意去找极端样本。
+
+> 已有的覆盖：vendored 样本里 `comfyui-comfyroll.png` 有 **36 个节点 / 56KB** JSON，所以
+> "大 workflow"这条路径并非空白。这里补的是**你自己工作流的真实规模**，比极端的合成样本
+> 更有参考价值。
 
 ---
 

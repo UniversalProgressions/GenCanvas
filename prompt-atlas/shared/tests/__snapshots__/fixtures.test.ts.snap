@@ -462,3 +462,24 @@ anime "
   "steps": 20,
 }
 `;
+
+exports[`fixture: other tools and heavy workflows heavy/e4dbc8b1-4c0f-4bed-aa78-c0964a86b753.png 1`] = `
+{
+  "cfg": undefined,
+  "comfyNodes": 16,
+  "container": "png",
+  "detail": undefined,
+  "hasRaw": true,
+  "model": "indexed_v1",
+  "negativeTags": 0,
+  "positiveTags": 70,
+  "promptHead": "HDR, 8K, high contrast, masterpiece, best qualit",
+  "sampler": undefined,
+  "scheduler": undefined,
+  "seed": undefined,
+  "size": "1024x1536",
+  "software": "tensorart",
+  "status": "parsed",
+  "steps": undefined,
+}
+`;

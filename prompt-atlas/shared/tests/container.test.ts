@@ -19,8 +19,22 @@ const PNG = bytes(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a);
 const JPEG = bytes(0xff, 0xd8, 0xff, 0xe0);
 const RIFF = ascii('RIFF');
 const WEBP = concat(RIFF, bytes(0, 0, 0, 0), ascii('WEBP'));
-const ISO_BOX = bytes(0, 0, 0, 0x20);
-const ftyp = (brand: string) => concat(ISO_BOX, ascii('ftyp'), ascii(brand));
+
+/** An `ftyp` box with the given major brand and no compatible brands. */
+const ftyp = (brand: string) =>
+  concat(bytes(0, 0, 0, 16), ascii('ftyp'), ascii(brand), bytes(0, 0, 0, 0));
+
+/** An `ftyp` box whose real format is declared as a compatible brand. */
+const ftypWithCompatible = (major: string, ...compatible: string[]) => {
+  const boxSize = 16 + compatible.length * 4;
+  return concat(
+    bytes(0, 0, 0, boxSize),
+    ascii('ftyp'),
+    ascii(major),
+    bytes(0, 0, 0, 0),
+    ...compatible.map((brand) => ascii(brand)),
+  );
+};
 
 describe('detectContainer', () => {
   test('recognises the containers the parser can read', () => {
@@ -36,12 +50,44 @@ describe('detectContainer', () => {
     expect(detectContainer(ftyp('avis'))).toBe('avif');
     expect(detectContainer(ftyp('heic'))).toBe('heic');
     expect(detectContainer(ftyp('heix'))).toBe('heic');
-    expect(detectContainer(ftyp('mif1'))).toBe('heic');
+    expect(detectContainer(ftyp('hevc'))).toBe('heic');
     expect(detectContainer(ascii('GIF87a'))).toBe('gif');
     expect(detectContainer(ascii('GIF89a'))).toBe('gif');
     expect(detectContainer(concat(ascii('BM'), bytes(0, 0)))).toBe('bmp');
     expect(detectContainer(bytes(0x49, 0x49, 0x2a, 0x00))).toBe('tiff');
     expect(detectContainer(bytes(0x4d, 0x4d, 0x00, 0x2a))).toBe('tiff');
+  });
+
+  test('reads the compatible brands, not just the major brand', () => {
+    // `mif1` is a generic HEIF brand, and encoders that write an AVIF with it as
+    // the major brand declare `avif` as a compatible brand. Going by the major
+    // brand alone would call this file HEIC.
+    expect(detectContainer(ftypWithCompatible('mif1', 'mif1', 'avif'))).toBe(
+      'avif',
+    );
+    expect(detectContainer(ftypWithCompatible('mif1', 'mif1', 'heic'))).toBe(
+      'heic',
+    );
+    // A bare `mif1` is a HEIF brand on its own.
+    expect(detectContainer(ftyp('mif1'))).toBe('heic');
+    // Neither brand is one we know.
+    expect(detectContainer(ftypWithCompatible('zzzz', 'miaf'))).toBe('unknown');
+  });
+
+  test('an unknown major brand is still classified by its compatible brands', () => {
+    expect(detectContainer(ftypWithCompatible('zzzz', 'avif'))).toBe('avif');
+  });
+
+  test('a box size that lies does not run past the buffer', () => {
+    // The declared size says 4096 bytes; only 20 were downloaded.
+    const truncated = concat(
+      bytes(0, 0, 0x10, 0x00),
+      ascii('ftyp'),
+      ascii('mif1'),
+      bytes(0, 0, 0, 0),
+      ascii('avif'),
+    );
+    expect(detectContainer(truncated)).toBe('avif');
   });
 
   test('reports unknown for anything else', () => {
@@ -54,7 +100,10 @@ describe('detectContainer', () => {
     expect(detectContainer(bytes(0x89, 0x50, 0x4e))).toBe('unknown');
     expect(detectContainer(bytes(0xff, 0xd8))).toBe('unknown');
     expect(detectContainer(RIFF)).toBe('unknown');
-    expect(detectContainer(concat(ISO_BOX, ascii('ftyp')))).toBe('unknown');
+    // `ftyp` reached, but the brand bytes were never downloaded.
+    expect(detectContainer(concat(bytes(0, 0, 0, 16), ascii('ftyp')))).toBe(
+      'unknown',
+    );
   });
 
   test('a RIFF container that is not WebP is unknown', () => {
