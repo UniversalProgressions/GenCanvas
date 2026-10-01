@@ -1,0 +1,198 @@
+import type { GenerationSoftware } from '../types';
+import { Result } from '../types';
+import type { EntryRecord } from '../utils/entries';
+import { trimObject } from '../utils/object';
+import type { InternalParseResult } from './types';
+
+/** Software identifiers that use A1111-compatible text format */
+type A1111Software = Extract<
+  GenerationSoftware,
+  | 'sd-webui'
+  | 'sd-next'
+  | 'forge'
+  | 'forge-classic'
+  | 'forge-neo'
+  | 'reforge'
+  | 'easy-reforge'
+  | 'civitai'
+  | 'fooocus'
+>;
+
+/**
+ * Parse A1111-format metadata from entries
+ *
+ * A1111 format is used by:
+ * - Stable Diffusion WebUI (AUTOMATIC1111)
+ * - Forge family (Forge, Forge Classic, Forge Neo, reForge, EasyReforge)
+ * - SD.Next
+ * - Civitai (A1111 text fallback)
+ *
+ * Format:
+ * ```
+ * positive prompt
+ * Negative prompt: negative prompt
+ * Steps: 20, Sampler: Euler a, Schedule type: Automatic, CFG scale: 7, ...
+ * ```
+ *
+ * @param entries - Metadata entries
+ * @param software - Pre-detected software identifier from detectSoftware()
+ * @returns Parsed metadata or error
+ */
+export function parseA1111(
+  entries: EntryRecord,
+  software: A1111Software,
+): InternalParseResult {
+  // Find parameters entry (PNG uses 'parameters', JPEG/WebP uses 'UserComment')
+  const text = entries.parameters ?? entries.UserComment;
+  if (!text) {
+    return Result.error({ type: 'unsupportedFormat' });
+  }
+
+  // Parse the text into sections
+  const { prompt, negativePrompt, settings } = parseParametersText(text);
+
+  // Parse settings key-value pairs
+  const settingsMap = parseSettings(settings);
+
+  // Extract dimensions (optional, defaults to "0x0" like SD Prompt Reader)
+  const size = settingsMap.get('Size') ?? '0x0';
+  const [width, height] = parseSize(size);
+
+  // Extract model settings
+  const modelName = settingsMap.get('Model');
+  const modelHash = settingsMap.get('Model hash');
+
+  // Extract sampling settings
+  const sampler = settingsMap.get('Sampler');
+  const scheduler = settingsMap.get('Schedule type');
+  const steps = parseNumber(settingsMap.get('Steps'));
+  const cfg = parseNumber(
+    settingsMap.get('CFG scale') ?? settingsMap.get('CFG Scale'),
+  );
+  const seed = parseNumber(settingsMap.get('Seed'));
+  const clipSkip = parseNumber(settingsMap.get('Clip skip'));
+
+  // Extract hires settings
+  const hiresScale = parseNumber(settingsMap.get('Hires upscale'));
+  const upscaler = settingsMap.get('Hires upscaler');
+  const hiresSteps = parseNumber(settingsMap.get('Hires steps'));
+  const denoise = parseNumber(settingsMap.get('Denoising strength'));
+  const hiresSize = settingsMap.get('Hires size');
+  const [hiresWidth] = parseSize(hiresSize ?? '');
+  const scale = hiresScale ?? (hiresWidth > 0 ? hiresWidth / width : undefined);
+
+  return Result.ok({
+    software,
+    prompt,
+    negativePrompt,
+    width,
+    height,
+    model: trimObject({ name: modelName, hash: modelHash }),
+    sampling: trimObject({
+      sampler,
+      scheduler,
+      steps,
+      cfg,
+      seed,
+      clipSkip,
+    }),
+    hires: trimObject({ scale, upscaler, steps: hiresSteps, denoise }),
+  });
+}
+
+/**
+ * Parse parameters text into prompt, negative prompt, and settings
+ */
+function parseParametersText(text: string): {
+  prompt: string;
+  negativePrompt: string;
+  settings: string;
+} {
+  // Find "Negative prompt:" marker
+  const negativeIndex = text.indexOf('Negative prompt:');
+
+  // Find the settings line (starts after the last newline before "Steps:")
+  const stepsIndex = text.indexOf('Steps:');
+
+  if (negativeIndex === -1 && stepsIndex === -1) {
+    // No negative prompt, no settings - just prompt
+    return { prompt: text.trim(), negativePrompt: '', settings: '' };
+  }
+
+  if (negativeIndex === -1) {
+    // No negative prompt
+    const settingsStart = text.lastIndexOf('\n', stepsIndex);
+    return {
+      prompt: text.slice(0, settingsStart).trim(),
+      negativePrompt: '',
+      settings: text.slice(settingsStart).trim(),
+    };
+  }
+
+  if (stepsIndex === -1) {
+    // No settings (unusual)
+    return {
+      prompt: text.slice(0, negativeIndex).trim(),
+      negativePrompt: text.slice(negativeIndex + 16).trim(),
+      settings: '',
+    };
+  }
+
+  // Both exist: find where negative prompt ends and settings begin
+  const settingsStart = text.lastIndexOf('\n', stepsIndex);
+
+  return {
+    prompt: text.slice(0, negativeIndex).trim(),
+    negativePrompt: text.slice(negativeIndex + 16, settingsStart).trim(),
+    settings: text.slice(settingsStart).trim(),
+  };
+}
+
+/**
+ * Parse settings line into key-value map
+ *
+ * Format: "Key1: value1, Key2: value2, ..."
+ * Note: Values may contain commas (e.g., model names), so we parse carefully
+ */
+function parseSettings(settings: string): Map<string, string> {
+  const result = new Map<string, string>();
+  if (!settings) return result;
+
+  // Guard against ReDoS with lazy quantifiers in the regex below
+  if (settings.length > 10_000) return result;
+
+  // Match "Key: value" pairs
+  // Key is word characters (including spaces before colon)
+  // Value continues until next "Key:" pattern or end
+  const regex =
+    /([A-Za-z][A-Za-z0-9 ]*?):\s*([^,]+?)(?=,\s*[A-Za-z][A-Za-z0-9 ]*?:|$)/g;
+
+  for (const match of settings.matchAll(regex)) {
+    const key = (match[1] ?? '').trim();
+    const value = (match[2] ?? '').trim();
+    result.set(key, value);
+  }
+
+  return result;
+}
+
+/**
+ * Parse "WxH" size string
+ */
+function parseSize(size: string): [number, number] {
+  const match = size.match(/(\d+)x(\d+)/);
+  if (!match) return [0, 0];
+  return [
+    Number.parseInt(match[1] ?? '0', 10),
+    Number.parseInt(match[2] ?? '0', 10),
+  ];
+}
+
+/**
+ * Parse number from string, returning undefined if invalid
+ */
+function parseNumber(value: string | undefined): number | undefined {
+  if (value === undefined) return undefined;
+  const num = Number.parseFloat(value);
+  return Number.isNaN(num) ? undefined : num;
+}

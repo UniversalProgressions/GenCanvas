@@ -1,0 +1,16 @@
+{
+  "name": "sd-metadata-workspace",
+  "private": true,
+  "packageManager": "pnpm@11.3.0",
+  "scripts": {
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
+    "markdownlint": "markdownlint --fix",
+    "prepare": "lefthook install"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "catalog:",
+    "lefthook": "^2.1.10",
+    "markdownlint-cli": "^0.49.1"
+  }
+}

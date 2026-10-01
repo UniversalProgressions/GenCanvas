@@ -1,0 +1,29 @@
+{
+  "name": "demo",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "pnpm --filter @enslo/sd-metadata build && tsc && vite build",
+    "preview": "vite preview"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.4",
+    "@vitejs/plugin-react": "^6.0.5",
+    "typescript": "catalog:",
+    "vite": "catalog:"
+  },
+  "dependencies": {
+    "@enslo/sd-metadata": "workspace:*",
+    "@mantine/core": "^9.5.1",
+    "@mantine/dropzone": "^9.5.1",
+    "@mantine/hooks": "^9.5.1",
+    "@nanostores/react": "^1.1.0",
+    "lucide-react": "^1.31.0",
+    "nanostores": "^1.4.2",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8"
+  }
+}

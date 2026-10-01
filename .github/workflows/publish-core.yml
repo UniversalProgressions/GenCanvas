@@ -1,0 +1,37 @@
+name: Publish core to npm
+
+on:
+  release:
+    types: [published]
+
+jobs:
+  publish:
+    if: startsWith(github.event.release.tag_name, 'core@')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write  # Required for Trusted Publisher OIDC authentication
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm --filter @enslo/sd-metadata build
+
+      - name: Run tests
+        run: pnpm --filter @enslo/sd-metadata test
+
+      - name: Publish to npm
+        run: npm publish --provenance --access public
+        working-directory: packages/core

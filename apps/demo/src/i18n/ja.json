@@ -1,0 +1,98 @@
+{
+  "app": {
+    "description": "AI生成画像のメタデータを抽出・表示します",
+    "liteVersion": "軽量版はこちら"
+  },
+  "dropzone": {
+    "placeholder": "PNG、JPEG、WebP画像をここにドロップ",
+    "changeHint": "クリックまたはドロップで変更",
+    "unknown": "不明",
+    "uploadLabel": "画像をアップロード",
+    "preview": "プレビュー",
+    "stealthBadge": "Stealth PNGInfo",
+    "stealthTooltip": "このメタデータは画像ピクセルに隠されていたものです（Stealth PNGInfo）。ファイル自体に通常のメタデータはありません。"
+  },
+  "results": {
+    "tabs": {
+      "parsed": "メタデータ",
+      "plaintext": "簡易表示",
+      "raw": "生データ",
+      "output": "出力"
+    },
+    "errors": {
+      "invalid": "無効な画像ファイルです",
+      "noMetadata": "メタデータが見つかりません",
+      "unrecognized": "メタデータが見つかりましたが、解析できません。生データタブを確認してください。",
+      "noRawData": "データがありません",
+      "noPlainText": "テキスト表現がありません"
+    },
+    "c2pa": {
+      "title": "Content Credentials",
+      "vendor": "生成元",
+      "aiGenerated": "AI生成",
+      "claimGenerator": "Claim generator",
+      "digitalSourceType": "Digital source type",
+      "yes": "はい",
+      "no": "いいえ"
+    }
+  },
+  "fields": {
+    "prompt": "プロンプト",
+    "negativePrompt": "ネガティブプロンプト",
+    "characterPrompts": "キャラクタープロンプト",
+    "generationSettings": "生成設定",
+    "width": "幅",
+    "height": "高さ",
+    "basic": "基本",
+    "model": "モデル",
+    "modelName": "モデル名",
+    "modelHash": "モデルハッシュ",
+    "sampling": "サンプリング",
+    "sampler": "サンプラー",
+    "scheduler": "スケジューラ",
+    "steps": "ステップ数",
+    "cfg": "CFGスケール",
+    "seed": "シード",
+    "clipSkip": "CLIPスキップ",
+    "hires": "Hires.fix",
+    "upscaler": "アップスケーラー",
+    "scale": "スケール",
+    "denoise": "デノイズ",
+    "hiresScale": "Hiresスケール",
+    "hiresSteps": "Hiresステップ数",
+    "hiresDenoise": "Hiresデノイズ",
+    "upscaleFactor": "拡大率"
+  },
+  "languageSwitcher": {
+    "label": "JA",
+    "ariaLabel": "言語を切り替え",
+    "description": "Switch to English"
+  },
+  "themeToggle": {
+    "ariaLabel": "カラーテーマを切り替え",
+    "switchToLight": "ライトモードに切り替え",
+    "switchToDark": "ダークモードに切り替え"
+  },
+  "outputTab": {
+    "metadataMode": "メタデータの扱い",
+    "modeKeep": "そのまま",
+    "modeStrip": "消す",
+    "modeEdit": "編集",
+    "metadataFormat": "メタデータ形式",
+    "metadataFormatOriginal": "オリジナル",
+    "metadataFormatA1111": "A1111",
+    "outputFormat": "出力形式",
+    "formatAnotherImage": "別の画像",
+    "selectImage": "画像を選択",
+    "saveButton": "保存",
+    "processing": "処理中...",
+    "extras": "追加パラメータ",
+    "extrasDescription": "設定行に追加するキーと値のペア",
+    "addExtra": "追加",
+    "key": "キー",
+    "value": "値",
+    "remove": "削除",
+    "preview": "プレビュー",
+    "previewEmpty": "プレビューを表示するには、少なくともプロンプトを入力してください"
+  }
+}
