@@ -1,0 +1,2 @@
+- ./no-metadata.jpg 没有原数据信息
+- ./tensorart-download.jpg 从 TensorArt 网页下载，生成参数已被站点剥离。注意：vendored 样本里品牌原生的 tensorart.png 是可以读出的，所以是下载流程剥离的，不是格式问题。

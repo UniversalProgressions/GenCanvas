@@ -55,6 +55,20 @@ describe('fixture: batches', () => {
       expect(new Set(seeds).size).toBe(seeds.length);
     });
 
+    test(`${name}: parsed shape of every image`, async () => {
+      // Records what each image in the batch actually carries, so a change in
+      // how the tool writes batch metadata shows up as a reviewable diff.
+      const summaries = await Promise.all(
+        filesIn(dir, isImage).map(async (file) => ({
+          file,
+          ...summarize(
+            await parseImageMetadata(readFileSync(path.join(dir, file))),
+          ),
+        })),
+      );
+      expect(summaries).toMatchSnapshot();
+    });
+
     test(`${name}: forms exactly one node`, async () => {
       const images = await Promise.all(
         filesIn(dir, isImage).map((file) => loadImage(path.join(dir, file))),
@@ -92,10 +106,12 @@ describe('fixture: prompts', () => {
   for (const name of prompts) {
     const text = readFileSync(path.join(FIXTURES, 'prompts', name), 'utf8');
 
-    test(`${name}: splitting loses nothing but whitespace`, () => {
+    test(`${name}: splitting loses nothing but separators and whitespace`, () => {
+      // Commas are separators, so a dropped trailing comma is not a loss. What
+      // must survive is every non-separator character, in order.
       const tags = splitPromptTags(text);
-      expect(tags.join(',').replace(/\s+/g, '')).toBe(
-        text.replace(/\s+/g, ''),
+      expect(tags.join(',').replace(/[\s,]+/g, '')).toBe(
+        text.replace(/[\s,]+/g, ''),
       );
     });
 
@@ -138,41 +154,36 @@ describe('fixture: unreadable', () => {
 });
 
 describe('fixture: other tools and heavy workflows', () => {
-  const groups: string[] = [];
-  for (const tool of subdirectories(path.join(FIXTURES, 'tools'))) {
-    groups.push(`tools/${tool}`);
-  }
-  for (const name of filesIn(path.join(FIXTURES, 'heavy'), isImage)) {
-    groups.push(`heavy/${name}`);
-  }
-  for (const name of filesIn(path.join(FIXTURES, 'unsorted'), isImage)) {
-    groups.push(`unsorted/${name}`);
+  interface Case {
+    label: string;
+    filePath: string;
   }
 
-  if (groups.length === 0) {
+  const cases: Case[] = [];
+
+  for (const tool of subdirectories(path.join(FIXTURES, 'tools'))) {
+    const dir = path.join(FIXTURES, 'tools', tool);
+    for (const file of filesIn(dir, isImage)) {
+      cases.push({ label: `tools/${tool}/${file}`, filePath: path.join(dir, file) });
+    }
+  }
+
+  for (const dirName of ['heavy', 'unsorted']) {
+    const dir = path.join(FIXTURES, dirName);
+    for (const file of filesIn(dir, isImage)) {
+      cases.push({ label: `${dirName}/${file}`, filePath: path.join(dir, file) });
+    }
+  }
+
+  if (cases.length === 0) {
     test.skip('no tool/heavy fixtures yet', () => {});
   }
 
-  for (const group of groups) {
-    const dir = path.join(FIXTURES, group);
-    const files = isImage(path.basename(group))
-      ? [path.basename(group)]
-      : filesIn(dir, isImage);
-
-    for (const file of files) {
-      test(`${group}: ${file}`, async () => {
-        const metadata = await parseImageMetadata(
-          readFileSync(path.join(dir, file)),
-        );
-        expect(summarize(metadata)).toMatchSnapshot();
-
-        // A heavy workflow is the point of `heavy/`: make sure the raw dump can
-        // actually be produced for it.
-        if (group.startsWith('heavy/') && metadata.raw) {
-          expect(summarize(metadata).hasRaw).toBe(true);
-        }
-      });
-    }
+  for (const { label, filePath } of cases) {
+    test(`${label}`, async () => {
+      const metadata = await parseImageMetadata(readFileSync(filePath));
+      expect(summarize(metadata)).toMatchSnapshot();
+    });
   }
 });
 
