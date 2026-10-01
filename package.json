@@ -4,6 +4,10 @@
   "type": "module",
   "private": true,
   "workspaces": ["prompt-atlas/*"],
+  "scripts": {
+    "test": "cd prompt-atlas/shared && bun test && cd ../app && bun run test && bun run test:browser",
+    "check": "cd prompt-atlas/app && bun run check"
+  },
   "devDependencies": {
     "@types/bun": "latest"
   },

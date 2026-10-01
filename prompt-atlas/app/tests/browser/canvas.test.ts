@@ -3,7 +3,9 @@ import { flushSync, mount, unmount } from 'svelte';
 import type { AtlasBatch, AtlasImage } from 'prompt-atlas-shared';
 import AtlasCanvas from '../../src/lib/canvas/AtlasCanvas.svelte';
 import {
+  EDGE_TYPE_DERIVED,
   NODE_TYPE_GENERATION,
+  type AtlasEdge,
   type AtlasNode,
 } from '../../src/lib/canvas/types';
 
@@ -56,13 +58,23 @@ function makeNode(
   };
 }
 
+function makeEdge(source: string, target: string): AtlasEdge {
+  return {
+    id: `${source}-${target}`,
+    type: EDGE_TYPE_DERIVED,
+    source,
+    target,
+    data: { note: '' },
+  };
+}
+
 let host: HTMLElement | undefined;
 let mounted: ReturnType<typeof mount> | undefined;
 
 /** Cards are 200px wide; anything above that keeps them clear of each other. */
 const NODE_SPACING = 260;
 
-function mountCanvas(nodes: AtlasNode[]): void {
+function mountCanvas(nodes: AtlasNode[], edges: AtlasEdge[] = []): void {
   host = document.createElement('div');
   host.style.width = '1200px';
   host.style.height = '800px';
@@ -79,7 +91,7 @@ function mountCanvas(nodes: AtlasNode[]): void {
 
   mounted = mount(AtlasCanvas, {
     target: host,
-    props: { nodes: spaced, edges: [], onskipped: () => {}, onselect: () => {} },
+    props: { nodes: spaced, edges, onskipped: () => {}, onselect: () => {} },
   });
   flushSync();
 }
@@ -150,6 +162,75 @@ describe('connection handles', () => {
     }
 
     expect(probes.filter((probe) => !probe.hit)).toEqual([]);
+  });
+});
+
+describe('zoom compensation', () => {
+  test('keeps handles and edges the same size on screen when zoomed out', async () => {
+    mountCanvas([makeNode('a'), makeNode('b')], [makeEdge('a', 'b')]);
+    await settle();
+
+    const zoom = () =>
+      new DOMMatrixReadOnly(
+        getComputedStyle(
+          document.querySelector('.svelte-flow__viewport')!,
+        ).transform,
+      ).a;
+
+    const handleWidth = () =>
+      document
+        .querySelector('.svelte-flow__node[data-id="a"] .svelte-flow__handle.source')!
+        .getBoundingClientRect().width;
+
+    // The stroke is authored in user units, so what matters is the width after
+    // the viewport has scaled it.
+    const strokeOnScreen = () => {
+      const path = document.querySelector('.svelte-flow__edge path')!;
+      return parseFloat(getComputedStyle(path).strokeWidth) * zoom();
+    };
+
+    const before = { zoom: zoom(), handle: handleWidth(), stroke: strokeOnScreen() };
+
+    // Through the canvas's own control, so the viewport changes the way it does
+    // in the app rather than by reaching into library internals.
+    const zoomOut = document.querySelector<HTMLButtonElement>(
+      '.svelte-flow__controls-zoomout',
+    )!;
+    for (let step = 0; step < 4; step += 1) {
+      zoomOut.click();
+      await settle(1);
+    }
+
+    const after = { zoom: zoom(), handle: handleWidth(), stroke: strokeOnScreen() };
+
+    // Without this the rest could pass on an unchanged viewport.
+    expect(after.zoom).toBeLessThan(before.zoom * 0.6);
+
+    // The handle's whole box is counter-scaled, dot and grab area together.
+    expect(after.handle).toBeCloseTo(before.handle, 0);
+    // And the edge's stroke stays a hairline rather than fading to nothing.
+    expect(after.stroke).toBeCloseTo(before.stroke, 0);
+  });
+});
+
+describe('edges into a turning point', () => {
+  test('are drawn in the pivot colour, unlike an ordinary edge', async () => {
+    mountCanvas(
+      [makeNode('a'), makeNode('pivot', { pivot: true }), makeNode('c')],
+      [makeEdge('a', 'pivot'), makeEdge('pivot', 'c')],
+    );
+    await settle();
+
+    const strokes = [
+      ...document.querySelectorAll<SVGPathElement>('.svelte-flow__edge path'),
+    ].map((path) => getComputedStyle(path).stroke);
+
+    // Three nodes, two edges: one arrives at the turning point and one leaves it.
+    // Only the arrival is the jump worth marking, and the flag is read off the
+    // target node rather than stored on the edge.
+    expect(
+      strokes.filter((stroke) => stroke === resolveToken('--pivot')),
+    ).toHaveLength(1);
   });
 });
 
