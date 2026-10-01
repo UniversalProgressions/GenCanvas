@@ -27,6 +27,10 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 .cache
 *.tsbuildinfo
 
+# vitest scratch space: failure screenshots and attachments, regenerated on each
+# failing run. Useful to look at, never to commit.
+.vitest/
+
 # IntelliJ based IDEs
 .idea
 
