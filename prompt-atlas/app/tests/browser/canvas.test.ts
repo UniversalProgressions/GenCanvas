@@ -4,6 +4,7 @@ import { userEvent } from 'vitest/browser';
 import type { AtlasBatch, AtlasImage } from 'prompt-atlas-shared';
 import App from '../../src/App.svelte';
 import AtlasCanvas from '../../src/lib/canvas/AtlasCanvas.svelte';
+import { ownLocal } from '../../src/lib/canvas/assets';
 import {
   EDGE_TYPE_DERIVED,
   NODE_TYPE_GENERATION,
@@ -19,10 +20,6 @@ import {
  * instead of synthesising drag/drop. Everything here needs a real layout engine
  * and real hit testing, which is exactly what the bugs in this app needed.
  */
-
-/** A 1x1 transparent GIF, so the cover `<img>` is not a broken image. */
-const PIXEL =
-  'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
 /** A 1x1 PNG, as bytes: a real image the parser can recognise as a container. */
 const PIXEL_PNG_BASE64 =
@@ -43,15 +40,18 @@ function pixelPngBytes(extra = 0): Uint8Array<ArrayBuffer> {
 }
 
 function makeImage(batchId: string, index: number): AtlasImage {
-  return {
+  const name = `${batchId}-${index}.png`;
+  const image: AtlasImage = {
     id: `${batchId}-${index}`,
-    fileName: `${batchId}-${index}.png`,
-    fileSize: 1024,
-    lastModified: 0,
-    fileHash: `${batchId}-${index}`,
-    objectUrl: PIXEL,
+    asset: { hash: `${batchId}-${index}`, name, size: 1024 },
     metadata: { status: 'no-metadata', container: 'png' },
   };
+
+  // Own the bytes the way ingest does, so the cover is a real image of a real
+  // size: a broken `<img>` changes the card's layout, and the layout is half of
+  // what this lane is for.
+  ownLocal(image, new File([pixelPngBytes()], name, { type: 'image/png' }));
+  return image;
 }
 
 function makeBatch(id: string, imageCount: number): AtlasBatch {
@@ -220,6 +220,23 @@ function describeElement(element: Element | null): string {
   const suffix = className ? `.${className.split(/\s+/).join('.')}` : '';
   return `${element.tagName.toLowerCase()}${suffix}`;
 }
+
+describe('a node cover', () => {
+  test('renders the bytes the drop brought', async () => {
+    mountCanvas([makeNode('a')]);
+    await settle();
+
+    const cover = document.querySelector<HTMLImageElement>('.card .cover');
+    expect(cover).not.toBeNull();
+
+    // The URL has to resolve to real bytes. A resolver that returned a path nobody
+    // serves yet would leave a broken image inside a card that still measures
+    // correctly — which no other test in this file would notice, because the card's
+    // size comes from CSS rather than from the image.
+    expect(cover!.src).toMatch(/^blob:/);
+    await expect.poll(() => cover!.naturalWidth).toBeGreaterThan(0);
+  });
+});
 
 describe('connection handles', () => {
   test('are hit-testable across their whole width', async () => {

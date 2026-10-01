@@ -11,7 +11,7 @@ describe('buildBatches', () => {
     ]);
 
     expect(batches).toHaveLength(1);
-    expect(batches[0]?.images.map((image) => image.fileName)).toEqual([
+    expect(batches[0]?.images.map((image) => image.asset.name)).toEqual([
       'a.png',
       'b.png',
       'c.png',
@@ -26,7 +26,7 @@ describe('buildBatches', () => {
       makeImage({ fileName: 'earlier.png', params: makeParams({ seed: 2 }) }),
     ]);
 
-    expect(batches[0]?.images.map((image) => image.fileName)).toEqual([
+    expect(batches[0]?.images.map((image) => image.asset.name)).toEqual([
       'earlier.png',
       'later.png',
       'unknown.png',
@@ -45,7 +45,7 @@ describe('buildBatches', () => {
     const [reference, outlier] = batches;
     expect(reference?.images).toHaveLength(3);
     expect(reference?.issues).toEqual([]);
-    expect(outlier?.images.map((image) => image.fileName)).toEqual(['odd.png']);
+    expect(outlier?.images.map((image) => image.asset.name)).toEqual(['odd.png']);
     expect(outlier?.issues).toEqual([
       {
         code: 'params-differ',
@@ -86,11 +86,13 @@ describe('buildBatches', () => {
       { code: 'unverified-batch' },
     ]);
 
-    const plain = batches.find((batch) => batch.images[0]?.fileName === 'plain.png');
+    const plain = batches.find(
+      (batch) => batch.images[0]?.asset.name === 'plain.png',
+    );
     expect(plain?.issues).toEqual([{ code: 'no-metadata' }]);
 
     const provenance = batches.find(
-      (batch) => batch.images[0]?.fileName === 'chatgpt.png',
+      (batch) => batch.images[0]?.asset.name === 'chatgpt.png',
     );
     expect(provenance?.issues).toEqual([
       { code: 'provenance-only', detail: 'openai' },

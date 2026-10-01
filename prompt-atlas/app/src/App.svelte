@@ -1,7 +1,7 @@
 <script lang="ts">
     import type { SkippedFile } from "prompt-atlas-shared";
     import AtlasCanvas from "./lib/canvas/AtlasCanvas.svelte";
-    import { releaseBatches } from "./lib/canvas/ingest";
+    import { releaseBatches } from "./lib/canvas/assets";
     import { SKIPPED_REASON_KEYS } from "./lib/canvas/issues";
     import type {
         AtlasEdge,

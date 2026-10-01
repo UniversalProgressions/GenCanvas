@@ -264,7 +264,7 @@ describe('fixture: comparison of two nodes', () => {
     // Every ordered pair, so each direction of each prompt diff is checked.
     for (const before of images) {
       for (const after of images) {
-        const label = `${before.fileName} -> ${after.fileName}`;
+        const label = `${before.asset.name} -> ${after.asset.name}`;
         const comparison = compareParams(before.params, after.params);
 
         if (!before.params || !after.params) {

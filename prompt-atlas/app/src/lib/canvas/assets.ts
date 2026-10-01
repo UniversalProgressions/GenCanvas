@@ -1,0 +1,67 @@
+import type { AtlasBatch, AtlasImage } from "prompt-atlas-shared";
+
+/**
+ * The browser's own handles on an image: the object URL that renders it, and the
+ * `File` it came from while the bytes still have no home on disk.
+ *
+ * Deliberately not on `AtlasImage`. That type describes what is on disk, and a
+ * project opened from a file has a path and *no bytes in the browser at all* — so
+ * the browser's half is kept here, keyed by image id, with one lifecycle instead of
+ * a URL and a `File` leaking into a model that has to be serialisable.
+ *
+ * An image with no entry is one the backend can serve, and its URL is derived from
+ * the asset hash instead.
+ */
+interface LocalImage {
+    /** `URL.createObjectURL` handle. Owning it means revoking it. */
+    url: string;
+    /** The dropped file, kept so a save can upload bytes that have no home yet. */
+    file: File;
+}
+
+const locals = new Map<string, LocalImage>();
+
+/** Take ownership of the bytes of a freshly ingested image. */
+export function ownLocal(image: AtlasImage, file: File): void {
+    locals.set(image.id, { url: URL.createObjectURL(file), file });
+}
+
+/**
+ * What to point an `<img>` at.
+ *
+ * A dropped image is rendered from a blob URL. Anything else is served by the
+ * backend under the asset's hash, which is also what lets a cover stream in lazily
+ * without the app ever holding the bytes. (That route arrives with the backend;
+ * today every image in the atlas is a local one.)
+ */
+export function displayUrl(image: AtlasImage): string {
+    return locals.get(image.id)?.url ?? `/api/asset/${image.asset.hash}`;
+}
+
+/**
+ * The bytes behind an image, when this session still has them.
+ *
+ * No reader yet: saving is what will call it, to upload an image that has never
+ * been written anywhere.
+ */
+export function localFile(image: AtlasImage): File | undefined {
+    return locals.get(image.id)?.file;
+}
+
+/**
+ * Let go of every image in the given batches.
+ *
+ * Revoking the URL is what releases the bytes: while it exists, the browser holds
+ * the blob in memory for it, so an unrevoked URL is a leak that no profiler will
+ * attribute to the atlas.
+ */
+export function releaseBatches(batches: AtlasBatch[]): void {
+    for (const batch of batches) {
+        for (const image of batch.images) {
+            const local = locals.get(image.id);
+            if (!local) continue;
+            URL.revokeObjectURL(local.url);
+            locals.delete(image.id);
+        }
+    }
+}

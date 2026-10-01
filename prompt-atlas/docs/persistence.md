@@ -66,7 +66,10 @@ asks for a **name**, not a path; "save elsewhere" is a separate action.
 - On-disk name: `<original-name>-<first 8 hex>.<ext>` → `render-0001-71c480df.png`.
   Readable, and unique unless two different files share both a name and a hash
   prefix; the full hash lives in the JSON either way.
-- Implemented: `shared/src/atlas/hash.ts`.
+- Implemented: `shared/src/atlas/hash.ts`, and `AtlasAsset` in `shared/src/atlas/types.ts`.
+  The browser's own handles on an image — its object URL, and the `File` it came from
+  while the bytes have no home on disk — live in the app (`canvas/assets.ts`), keyed by
+  image id, so the shared model holds nothing that cannot be written to a project file.
 
 **One algorithm, wherever the bytes are.** Ingest used to hash in the browser with a
 hand-rolled FNV-1a + djb2 pair while the server was to use something else. That is

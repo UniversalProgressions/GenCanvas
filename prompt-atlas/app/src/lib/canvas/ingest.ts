@@ -7,6 +7,7 @@ import {
   hashBytes,
   parseImageMetadata,
 } from 'prompt-atlas-shared';
+import { ownLocal } from './assets';
 
 export interface IngestResult {
   batches: AtlasBatch[];
@@ -66,17 +67,17 @@ export async function ingestFiles(
 
     // Never throws: unsupported or corrupt files come back as a status.
     const metadata = await parseImageMetadata(bytes);
-    images.push({
+    const image: AtlasImage = {
       id: createId('img'),
-      fileName: file.name,
-      fileSize: file.size,
-      lastModified: file.lastModified,
-      fileHash,
-      objectUrl: URL.createObjectURL(file),
+      // Only what is known so far: a dropped file has bytes and a name, but no
+      // location of its own. `path` and `mtime` are filled in when it is saved.
+      asset: { hash: fileHash, name: file.name, size: file.size },
       metadata,
       params: metadata.params,
       seed: metadata.params?.sampling.seed,
-    });
+    };
+    ownLocal(image, file);
+    images.push(image);
   }
 
   return { batches: buildBatches(images), skipped };
@@ -86,16 +87,9 @@ export async function ingestFiles(
 export function seenHashes(batches: AtlasBatch[]): Set<string> {
   const hashes = new Set<string>();
   for (const batch of batches) {
-    for (const image of batch.images) hashes.add(image.fileHash);
+    for (const image of batch.images) hashes.add(image.asset.hash);
   }
   return hashes;
-}
-
-/** Release every object URL owned by the given batches. */
-export function releaseBatches(batches: AtlasBatch[]): void {
-  for (const batch of batches) {
-    for (const image of batch.images) URL.revokeObjectURL(image.objectUrl);
-  }
 }
 
 /**

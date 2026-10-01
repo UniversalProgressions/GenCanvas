@@ -21,7 +21,7 @@
     );
 
     function nameOf(node: AtlasNode | undefined): string {
-        return node?.data.batch.images[0]?.fileName ?? "?";
+        return node?.data.batch.images[0]?.asset.name ?? "?";
     }
 </script>
 

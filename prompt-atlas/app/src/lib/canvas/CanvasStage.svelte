@@ -15,7 +15,8 @@
     import { canConnect } from "./connections";
     import DerivedEdge from "./DerivedEdge.svelte";
     import GenerationNode from "./GenerationNode.svelte";
-    import { ingestFiles, releaseBatches, seenHashes } from "./ingest";
+    import { ingestFiles, seenHashes } from "./ingest";
+    import { releaseBatches } from "./assets";
     import { batchTone } from "./issues";
     import {
         CARD_HALF_HEIGHT,

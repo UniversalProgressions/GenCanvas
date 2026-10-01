@@ -45,11 +45,7 @@ export async function loadImage(filePath: string): Promise<AtlasImage> {
   const metadata = await parseImageMetadata(readFileSync(filePath));
   return {
     id: fileName,
-    fileName,
-    fileSize: 0,
-    lastModified: 0,
-    fileHash: fileName,
-    objectUrl: '',
+    asset: { hash: fileName, name: fileName, size: 0 },
     params: metadata.params,
     seed: metadata.params?.sampling.seed,
     metadata,

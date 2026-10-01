@@ -1,10 +1,10 @@
 /// <reference types="node" />
 import { readFile } from 'node:fs/promises';
 import { describe, expect, test, vi } from 'vitest';
+import { releaseBatches, displayUrl } from '../../src/lib/canvas/assets';
 import {
   formatSeeds,
   ingestFiles,
-  releaseBatches,
   seenHashes,
 } from '../../src/lib/canvas/ingest';
 
@@ -118,7 +118,7 @@ describe('ingestFiles', () => {
     expect(image.params).toEqual(image.metadata.params);
     expect(image.seed).toBe(image.metadata.params?.sampling.seed);
     expect(typeof image.seed).toBe('number');
-    expect(image.objectUrl).toMatch(/^blob:/);
+    expect(displayUrl(image)).toMatch(/^blob:/);
 
     releaseBatches(batches);
   });
@@ -153,7 +153,7 @@ describe('seenHashes', () => {
     expect(hashes.size).toBe(2);
     for (const batch of batches) {
       for (const image of batch.images) {
-        expect(hashes.has(image.fileHash)).toBe(true);
+        expect(hashes.has(image.asset.hash)).toBe(true);
       }
     }
     expect(hashes.has('not-a-hash')).toBe(false);
@@ -170,7 +170,7 @@ describe('releaseBatches', () => {
       new Set(),
     );
     const urls = batches.flatMap((batch) =>
-      batch.images.map((image) => image.objectUrl),
+      batch.images.map((image) => displayUrl(image)),
     );
 
     releaseBatches(batches);

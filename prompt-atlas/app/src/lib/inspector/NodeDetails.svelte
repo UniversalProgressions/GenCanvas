@@ -5,6 +5,7 @@
         softwareLabels,
     } from "prompt-atlas-shared";
     import { summarizeComparison } from "../canvas/comparison";
+    import { displayUrl } from "../canvas/assets";
     import { formatSeeds } from "../canvas/ingest";
     import { issueDetail, issueLabel, issueTone } from "../canvas/issues";
     import type { AtlasEdge, AtlasNode, AtlasSelection } from "../canvas/types";
@@ -62,7 +63,7 @@
                 const other = nodes.find((item) => item.id === pickOther(edge));
                 return {
                     edgeId: edge.id,
-                    otherName: other?.data.batch.images[0]?.fileName ?? "?",
+                    otherName: other?.data.batch.images[0]?.asset.name ?? "?",
                     note: edge.data?.note?.trim() ?? "",
                     summary: summarizeComparison(
                         compareParams(
@@ -148,11 +149,11 @@
                     class="thumb"
                     class:active={index === currentIndex}
                     onclick={() => (currentIndex = index)}
-                    title={item.fileName}
+                    title={item.asset.name}
                 >
                     <img
-                        src={item.objectUrl}
-                        alt={item.fileName}
+                        src={displayUrl(item)}
+                        alt={item.asset.name}
                         draggable="false"
                     />
                 </button>
@@ -165,9 +166,9 @@
     <div class="field">
         <span class="subtitle">{t("inspector.file")}</span>
         <div class="file">
-            <span class="name" title={image.fileName}>{image.fileName}</span>
+            <span class="name" title={image.asset.name}>{image.asset.name}</span>
             <span class="meta">
-                {formatBytes(image.fileSize)}{#if image.seed !== undefined}
+                {formatBytes(image.asset.size)}{#if image.seed !== undefined}
                     · seed {image.seed}{/if}
             </span>
         </div>

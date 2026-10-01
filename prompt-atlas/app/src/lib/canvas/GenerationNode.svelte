@@ -3,6 +3,7 @@
     import type { NodeProps } from "@xyflow/svelte";
     import { softwareLabels } from "prompt-atlas-shared";
     import { t } from "../i18n/index.svelte";
+    import { displayUrl } from "./assets";
     import { issueDetail, issueLabel, issueTone } from "./issues";
     import type { AtlasNode } from "./types";
 
@@ -57,9 +58,9 @@
     {#if cover}
         <img
             class="cover"
-            src={cover.objectUrl}
-            alt={cover.fileName}
-            title={cover.fileName}
+            src={displayUrl(cover)}
+            alt={cover.asset.name}
+            title={cover.asset.name}
             draggable="false"
         />
     {/if}

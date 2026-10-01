@@ -79,13 +79,10 @@ export function makeImage(
   } = {},
 ): AtlasImage {
   const params = options.params;
+  const name = options.fileName ?? 'image.png';
   return {
     id: options.id ?? options.fileName ?? 'image',
-    fileName: options.fileName ?? 'image.png',
-    fileSize: 1024,
-    lastModified: 0,
-    fileHash: options.fileName ?? 'image',
-    objectUrl: '',
+    asset: { hash: options.fileName ?? 'image', name, size: 1024 },
     params,
     seed: options.seed ?? params?.sampling.seed,
     metadata: makeMetadata({
