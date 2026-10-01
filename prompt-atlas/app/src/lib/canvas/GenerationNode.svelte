@@ -1,28 +1,40 @@
 <script lang="ts">
-    import { Handle, Position } from "@xyflow/svelte";
+    import { Handle, Position, useStore } from "@xyflow/svelte";
     import type { NodeProps } from "@xyflow/svelte";
     import { softwareLabels } from "prompt-atlas-shared";
     import { t } from "../i18n/index.svelte";
-    import { formatSeeds } from "./ingest";
     import { issueDetail, issueLabel, issueTone } from "./issues";
     import type { AtlasNode } from "./types";
 
     let { data, selected }: NodeProps<AtlasNode> = $props();
 
+    const store = useStore();
+
+    /**
+     * Handles live inside the zoomed viewport, so their grab area shrinks on
+     * screen as you zoom out. Counter-scale it by the current zoom — clamped, so
+     * a zoomed-out graph does not end up with grab areas piled on top of each
+     * other — while the visible dot keeps its size.
+     */
+    const GRAB_LIMIT = 3;
+    const grabScale = $derived(
+        Math.min(GRAB_LIMIT, Math.max(1, 1 / store.viewport.zoom)),
+    );
+
     const batch = $derived(data.batch);
     const cover = $derived(batch.images[0]);
-    const seeds = $derived(
-        batch.images
-            .map((image) => image.seed)
-            .filter((seed): seed is number => seed !== undefined),
-    );
     const softwareLabel = $derived(
         batch.software ? softwareLabels[batch.software] : undefined,
     );
     const note = $derived(data.note?.trim() ?? "");
 </script>
 
-<article class="card" class:selected>
+<article
+    class="card"
+    class:selected
+    class:pivot={data.pivot}
+    style:--atlas-handle-grab={grabScale}
+>
     <Handle type="target" position={Position.Left} class="atlas-handle" />
     <Handle type="source" position={Position.Right} class="atlas-handle" />
 
@@ -75,11 +87,6 @@
             <span class="count">
                 {t("node.imageCount", { count: batch.images.length })}
             </span>
-            {#if seeds.length > 0}
-                <span class="seeds"
-                    >{t("node.seedRange", { seeds: formatSeeds(seeds) })}</span
-                >
-            {/if}
         </div>
 
         {#if softwareLabel || batch.issues.length > 0}
@@ -125,6 +132,29 @@
     }
 
     /*
+     * A turning point has to be findable while zoomed out, so it gets its own
+     * colour rather than another thin outline. The border and the tinted footer
+     * carry it; selection keeps its purple ring, and the rule below keeps the
+     * border teal so a selected pivot still reads as a pivot.
+     */
+    .card.pivot {
+        border-color: var(--pivot);
+    }
+
+    .card.pivot.selected {
+        border-color: var(--pivot);
+        /* Pivots keep the teal border even while selected, so selection needs a
+           ring strong enough to read against it — the soft one alone disappears. */
+        box-shadow:
+            0 0 0 2px var(--accent),
+            var(--shadow);
+    }
+
+    .card.pivot .meta {
+        background: var(--pivot-soft);
+    }
+
+    /*
      * The handle element belongs to the <Handle> child component, so it does not
      * carry this component's scope class — it has to be styled globally, with
      * the library class included so the override actually wins.
@@ -137,6 +167,20 @@
         transition:
             background 0.15s ease,
             border-color 0.15s ease;
+    }
+
+    /*
+     * The visible dot stays small, but the grab area does not have to shrink with
+     * it. A pseudo-element rather than a child element on purpose: it hit-tests
+     * as the handle itself, whereas a child would become the event target and the
+     * library's connection logic would no longer see the handle.
+     */
+    :global(.svelte-flow__handle.atlas-handle)::before {
+        content: "";
+        position: absolute;
+        inset: -5px;
+        border-radius: 50%;
+        transform: scale(var(--atlas-handle-grab, 1));
     }
 
     :global(.svelte-flow__handle.atlas-handle:hover) {
@@ -172,12 +216,6 @@
 
     .count {
         font-weight: 600;
-    }
-
-    .seeds {
-        font-family: var(--mono);
-        font-size: 11px;
-        color: var(--text-dim);
     }
 
     .badge {
@@ -229,7 +267,7 @@
     }
 
     .mark.pivot {
-        color: var(--accent);
+        color: var(--pivot);
     }
 
     .mark.note {

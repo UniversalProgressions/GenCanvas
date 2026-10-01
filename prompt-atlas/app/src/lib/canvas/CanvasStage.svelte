@@ -109,12 +109,13 @@
     });
 
     /**
-     * One minimap square per node, carrying that batch's worst tone, so a batch
-     * with a problem is findable without hovering every card. The library types
-     * this callback against the base `Node`, hence reading `data` back out.
+     * One minimap square per node. A turning point takes the fill, because that
+     * is the thing worth spotting while zoomed out and a thin outline was not
+     * enough to find it; otherwise the fill carries the batch's worst tone.
      */
     function minimapNodeColor(node: Node): string {
-        const { batch } = node.data as AtlasNodeData;
+        const { batch, pivot } = node.data as AtlasNodeData;
+        if (pivot) return "var(--pivot)";
         switch (batchTone(batch)) {
             case "danger":
                 return "var(--danger)";
@@ -126,16 +127,23 @@
     }
 
     /**
-     * The second channel on the minimap: fill says how healthy a batch is, the
-     * outline says whether a new direction began here. Two independent facts,
-     * so they get two independent channels instead of competing for one.
+     * The outline carries health, so the two facts stay independent: a turning
+     * point that also failed to parse is teal *and* ringed in amber.
      *
-     * Non-pivots get a transparent outline, which is why the width can stay at
-     * the library's default — the prop only takes a number, not a function.
+     * The width stays at the library's default because `nodeStrokeWidth` only
+     * takes a number, not a function — unmarked nodes return a transparent
+     * stroke instead, which is invisible at any width.
      */
     function minimapNodeStroke(node: Node): string {
-        const { pivot } = node.data as AtlasNodeData;
-        return pivot ? "var(--accent)" : "transparent";
+        const { batch } = node.data as AtlasNodeData;
+        switch (batchTone(batch)) {
+            case "danger":
+                return "var(--danger)";
+            case "warn":
+                return "var(--warn)";
+            default:
+                return "transparent";
+        }
     }
 
     /**
