@@ -45,7 +45,7 @@ export async function ingestFiles(
       continue;
     }
 
-    let bytes: Uint8Array;
+    let bytes: Uint8Array<ArrayBuffer>;
     try {
       bytes = new Uint8Array(await file.arrayBuffer());
     } catch {
@@ -53,7 +53,11 @@ export async function ingestFiles(
       continue;
     }
 
-    const fileHash = hashBytes(bytes);
+    // SHA-256 of the bytes we already read for parsing. Async, and therefore the
+    // one identity a file ever has: the same value the server computes from the
+    // same bytes, so a file already in a saved project is recognised here and now
+    // rather than after a round trip.
+    const fileHash = await hashBytes(bytes);
     if (seen.has(fileHash)) {
       skipped.push({ fileName: file.name, reason: 'duplicate' });
       continue;
