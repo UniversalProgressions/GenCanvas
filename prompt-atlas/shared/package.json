@@ -1,11 +1,18 @@
 {
   "name": "prompt-atlas-shared",
-  "module": "index.ts",
+  "module": "src/index.ts",
+  "types": "src/index.ts",
   "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
   "devDependencies": {
     "@types/bun": "latest"
   },
   "peerDependencies": {
     "typescript": "^7"
+  },
+  "dependencies": {
+    "@enslo/sd-metadata": "^3.3.0"
   }
 }

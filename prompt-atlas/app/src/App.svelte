@@ -1,89 +1,234 @@
-<script>
-  import svelteLogo from './assets/svelte.svg'
-  import viteLogo from './assets/vite.svg'
-  import heroImg from './assets/hero.png'
-  import Counter from './lib/Counter.svelte'
+<script lang="ts">
+    import type { SkippedFile } from "prompt-atlas-shared";
+    import AtlasCanvas from "./lib/canvas/AtlasCanvas.svelte";
+    import { releaseBatches } from "./lib/canvas/ingest";
+    import { SKIPPED_REASON_KEYS } from "./lib/canvas/issues";
+    import type { AtlasNode } from "./lib/canvas/types";
+    import { i18n, setLocale, t } from "./lib/i18n/index.svelte";
+
+    /**
+     * `$state.raw` for the node list: Svelte Flow syncs the bound array by
+     * reassigning it, and the nodes carry File-backed batches we do not want
+     * deep-proxied.
+     */
+    let nodes = $state.raw<AtlasNode[]>([]);
+    let skipped = $state<SkippedFile[]>([]);
+
+    function handleSkipped(files: SkippedFile[]) {
+        skipped = [...skipped, ...files];
+    }
+
+    function clear() {
+        releaseBatches(nodes.map((node) => node.data.batch));
+        nodes = [];
+        skipped = [];
+    }
 </script>
 
-<section id="center">
-  <div class="hero">
-    <img src={heroImg} class="base" width="170" height="179" alt="" />
-    <img src={svelteLogo} class="framework" alt="Svelte logo" />
-    <img src={viteLogo} class="vite" alt="Vite logo" />
-  </div>
-  <div>
-    <h1>Get started</h1>
-    <p>Edit <code>src/App.svelte</code> and save to test <code>HMR</code></p>
-  </div>
-  <Counter />
-</section>
+<div class="app">
+    <header>
+        <div class="brand">
+            <h1>Prompt Atlas</h1>
+            <p>{t("app.tagline")}</p>
+        </div>
 
-<div class="ticks"></div>
+        <div class="actions">
+            <span class="count"
+                >{t("app.nodeCount", { count: nodes.length })}</span
+            >
 
-<section id="next-steps">
-  <div id="docs">
-    <svg class="icon" role="presentation" aria-hidden="true">
-      <use href="/icons.svg#documentation-icon"></use>
-    </svg>
-    <h2>Documentation</h2>
-    <p>Your questions, answered</p>
-    <ul>
-      <li>
-        <a href="https://vite.dev/" target="_blank" rel="noreferrer">
-          <img class="logo" src={viteLogo} alt="" />
-          Explore Vite
-        </a>
-      </li>
-      <li>
-        <a href="https://svelte.dev/" target="_blank" rel="noreferrer">
-          <img class="button-icon" src={svelteLogo} alt="" />
-          Learn more
-        </a>
-      </li>
-    </ul>
-  </div>
-  <div id="social">
-    <svg class="icon" role="presentation" aria-hidden="true">
-      <use href="/icons.svg#social-icon"></use>
-    </svg>
-    <h2>Connect with us</h2>
-    <p>Join the Vite community</p>
-    <ul>
-      <li>
-        <a href="https://github.com/vitejs/vite" target="_blank" rel="noreferrer">
-          <svg class="button-icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#github-icon"></use>
-          </svg>
-          GitHub
-        </a>
-      </li>
-      <li>
-        <a href="https://chat.vite.dev/" target="_blank" rel="noreferrer">
-          <svg class="button-icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#discord-icon"></use>
-          </svg>
-          Discord
-        </a>
-      </li>
-      <li>
-        <a href="https://x.com/vite_js" target="_blank" rel="noreferrer">
-          <svg class="button-icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#x-icon"></use>
-          </svg>
-          X.com
-        </a>
-      </li>
-      <li>
-        <a href="https://bsky.app/profile/vite.dev" target="_blank" rel="noreferrer">
-          <svg class="button-icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#bluesky-icon"></use>
-          </svg>
-          Bluesky
-        </a>
-      </li>
-    </ul>
-  </div>
-</section>
+            <div class="locale">
+                <button
+                    class:active={i18n.locale === "zh"}
+                    onclick={() => setLocale("zh")}>中文</button
+                >
+                <button
+                    class:active={i18n.locale === "en"}
+                    onclick={() => setLocale("en")}>EN</button
+                >
+            </div>
 
-<div class="ticks"></div>
-<section id="spacer"></section>
+            <button class="clear" onclick={clear} disabled={nodes.length === 0}>
+                {t("app.clear")}
+            </button>
+        </div>
+    </header>
+
+    <main>
+        <AtlasCanvas bind:nodes onskipped={handleSkipped} />
+    </main>
+
+    {#if skipped.length > 0}
+        <aside class="skipped">
+            <div class="skipped-head">
+                <strong>{t("skipped.title", { count: skipped.length })}</strong>
+                <button
+                    onclick={() => (skipped = [])}
+                    aria-label={t("skipped.dismiss")}
+                >
+                    ×
+                </button>
+            </div>
+            <ul>
+                {#each skipped as file, index (index)}
+                    <li>
+                        <span class="name" title={file.fileName}
+                            >{file.fileName}</span
+                        >
+                        <span class="reason"
+                            >{t(SKIPPED_REASON_KEYS[file.reason])}</span
+                        >
+                    </li>
+                {/each}
+            </ul>
+        </aside>
+    {/if}
+</div>
+
+<style>
+    .app {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+        overflow: hidden;
+    }
+
+    header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 10px 16px;
+        background: var(--surface);
+        border-bottom: 1px solid var(--border);
+        flex: none;
+    }
+
+    h1 {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 600;
+        letter-spacing: 0.2px;
+    }
+
+    .brand p {
+        margin: 1px 0 0;
+        font-size: 12px;
+        color: var(--text-dim);
+    }
+
+    .actions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .count {
+        font-size: 12px;
+        color: var(--text-dim);
+    }
+
+    .locale {
+        display: flex;
+        border: 1px solid var(--border);
+        border-radius: 7px;
+        overflow: hidden;
+    }
+
+    .locale button {
+        padding: 3px 9px;
+        font-size: 12px;
+        background: transparent;
+        border: 0;
+        cursor: pointer;
+        color: var(--text-dim);
+    }
+
+    .locale button.active {
+        background: var(--accent-soft);
+        color: var(--accent);
+    }
+
+    .clear {
+        padding: 4px 10px;
+        font-size: 12px;
+        background: var(--surface-2);
+        border: 1px solid var(--border);
+        border-radius: 7px;
+        cursor: pointer;
+    }
+
+    .clear:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+    }
+
+    main {
+        position: relative;
+        flex: 1;
+        min-height: 0;
+    }
+
+    .skipped {
+        position: absolute;
+        right: 16px;
+        bottom: 16px;
+        width: 300px;
+        max-height: 40vh;
+        display: flex;
+        flex-direction: column;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        box-shadow: var(--shadow);
+        overflow: hidden;
+        font-size: 12px;
+    }
+
+    .skipped-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 8px 10px;
+        border-bottom: 1px solid var(--border);
+        background: var(--warn-soft);
+        color: var(--warn);
+    }
+
+    .skipped-head button {
+        background: transparent;
+        border: 0;
+        font-size: 16px;
+        line-height: 1;
+        cursor: pointer;
+        color: inherit;
+    }
+
+    .skipped ul {
+        margin: 0;
+        padding: 4px 0;
+        list-style: none;
+        overflow-y: auto;
+    }
+
+    .skipped li {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 3px 10px;
+    }
+
+    .name {
+        font-family: var(--mono);
+        font-size: 11px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .reason {
+        flex: none;
+        color: var(--text-dim);
+    }
+</style>

@@ -1,0 +1,52 @@
+/**
+ * Shared domain logic for the toolbox.
+ *
+ * Deliberately free of DOM types and Svelte imports so the Elysia server can
+ * reuse it: everything here takes bytes and returns plain data.
+ */
+
+// ---------------------------------------------------------------------------
+// Metadata reading
+// ---------------------------------------------------------------------------
+
+export {
+  READABLE_CONTAINERS,
+  detectContainer,
+  isReadableContainer,
+} from './metadata/container';
+export type { ContainerFormat, ReadableContainer } from './metadata/container';
+export { parseImageMetadata } from './metadata/parse';
+export type {
+  GenerationParams,
+  MetadataStatus,
+  ParsedMetadata,
+} from './metadata/types';
+
+// ---------------------------------------------------------------------------
+// Batch grouping
+// ---------------------------------------------------------------------------
+
+export { buildBatches, createId } from './atlas/group';
+export { hashBytes } from './atlas/hash';
+export {
+  VOLATILE_PARAM_KEYS,
+  diffParams,
+  flattenParams,
+  paramsFingerprint,
+} from './atlas/params';
+export type { FlatParam } from './atlas/params';
+export type {
+  AtlasBatch,
+  AtlasImage,
+  AtlasIssue,
+  AtlasIssueCode,
+  ParamDifference,
+  SkippedFile,
+} from './atlas/types';
+
+// ---------------------------------------------------------------------------
+// Re-exported from the metadata library, so the app never imports it directly
+// ---------------------------------------------------------------------------
+
+export { c2paVendorLabels, softwareLabels } from '@enslo/sd-metadata';
+export type { GenerationSoftware } from '@enslo/sd-metadata';

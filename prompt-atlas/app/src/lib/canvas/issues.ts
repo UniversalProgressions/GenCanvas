@@ -1,0 +1,93 @@
+import {
+  type AtlasIssue,
+  type AtlasIssueCode,
+  type SkippedFile,
+  c2paVendorLabels,
+} from 'prompt-atlas-shared';
+import { type MessageKey, t } from '../i18n/index.svelte';
+
+const LABEL_KEYS = {
+  'no-metadata': 'issue.no-metadata',
+  'provenance-only': 'issue.provenance-only',
+  'unsupported-format': 'issue.unsupported-format',
+  'unrecognized-metadata': 'issue.unrecognized-metadata',
+  corrupt: 'issue.corrupt',
+  'unverified-batch': 'issue.unverified-batch',
+  'params-differ': 'issue.params-differ',
+} as const satisfies Record<AtlasIssueCode, MessageKey>;
+
+const DETAIL_KEYS = {
+  'no-metadata': 'issue.no-metadata.detail',
+  'provenance-only': 'issue.provenance-only.detail',
+  'unsupported-format': 'issue.unsupported-format.detail',
+  'unrecognized-metadata': 'issue.unrecognized-metadata.detail',
+  corrupt: 'issue.corrupt.detail',
+  'unverified-batch': 'issue.unverified-batch.detail',
+  'params-differ': 'issue.params-differ.detail',
+} as const satisfies Record<AtlasIssueCode, MessageKey>;
+
+export const SKIPPED_REASON_KEYS = {
+  'not-an-image': 'skipped.reason.not-an-image',
+  duplicate: 'skipped.reason.duplicate',
+  'read-failed': 'skipped.reason.read-failed',
+} as const satisfies Record<SkippedFile['reason'], MessageKey>;
+
+export type IssueTone = 'neutral' | 'warn' | 'danger';
+
+export function issueLabel(issue: AtlasIssue): string {
+  switch (issue.code) {
+    case 'unsupported-format':
+      return t(LABEL_KEYS['unsupported-format'], {
+        format: issue.container.toUpperCase(),
+      });
+    case 'params-differ':
+      return t(LABEL_KEYS['params-differ'], {
+        count: issue.differences.length,
+      });
+    default:
+      return t(LABEL_KEYS[issue.code]);
+  }
+}
+
+/** Tooltip text; for `params-differ` it lists the actual differences. */
+export function issueDetail(issue: AtlasIssue): string {
+  if (issue.code === 'params-differ') {
+    const lines = issue.differences.map(
+      (difference) =>
+        `${difference.label}: ${difference.before ?? '—'} → ${difference.after ?? '—'}`,
+    );
+    return [t(DETAIL_KEYS['params-differ']), ...lines].join('\n');
+  }
+  if (issue.code === 'provenance-only') {
+    return t(DETAIL_KEYS['provenance-only'], {
+      vendor: vendorLabel(issue.detail),
+    });
+  }
+  if (issue.code === 'corrupt') {
+    return t(DETAIL_KEYS.corrupt, { detail: issue.detail ?? '—' });
+  }
+  return t(DETAIL_KEYS[issue.code]);
+}
+
+export function issueTone(issue: AtlasIssue): IssueTone {
+  switch (issue.code) {
+    case 'corrupt':
+      return 'danger';
+    case 'unsupported-format':
+    case 'unrecognized-metadata':
+    case 'params-differ':
+      return 'warn';
+    default:
+      return 'neutral';
+  }
+}
+
+function vendorLabel(vendor: string | undefined): string {
+  if (!vendor) return '—';
+  const known: Record<string, string | undefined> = {
+    openai: c2paVendorLabels.openai,
+    google: c2paVendorLabels.google,
+    unknown: c2paVendorLabels.unknown,
+  };
+  return known[vendor] ?? vendor;
+}

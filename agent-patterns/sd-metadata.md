@@ -7,39 +7,64 @@ Source of truth: `repos/sd-metadata/packages/core/` (vendored, read-only).
 - Runs in browsers and Node.js alike
 - `packages/lite/` is vendored but **not used** in this project
 
+> [!IMPORTANT]
+> **The vendored source is `main`, which is AHEAD of the published npm release.**
+> We depend on published **3.3.0**, which has no `parse()` and no `stealth` flag —
+> those exist only on `main`. Before using anything below, confirm it exists in
+> `node_modules/@enslo/sd-metadata/dist/index.d.ts`. Verify, don't assume.
+
 ## Public API
 
 | Export | Kind | Use |
 | --- | --- | --- |
-| `parse` | async | **Preferred reader.** Reads metadata, then falls back to a Stealth PNGInfo scan |
-| `read` | sync | Deprecated. Cheap synchronous read, no stealth scan |
+| `read` | sync | **The only reader in 3.3.0.** Reads metadata from chunks |
+| `parse` | async | ⚠️ **Unreleased** (`main` only). `read()` + Stealth PNGInfo pixel recovery |
 | `stringify` | sync | Formats a `ParseResult` or metadata into A1111-style text |
 | `formatRaw` | sync | Formats unrecognized raw metadata as text |
 | `embed` / `write` | sync | Writing metadata back (not used yet) |
 | `softwareLabels` | const | `software` id → human-readable label |
 | `c2paVendorLabels` | const | C2PA vendor id → label |
 
+Deprecated aliases still exported: `writeAsWebUI`, `formatAsWebUI`.
+
 Input is always `Uint8Array | ArrayBuffer`.
 
-## Pattern: cheap read first, stealth as fallback
+## Where the metadata actually lives
 
-`parse()` decodes full pixel data when chunk metadata is missing, which is
-expensive. In a UI that ingests many dropped files, try the sync read first and
-only pay for the stealth scan when there is nothing to show:
+| Tool family | Container | Location |
+| --- | --- | --- |
+| A1111 / Forge / reForge / SD.Next | PNG | **`iTXt`** chunk, keyword `parameters` |
+| ComfyUI | PNG | **`tEXt`** chunks, keywords `prompt` (API graph) + `workflow` (UI graph) |
+| A1111 family | JPEG / WebP | Exif `UserComment` (WebP: `EXIF` RIFF chunk) |
+
+The PNG chunk type differs per tool — A1111 uses `iTXt`, ComfyUI uses `tEXt`.
+When hand-parsing PNG chunks (e.g. in a test fixture), handle **both**.
+
+## Pattern: read once, sniff the container yourself
+
+`read()` reports every failure as either `invalid` or `unrecognized`, and
+`invalid` is ambiguous — it means *both* "this PNG is corrupt" and "this is an
+AVIF, which I cannot read". Sniff the magic bytes first so the UI can tell the
+user which of the two it is:
 
 ```ts
-import { parse, read } from '@enslo/sd-metadata';
+import { read } from '@enslo/sd-metadata';
 
-async function readMetadata(file: File) {
-  const bytes = await file.arrayBuffer(); // File → ArrayBuffer, once
-  const quick = read(bytes);
-  if (quick.status === 'success') return quick;
-
-  // Nothing readable in the chunks — try recovering Stealth PNGInfo.
-  const recovered = await parse(bytes);
-  return recovered.status === 'success' ? recovered : quick;
+// See prompt-atlas/shared/src/metadata/parse.ts for the real implementation.
+const result = read(await file.arrayBuffer());
+switch (result.status) {
+  case 'success':      /* metadata + raw */ break;
+  case 'c2pa':         /* provenance only, NO generation params */ break;
+  case 'empty':        /* valid image, nothing embedded */ break;
+  case 'unrecognized': /* raw present, no parser matched */ break;
+  case 'invalid':      /* corrupt, OR an unsupported container */ break;
 }
 ```
+
+When `main` is eventually released, the upgrade is: keep `read()` for the cheap
+path and only `await parse()` when it returns something other than `success`,
+so the expensive full-pixel stealth scan is paid for only when there is nothing
+to show.
 
 ## The five `ParseResult` statuses
 
@@ -120,17 +145,14 @@ our own A1111 infotext parser or ComfyUI graph walker.**
 
 ```ts
 read(bytes, {
-  strict: true,                      // dimensions from metadata only (no header fallback)
-  decodePixels: async (data, fmt) => // inject a WebP pixel decoder (Node.js only)
-    null,                            //  browsers use WebCodecs/canvas automatically
+  strict: true, // dimensions from metadata only (no header fallback)
 });
 ```
 
-- The stealth scan runs only for **PNG and WebP**, and only when chunk metadata
-  produced nothing.
-- PNG stealth pixels are decoded by the library itself; WebP needs a platform
-  decoder (browsers provide one). In Node.js, supply `decodePixels` or the WebP
-  stealth scan is skipped.
+- `strict` is the **only** option in 3.3.0. `decodePixels` (for WebP stealth
+  recovery outside browsers) arrives with the unreleased `parse()`.
+- When `width`/`height` are `0` in the metadata and `strict` is false, the
+  library falls back to reading the image header.
 
 ## Display
 
