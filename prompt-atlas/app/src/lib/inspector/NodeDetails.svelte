@@ -166,7 +166,8 @@
     <div class="field">
         <span class="subtitle">{t("inspector.file")}</span>
         <div class="file">
-            <span class="name" title={image.asset.name}>{image.asset.name}</span>
+            <span class="name" title={image.asset.name}>{image.asset.name}</span
+            >
             <span class="meta">
                 {formatBytes(image.asset.size)}{#if image.seed !== undefined}
                     · seed {image.seed}{/if}
