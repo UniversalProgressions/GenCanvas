@@ -9,13 +9,26 @@ side by side as Bun workspace packages under `prompt-atlas/`.
 
 | Path | Package | Stack |
 | --- | --- | --- |
-| `prompt-atlas/app` | `prompt-atlas-app` | Svelte 5 + Vite 8 (Svelte Flow to be added) |
+| `prompt-atlas/app` | `prompt-atlas-app` | Svelte 5 + Vite 8 + Svelte Flow |
 | `prompt-atlas/server` | `prompt-atlas-server` | Elysia on Bun |
 | `prompt-atlas/shared` | `prompt-atlas-shared` | Shared TypeScript, consumed by both |
 
 `prompt-atlas` is a graph-based exploration journal for prompt and
 Stable Diffusion parameter tuning: dropped images become nodes, and the
 parameter changes between them are recorded along the edges.
+
+## Dependencies with a pattern file
+
+Some dependencies in this project have behaviour that is not obvious from their
+public API, and that cost real time to establish. Each has a note in
+`agent-patterns/` — read the relevant one **before** writing code against that
+dependency.
+
+| Dependency | Read first | Covers |
+| --- | --- | --- |
+| `@enslo/sd-metadata` | `agent-patterns/sd-metadata.md` | Where each tool family stores metadata; the published-vs-vendored API gap; the deliberate AVIF gap |
+| `@xyflow/svelte` (Svelte Flow) | `agent-patterns/svelte-flow.md` | Creation hooks vs notifications, delete/cleanup and theme props whose documented defaults are wrong, viewport behaviour on resize |
+
 
 ## Vendored Repositories
 
@@ -45,7 +58,5 @@ Vendored `@enslo/sd-metadata` — reads and writes generation metadata embedded 
 AI-generated images (AUTOMATIC1111, ComfyUI, the Forge family, SD.Next, NovelAI,
 and more).
 
-- Read `agent-patterns/sd-metadata.md` before writing any code that touches AI
-  image metadata.
 - Treat `repos/sd-metadata/packages/core/` as the source of truth for behaviour.
 - The `lite` package is vendored for reference only and is **not** used here.
