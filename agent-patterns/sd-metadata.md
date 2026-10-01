@@ -168,6 +168,74 @@ softwareLabels[metadata.software]; // 'Stable Diffusion WebUI', 'ComfyUI', 'Forg
   Forge Classic, Forge Neo, reForge, EasyReforge, SD WebUI, SD.Next, Civitai,
   HuggingFace Space, Easy Diffusion, Fooocus, Ruined Fooocus, Draw Things.
 
+## Known gap: AVIF — deliberately deferred
+
+**Do not add AVIF support without re-reading this.** The gap is real and known,
+not an oversight.
+
+AVIF is a primary format for this project's author (it is the smallest per image,
+so a fixed budget buys more generations), and Forge Neo exports it natively. The
+library cannot read it, so such files are reported as `unsupported` — which is
+honest about what we read, but **it is not "no metadata"**.
+
+The parameters are there, in the AVIF's `Exif` item as an Exif **UserComment**,
+**UTF-16 encoded**, in exactly the same infotext format as the PNG/WebP samples.
+`test-fixtures/unreadable/02216-378126113.avif` is a real Forge Neo 2.29 export
+proving it: `strings -el <file>` prints the whole parameter line, including
+`Version: neo-2.29`.
+
+Two separate costs, and they are not equal:
+
+1. **Container parsing** — walk the ISO BMFF boxes (`iinf`, `iloc`) to find the
+   Exif item, parse the TIFF header, read tag `0x9286`, decode UTF-16. This part
+   is bounded and well understood. Forge Neo writes one known shape.
+2. **Reusing a text parser** — the extracted text still needs an A1111 infotext
+   parser, and the library does not export one. Options are to write our own
+   (which this project deliberately avoids) or to wrap the Exif bytes in a
+   minimal JPEG and hand that to `read()`. Neither is free.
+3. **ComfyUI's plugin sprawl** — the real blocker, and it is measurable. ComfyUI
+   does not export AVIF natively; several community plugins do, and each may place
+   metadata differently. This is not a fear, it is the current situation in a
+   format the library *already fully supports*. Of the ComfyUI WebP samples in
+   `repos/sd-metadata/samples/webp/`, five writers use **four** different
+   conventions for the same node graph:
+
+   | Writer | Where the graph lives |
+   | --- | --- |
+   | `SaveAnimatedWEBP` (built-in) | `Exif Make` + `Exif Model` |
+   | `save-image-extended` | `Exif ImageDescription` + `Exif Make` |
+   | `saveimage-plus` | `Exif UserComment` |
+   | `comfy-image-saver` | **nowhere** — the WebP holds only the A1111 line |
+   | `saveimagewithmetadata` | **nowhere** — the WebP holds only the A1111 line |
+
+   AVIF sits downstream of a plugin ecosystem that has not converged on one
+   convention for formats it already writes.
+
+When this becomes a priority, the sensible order is: Forge Neo's shape first
+(one known case, covers the author's main WebUI workflow, and there is already a
+fixture), then ComfyUI plugins one at a time as samples arrive. WebP is the
+interim format in the meantime, and it is already well covered.
+
+### WebP as the interim format — one caveat
+
+WebP is not the thing that loses data; the writer is. Two consequences for this
+project:
+
+- **Forge Neo → WebP is safe.** Native export, full parameter set, real seeds.
+  Verified on the author's own data: `test-fixtures/batches/forge-hires-batch4/`
+  is four WebPs written by Forge Neo 2.29 and they group into exactly one node.
+- **ComfyUI → WebP depends on the save node.** `saveimage-plus`,
+  `save-image-extended` and the built-in `SaveAnimatedWEBP` embed the node graph
+  in WebP and survive intact. `comfy-image-saver` and `saveimagewithmetadata`
+  embed **only** an A1111 `parameters` line, so the graph is absent, `software`
+  is detected as `sd-webui`, and the seed falls back to whatever that line says —
+  which in the sampled files is a placeholder `Seed: 0`, not the real seed.
+
+For a journal whose whole point is going back to a workflow, that is the
+difference between a usable archive and a dead end. If WebP archiving of ComfyUI
+output is ever formalized here, check which save node is in use first.
+
+
 ## Where to look when this file is not enough
 
 | Question | File |
