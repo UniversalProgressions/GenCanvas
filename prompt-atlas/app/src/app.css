@@ -5,6 +5,7 @@
   --text: #1c1b22;
   --text-dim: #6b6375;
   --border: #e2e2e8;
+  --edge: #a8adb8;
   --accent: #7c3aed;
   --accent-soft: rgba(124, 58, 237, 0.1);
   --warn: #b45309;
@@ -33,6 +34,7 @@
     --text: #eceaf2;
     --text-dim: #9a94a8;
     --border: #2e2e39;
+    --edge: #565667;
     --accent: #a78bfa;
     --accent-soft: rgba(167, 139, 250, 0.16);
     --warn: #fbbf24;

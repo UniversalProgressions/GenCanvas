@@ -2,14 +2,19 @@
     import { SvelteFlowProvider } from "@xyflow/svelte";
     import type { SkippedFile } from "prompt-atlas-shared";
     import CanvasStage from "./CanvasStage.svelte";
-    import type { AtlasNode } from "./types";
+    import type { AtlasEdge, AtlasNode } from "./types";
 
     interface Props {
         nodes: AtlasNode[];
+        edges: AtlasEdge[];
         onskipped: (files: SkippedFile[]) => void;
     }
 
-    let { nodes = $bindable([]), onskipped }: Props = $props();
+    let {
+        nodes = $bindable([]),
+        edges = $bindable([]),
+        onskipped,
+    }: Props = $props();
 </script>
 
 <!--
@@ -18,5 +23,5 @@
   an element *outside* `<SvelteFlow>` (the library's props have no drop events).
 -->
 <SvelteFlowProvider>
-    <CanvasStage bind:nodes {onskipped} />
+    <CanvasStage bind:nodes bind:edges {onskipped} />
 </SvelteFlowProvider>

@@ -28,6 +28,10 @@ export type {
 
 export { buildBatches, createId } from './atlas/group';
 export { hashBytes } from './atlas/hash';
+export { compareParams } from './atlas/compare';
+export type { ParamsComparison } from './atlas/compare';
+export { diffPromptTags, isTagDiffEmpty, splitPromptTags } from './atlas/prompt';
+export type { TagDiff } from './atlas/prompt';
 export {
   VOLATILE_PARAM_KEYS,
   diffParams,

@@ -3,15 +3,16 @@
     import AtlasCanvas from "./lib/canvas/AtlasCanvas.svelte";
     import { releaseBatches } from "./lib/canvas/ingest";
     import { SKIPPED_REASON_KEYS } from "./lib/canvas/issues";
-    import type { AtlasNode } from "./lib/canvas/types";
+    import type { AtlasEdge, AtlasNode } from "./lib/canvas/types";
     import { i18n, setLocale, t } from "./lib/i18n/index.svelte";
 
     /**
-     * `$state.raw` for the node list: Svelte Flow syncs the bound array by
-     * reassigning it, and the nodes carry File-backed batches we do not want
+     * `$state.raw` for the graph arrays: Svelte Flow syncs bound arrays by
+     * reassigning them, and the nodes carry File-backed batches we do not want
      * deep-proxied.
      */
     let nodes = $state.raw<AtlasNode[]>([]);
+    let edges = $state.raw<AtlasEdge[]>([]);
     let skipped = $state<SkippedFile[]>([]);
 
     function handleSkipped(files: SkippedFile[]) {
@@ -21,6 +22,7 @@
     function clear() {
         releaseBatches(nodes.map((node) => node.data.batch));
         nodes = [];
+        edges = [];
         skipped = [];
     }
 </script>
@@ -34,7 +36,8 @@
 
         <div class="actions">
             <span class="count"
-                >{t("app.nodeCount", { count: nodes.length })}</span
+                >{t("app.nodeCount", { count: nodes.length })}{#if edges.length >
+                    0} · {t("app.edgeCount", { count: edges.length })}{/if}</span
             >
 
             <div class="locale">
@@ -48,14 +51,18 @@
                 >
             </div>
 
-            <button class="clear" onclick={clear} disabled={nodes.length === 0}>
+            <button
+                class="clear"
+                onclick={clear}
+                disabled={nodes.length === 0 && edges.length === 0}
+            >
                 {t("app.clear")}
             </button>
         </div>
     </header>
 
     <main>
-        <AtlasCanvas bind:nodes onskipped={handleSkipped} />
+        <AtlasCanvas bind:nodes bind:edges onskipped={handleSkipped} />
     </main>
 
     {#if skipped.length > 0}

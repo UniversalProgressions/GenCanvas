@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { Handle, Position } from "@xyflow/svelte";
     import type { NodeProps } from "@xyflow/svelte";
     import { softwareLabels } from "prompt-atlas-shared";
     import { t } from "../i18n/index.svelte";
@@ -21,6 +22,9 @@
 </script>
 
 <article class="card" class:selected>
+    <Handle type="target" position={Position.Left} class="atlas-handle" />
+    <Handle type="source" position={Position.Right} class="atlas-handle" />
+
     {#if cover}
         <img
             class="cover"
@@ -77,6 +81,26 @@
         box-shadow:
             0 0 0 2px var(--accent-soft),
             var(--shadow);
+    }
+
+    /*
+     * The handle element belongs to the <Handle> child component, so it does not
+     * carry this component's scope class — it has to be styled globally, with
+     * the library class included so the override actually wins.
+     */
+    :global(.svelte-flow__handle.atlas-handle) {
+        width: 7px;
+        height: 7px;
+        background: var(--surface);
+        border: 1.5px solid var(--edge);
+        transition:
+            background 0.15s ease,
+            border-color 0.15s ease;
+    }
+
+    :global(.svelte-flow__handle.atlas-handle:hover) {
+        background: var(--accent);
+        border-color: var(--accent);
     }
 
     .cover {

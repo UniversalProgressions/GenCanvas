@@ -3,11 +3,28 @@ export type Locale = 'zh' | 'en';
 const zh = {
   'app.tagline': '把出图拖进来，记下每一次探索',
   'app.nodeCount': '{count} 个节点',
+  'app.edgeCount': '{count} 条边',
   'app.clear': '清空',
 
   'canvas.drop': '把图片拖到这里',
   'canvas.dropHint': '除 seed 外参数相同的图会合并成同一个节点',
   'canvas.parsing': '正在解析…',
+
+  'edge.hint': '拖动节点两侧的圆点连成一条边；点击边可以写下这步的意图',
+  'edge.incomparable': '无法比较（缺少参数）',
+  'edge.identical': '参数相同',
+  'edge.scalarMore': '还有 {count} 项',
+  'edge.tagsUnit': '标签',
+  'edge.inspectorTitle': '这步的意图',
+  'edge.notePlaceholder': '为什么这样改？（可留空）',
+  'edge.diffTitle': '参数变化',
+  'edge.positive': '正向',
+  'edge.negative': '负向',
+  'edge.added': '新增',
+  'edge.removed': '移除',
+  'edge.noDiff': '两端没有任何参数差异',
+  'edge.delete': '删除这条边',
+  'edge.close': '关闭',
 
   'skipped.title': '已跳过 {count} 个文件',
   'skipped.reason.not-an-image': '不是图片',
@@ -39,12 +56,30 @@ export type MessageKey = keyof typeof zh;
 const en: Record<MessageKey, string> = {
   'app.tagline': 'Drop your renders in, keep a record of every exploration',
   'app.nodeCount': '{count} nodes',
+  'app.edgeCount': '{count} edges',
   'app.clear': 'Clear',
 
   'canvas.drop': 'Drop images here',
   'canvas.dropHint':
     'Images sharing every parameter except the seed become one node',
   'canvas.parsing': 'Parsing…',
+
+  'edge.hint':
+    'Drag between the dots on two nodes to link them; click an edge to note your intent',
+  'edge.incomparable': 'Cannot compare (missing parameters)',
+  'edge.identical': 'Identical parameters',
+  'edge.scalarMore': '+{count} more',
+  'edge.tagsUnit': 'tags',
+  'edge.inspectorTitle': 'Intent of this step',
+  'edge.notePlaceholder': 'Why this change? (optional)',
+  'edge.diffTitle': 'Parameter changes',
+  'edge.positive': 'Positive',
+  'edge.negative': 'Negative',
+  'edge.added': 'added',
+  'edge.removed': 'removed',
+  'edge.noDiff': 'No parameter differences across this edge',
+  'edge.delete': 'Delete this edge',
+  'edge.close': 'Close',
 
   'skipped.title': 'Skipped {count} file(s)',
   'skipped.reason.not-an-image': 'not an image',
