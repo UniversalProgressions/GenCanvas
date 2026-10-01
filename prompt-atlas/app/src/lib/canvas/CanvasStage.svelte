@@ -250,6 +250,11 @@
         {edgeTypes}
         minZoom={0.1}
         maxZoom={2}
+        /* Not the default, despite the prop's "@default 'system'" annotation:
+           the store tests `colorMode === 'system'` and an absent prop falls
+           through to `?? 'light'`, so leaving it off pins the whole flow — the
+           controls included — to light colours on a dark theme. */
+        colorMode="system"
         onbeforeconnect={handleBeforeConnect}
         onselectionchange={handleSelectionChange}
         ondelete={handleDelete}
