@@ -115,6 +115,24 @@ colour (`--xy-controls-button-color-default: inherit`) while their background
 stays `#fefefe`, so in a dark theme the zoom and fit-view icons render
 near-white on white and effectively disappear.
 
+## Trap: `useStore()` must be wrapped in `$derived`
+
+```js
+// The library's own useSvelteFlow does this, and the reason is not stylistic:
+const store = $derived(useStore());
+```
+
+`useStore()` returns `storeContext.getStore()`, read **once** at call time — but
+`<SvelteFlow>` calls `providerContext.setStore(...)` as it mounts, replacing the
+instance on the provider. A plain `const store = useStore()` therefore captures
+the store that existed before the flow did, and every read from it is frozen at
+its initial value. `viewport` stays `{ x: 0, y: 0, zoom: 1 }` forever, with no
+error and nothing in the console.
+
+This is easy to miss because `useSvelteFlow()` keeps working — it re-reads the
+store through its own `$derived`, so `getViewport()` and friends see the live one.
+Symptom to recognise: something derived from the zoom silently never changes.
+
 ## Theming: three tiers, and some variables are dead
 
 Every style token resolves as:
