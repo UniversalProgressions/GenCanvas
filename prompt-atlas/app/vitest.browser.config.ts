@@ -17,6 +17,7 @@ export default defineConfig({
   plugins: [svelte()],
   test: {
     include: ['tests/browser/**/*.test.ts'],
+    setupFiles: ['./tests/browser/setup.ts'],
     browser: {
       enabled: true,
       provider: playwright(),
