@@ -66,6 +66,7 @@ bun run check
 
 ## Repository notes
 
+- `TODO.md` — what is left to build, and the order it is worth building it in.
 - `AGENTS.md` — how this repo is meant to be worked on: workspace layout,
   conventions, and where the vendored repositories are.
 - `agent-patterns/` — notes on dependencies whose behaviour is not obvious from
