@@ -14,6 +14,8 @@
         onnodenote: (nodeId: string, note: string) => void;
         onpivot: (nodeId: string, pivot: boolean) => void;
         ondelete: (edgeId: string) => void;
+        /** The node itself, along with every edge that touched it. */
+        onnodedelete: (nodeId: string) => void;
     }
 
     let {
@@ -25,8 +27,8 @@
         onnodenote,
         onpivot,
         ondelete,
+        onnodedelete,
     }: Props = $props();
-
     /**
      * Resolved from the live arrays rather than stored: if the selected element is
      * deleted (with the keyboard, say), the sidebar simply disappears instead of
@@ -66,6 +68,7 @@
                 {onselect}
                 onnote={(note) => onnodenote(node.id, note)}
                 onpivot={(pivot) => onpivot(node.id, pivot)}
+                ondelete={() => onnodedelete(node.id)}
             />
         </aside>
     {/key}

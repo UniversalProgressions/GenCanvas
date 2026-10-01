@@ -18,6 +18,12 @@
     import { ingestFiles, releaseBatches, seenHashes } from "./ingest";
     import { batchTone } from "./issues";
     import {
+        CARD_HALF_HEIGHT,
+        CARD_HALF_WIDTH,
+        NODE_SPACING,
+        clearShift,
+    } from "./placement";
+    import {
         EDGE_TYPE_DERIVED,
         NODE_TYPE_GENERATION,
         type AtlasEdge,
@@ -75,9 +81,6 @@
     let stageHeight = $state(0);
     let selectedNodeId = $state<string | null>(null);
 
-    const NODE_SPACING = 232;
-    const CARD_HALF_WIDTH = 100;
-    const CARD_HALF_HEIGHT = 120;
     /** Breathing room kept between a revealed node and the canvas edge. */
     const VIEW_MARGIN = 24;
 
@@ -205,17 +208,30 @@
                 seenHashes(existing),
             );
 
-            const created = batches.map(
-                (batch, index): AtlasNode => ({
+            const wanted = batches.map((_, index) => ({
+                x: origin.x - CARD_HALF_WIDTH + index * NODE_SPACING,
+                y: origin.y - CARD_HALF_HEIGHT + index * 16,
+            }));
+
+            // Nothing about the graph should decide where a *new* node goes, but
+            // landing it on an existing card loses the drop silently.
+            const shift = clearShift(
+                wanted,
+                nodes.map((node) => node.position),
+            );
+
+            const created = batches.map((batch, index): AtlasNode => {
+                const spot = wanted[index] ?? origin;
+                return {
                     id: createId("node"),
                     type: NODE_TYPE_GENERATION,
                     position: {
-                        x: origin.x - CARD_HALF_WIDTH + index * NODE_SPACING,
-                        y: origin.y - CARD_HALF_HEIGHT + index * 16,
+                        x: spot.x + shift.x,
+                        y: spot.y + shift.y,
                     },
                     data: { batch },
-                }),
-            );
+                };
+            });
 
             nodes = [...nodes, ...created];
             if (skipped.length > 0) onskipped(skipped);
@@ -306,6 +322,12 @@
         onbeforeconnect={handleBeforeConnect}
         onselectionchange={handleSelectionChange}
         ondelete={handleDelete}
+        /* React Flow's prop is `deleteKeyCode`; here it is `deleteKey`, and the
+           default is Backspace alone. Both keys are wanted: on a Mac the key
+           labelled Delete sends Backspace, on a PC it sends Delete. Keystrokes in
+           the note fields are ignored (`isInputDOMNode`), so this cannot eat a
+           character instead of the node. */
+        deleteKey={["Backspace", "Delete"]}
     >
         <Background />
         <Controls />

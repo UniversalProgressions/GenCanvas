@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import { userEvent } from 'vitest/browser';
 import type { AtlasBatch, AtlasImage } from 'prompt-atlas-shared';
@@ -33,9 +33,9 @@ const PIXEL_PNG_BASE64 =
  * default type argument is `ArrayBufferLike`, which `File` refuses because it
  * could be a `SharedArrayBuffer`.
  */
-function pixelPngBytes(): Uint8Array<ArrayBuffer> {
+function pixelPngBytes(extra = 0): Uint8Array<ArrayBuffer> {
   const binary = atob(PIXEL_PNG_BASE64);
-  const bytes = new Uint8Array(binary.length);
+  const bytes = new Uint8Array(binary.length + extra);
   for (let index = 0; index < binary.length; index += 1) {
     bytes[index] = binary.charCodeAt(index);
   }
@@ -133,12 +133,17 @@ function mountApp(): void {
  * Drop files the way the app receives them. A real `DataTransfer` is used rather
  * than calling the handler, because how the files arrive is part of what the
  * canvas does.
+ *
+ * Identity is the content hash, so a second drop of the same 1x1 PNG would be
+ * refused as a duplicate; `tag` pads the bytes to make each drop its own file.
  */
-async function dropImages(count = 1): Promise<void> {
+async function dropImages(count = 1, tag = 0): Promise<void> {
   const transfer = new DataTransfer();
   for (let index = 0; index < count; index += 1) {
     transfer.items.add(
-      new File([pixelPngBytes()], `drop-${index}.png`, { type: 'image/png' }),
+      new File([pixelPngBytes(tag + index)], `drop-${tag}-${index}.png`, {
+        type: 'image/png',
+      }),
     );
   }
 
@@ -160,6 +165,23 @@ async function dropImages(count = 1): Promise<void> {
     .poll(() => document.querySelectorAll('.svelte-flow__node').length)
     .toBe(count);
   await settle();
+}
+
+/** The cards on the canvas, in DOM order. */
+function cards(): HTMLElement[] {
+  return [
+    ...document.querySelectorAll<HTMLElement>('.svelte-flow__node'),
+  ];
+}
+
+/** A handle inside a card. The cards carry generated ids, so they are found by position. */
+function handleOf(
+  index: number,
+  kind: 'source' | 'target',
+): HTMLElement {
+  return cards()[index]!.querySelector<HTMLElement>(
+    `.svelte-flow__handle.${kind}`,
+  )!;
 }
 
 afterEach(() => {
@@ -452,5 +474,137 @@ describe('connecting two nodes', () => {
     const drawn = document.querySelector('.svelte-flow__edge path');
     expect(drawn).not.toBeNull();
     expect(drawn!.getAttribute('marker-end')).toBeTruthy();
+  });
+});
+
+describe('deleting a node', () => {
+  test('is offered in the sidebar, and takes the edges with it', async () => {
+    mountApp();
+    await dropImages();
+    await dropImages(1, 1);
+    await settle();
+
+    await userEvent.dragAndDrop(handleOf(0, 'source'), handleOf(1, 'target'));
+    await settle();
+    expect(document.querySelectorAll('.svelte-flow__edge')).toHaveLength(1);
+
+    await userEvent.click(cards()[0]!.querySelector('.card')!);
+    await expect
+      .poll(() => Boolean(document.querySelector('.inspector .delete')))
+      .toBe(true);
+
+    const revoke = vi.spyOn(URL, 'revokeObjectURL');
+    await userEvent.click(document.querySelector('.inspector .delete')!);
+    await settle();
+
+    expect(cards()).toHaveLength(1);
+    // An edge whose endpoint is gone is not a smaller graph, it is a broken one.
+    expect(document.querySelectorAll('.svelte-flow__edge')).toHaveLength(0);
+
+    // The batch's object URL is released as well: nothing else holds a reference
+    // to it, so deleting a node without this would leak the whole batch.
+    const released = revoke.mock.calls
+      .map(([url]) => String(url))
+      .filter((url) => url.startsWith('blob:'));
+    expect(released).toHaveLength(1);
+    revoke.mockRestore();
+  });
+
+  test('works from the keyboard, with Delete as well as Backspace', async () => {
+    mountApp();
+    await dropImages();
+
+    await userEvent.click(cards()[0]!.querySelector('.card')!);
+    await expect
+      .poll(() => Boolean(document.querySelector('.inspector')))
+      .toBe(true);
+
+    await userEvent.keyboard('{Delete}');
+    await settle();
+    expect(cards()).toHaveLength(0);
+  });
+
+  test('does not fire while a note is being typed', async () => {
+    // Binding Delete is only safe because the library ignores keys that land in
+    // an input. If that guard ever stopped covering a textarea in the sidebar,
+    // Backspace would silently delete the node instead of the character.
+    mountApp();
+    await dropImages();
+
+    await userEvent.click(cards()[0]!.querySelector('.card')!);
+    await expect
+      .poll(() => Boolean(document.querySelector('.inspector textarea')))
+      .toBe(true);
+
+    const field = document.querySelector<HTMLTextAreaElement>(
+      '.inspector textarea',
+    )!;
+    field.focus();
+    await userEvent.type(field, 'abc');
+    await userEvent.keyboard('{Backspace}');
+    await settle();
+
+    expect(field.value).toBe('ab');
+    expect(cards()).toHaveLength(1);
+  });
+});
+
+describe('writing a note on an edge', () => {
+  test('keeps focus and every character while the edge array is rebuilt', async () => {
+    mountApp();
+    await dropImages();
+    await dropImages(1, 1);
+    await settle();
+
+    await userEvent.dragAndDrop(handleOf(0, 'source'), handleOf(1, 'target'));
+    await settle();
+
+    // The label sits on the edge's midpoint, so it is the one part of an edge
+    // that can be clicked without depending on where the curve happens to run.
+    // The text is the topmost thing there — clicking the rect behind it is
+    // refused as an intercepted pointer event.
+    await userEvent.click(
+      document.querySelector('.svelte-flow__edge .label text')!,
+    );
+    await expect
+      .poll(() => Boolean(document.querySelector('.inspector textarea')))
+      .toBe(true);
+
+    const field = document.querySelector<HTMLTextAreaElement>(
+      '.inspector textarea',
+    )!;
+    field.focus();
+
+    const note = 'raised the lora weight';
+    await userEvent.type(field, note);
+    await settle();
+
+    expect(field.value).toBe(note);
+    expect(document.activeElement).toBe(field);
+  });
+});
+
+describe('dropping twice in the same place', () => {
+  test('does not land the second batch under the first', async () => {
+    mountApp();
+    // Both drops aim at the same point, which is what a user does when they drop
+    // one batch after another without moving the cursor.
+    await dropImages();
+    await dropImages(1, 1);
+    await settle();
+
+    const boxes = cards().map((card) => card.getBoundingClientRect());
+    expect(boxes).toHaveLength(2);
+
+    const [first, second] = boxes as [DOMRect, DOMRect];
+    const overlapping =
+      first.left < second.right &&
+      second.left < first.right &&
+      first.top < second.bottom &&
+      second.top < first.bottom;
+
+    // A node under another one is invisible and unclickable, so the drop looks
+    // like it did nothing at all.
+    expect(overlapping).toBe(false);
   });
 });

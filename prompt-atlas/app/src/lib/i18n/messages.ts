@@ -46,6 +46,7 @@ const zh = {
   'inspector.nodeNotePlaceholder': '为什么从这里开始，或为什么停在这里？（可留空）',
   'inspector.pivot': '转折点',
   'inspector.pivotHint': '从这里换了一个大方向，不是微调',
+  'inspector.nodeDelete': '删除这个节点',
 
   'skipped.title': '已跳过 {count} 个文件',
   'skipped.reason.not-an-image': '不是图片',
@@ -124,6 +125,7 @@ const en: Record<MessageKey, string> = {
   'inspector.pivot': 'Turning point',
   'inspector.pivotHint':
     'A new direction begins here, rather than a tweak of what came before',
+  'inspector.nodeDelete': 'Delete this node',
 
   'skipped.title': 'Skipped {count} file(s)',
   'skipped.reason.not-an-image': 'not an image',

@@ -59,6 +59,26 @@
         selection = null;
     }
 
+    /**
+     * Deleting a node takes its edges with it: an edge with a missing endpoint is
+     * not a smaller graph, it is a broken one. Svelte Flow applies the same rule
+     * when the keyboard deletes a node (`getElementsToRemove` asks for the
+     * connected edges too), so both ways of deleting agree on what a node is.
+     *
+     * The batch's object URLs go with it — they are owned by whoever created the
+     * images, and nothing else holds a reference to them.
+     */
+    function handleDeleteNode(nodeId: string) {
+        const node = nodes.find((item) => item.id === nodeId);
+        if (node) releaseBatches([node.data.batch]);
+
+        nodes = nodes.filter((item) => item.id !== nodeId);
+        edges = edges.filter(
+            (edge) => edge.source !== nodeId && edge.target !== nodeId,
+        );
+        selection = null;
+    }
+
     function clear() {
         releaseBatches(nodes.map((node) => node.data.batch));
         nodes = [];
@@ -124,6 +144,7 @@
                 onnodenote={handleNodeNote}
                 onpivot={handleNodePivot}
                 ondelete={handleDeleteEdge}
+                onnodedelete={handleDeleteNode}
             />
         {/if}
     </div>

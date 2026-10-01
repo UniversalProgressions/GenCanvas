@@ -21,9 +21,11 @@
         onselect: (selection: AtlasSelection | null) => void;
         onnote: (note: string) => void;
         onpivot: (pivot: boolean) => void;
+        ondelete: () => void;
     }
 
-    let { node, nodes, edges, onselect, onnote, onpivot }: Props = $props();
+    let { node, nodes, edges, onselect, onnote, onpivot, ondelete }: Props =
+        $props();
 
     const batch = $derived(node.data.batch);
     let currentIndex = $state(0);
@@ -244,6 +246,8 @@
     />
 {/if}
 
+<button class="delete" onclick={ondelete}>{t("inspector.nodeDelete")}</button>
+
 <style>
     header {
         display: flex;
@@ -427,5 +431,14 @@
         font-family: var(--mono);
         font-size: 10px;
         overflow-wrap: anywhere;
+    }
+
+    .delete {
+        padding: 5px;
+        border: 1px solid var(--border);
+        border-radius: 7px;
+        background: var(--surface-2);
+        color: var(--danger);
+        cursor: pointer;
     }
 </style>
