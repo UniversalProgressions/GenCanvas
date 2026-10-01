@@ -1,0 +1,13 @@
+{
+  "name": "sdtoolbox",
+  "module": "index.ts",
+  "type": "module",
+  "private": true,
+  "packages": ["prompt-atlas/*"],
+  "devDependencies": {
+    "@types/bun": "latest"
+  },
+  "peerDependencies": {
+    "typescript": "^7"
+  }
+}
