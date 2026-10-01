@@ -26,5 +26,8 @@
     "noUnusedLocals": false,
     "noUnusedParameters": false,
     "noPropertyAccessFromIndexSignature": false
-  }
+  },
+  // Vendored repositories are read-only reference material, not part of this
+  // project's build. They carry their own tsconfigs and dependencies.
+  "exclude": ["node_modules", "repos"]
 }
