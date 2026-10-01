@@ -8,12 +8,24 @@
         nodes: AtlasNode[];
         edges: AtlasEdge[];
         onselect: (selection: AtlasSelection | null) => void;
+        /** The note on an edge: why this step changed. */
         onnote: (edgeId: string, note: string) => void;
+        /** The note on a node itself: why it exists. */
+        onnodenote: (nodeId: string, note: string) => void;
+        onpivot: (nodeId: string, pivot: boolean) => void;
         ondelete: (edgeId: string) => void;
     }
 
-    let { selection, nodes, edges, onselect, onnote, ondelete }: Props =
-        $props();
+    let {
+        selection,
+        nodes,
+        edges,
+        onselect,
+        onnote,
+        onnodenote,
+        onpivot,
+        ondelete,
+    }: Props = $props();
 
     /**
      * Resolved from the live arrays rather than stored: if the selected element is
@@ -47,7 +59,14 @@
 {:else if node}
     {#key node.id}
         <aside class="inspector">
-            <NodeDetails {node} {nodes} {edges} {onselect} />
+            <NodeDetails
+                {node}
+                {nodes}
+                {edges}
+                {onselect}
+                onnote={(note) => onnodenote(node.id, note)}
+                onpivot={(pivot) => onpivot(node.id, pivot)}
+            />
         </aside>
     {/key}
 {/if}

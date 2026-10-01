@@ -93,13 +93,17 @@
             let dy = 0;
             if (right > width - VIEW_MARGIN) dx = width - VIEW_MARGIN - right;
             else if (left < VIEW_MARGIN) dx = VIEW_MARGIN - left;
-            if (bottom > height - VIEW_MARGIN) dy = height - VIEW_MARGIN - bottom;
+            if (bottom > height - VIEW_MARGIN)
+                dy = height - VIEW_MARGIN - bottom;
             else if (top < VIEW_MARGIN) dy = VIEW_MARGIN - top;
 
             if (dx !== 0 || dy !== 0) {
-                void flow.setViewport({ x: x + dx, y: y + dy, zoom }, {
-                    duration: 180,
-                });
+                void flow.setViewport(
+                    { x: x + dx, y: y + dy, zoom },
+                    {
+                        duration: 180,
+                    },
+                );
             }
         });
     });
@@ -119,6 +123,19 @@
             default:
                 return "var(--edge)";
         }
+    }
+
+    /**
+     * The second channel on the minimap: fill says how healthy a batch is, the
+     * outline says whether a new direction began here. Two independent facts,
+     * so they get two independent channels instead of competing for one.
+     *
+     * Non-pivots get a transparent outline, which is why the width can stay at
+     * the library's default — the prop only takes a number, not a function.
+     */
+    function minimapNodeStroke(node: Node): string {
+        const { pivot } = node.data as AtlasNodeData;
+        return pivot ? "var(--accent)" : "transparent";
     }
 
     /**
@@ -261,7 +278,10 @@
     >
         <Background />
         <Controls />
-        <MiniMap nodeColor={minimapNodeColor} />
+        <MiniMap
+            nodeColor={minimapNodeColor}
+            nodeStrokeColor={minimapNodeStroke}
+        />
     </SvelteFlow>
 
     {#if nodes.length === 0 && !busy}

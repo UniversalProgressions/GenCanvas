@@ -32,11 +32,9 @@
    * override any variable.
    */
   --xy-minimap-background-color: var(--surface);
-  --xy-minimap-mask-background-color: color-mix(
-    in srgb,
-    var(--bg) 55%,
-    transparent
-  );
+  --xy-minimap-mask-background-color: color-mix(in srgb,
+      var(--bg) 55%,
+      transparent);
   --xy-minimap-mask-stroke-color: var(--accent);
   --xy-minimap-mask-stroke-width: 1;
 

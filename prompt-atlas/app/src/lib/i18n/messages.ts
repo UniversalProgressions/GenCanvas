@@ -42,6 +42,10 @@ const zh = {
   'inspector.outgoing': '去向',
   'inspector.noContext': '还没有和其他节点连接',
   'inspector.seedIsPerImage': 'seed 逐张不同，不在这里列出',
+  'inspector.nodeNote': '节点备注',
+  'inspector.nodeNotePlaceholder': '为什么从这里开始，或为什么停在这里？（可留空）',
+  'inspector.pivot': '转折点',
+  'inspector.pivotHint': '从这里换了一个大方向，不是微调',
 
   'skipped.title': '已跳过 {count} 个文件',
   'skipped.reason.not-an-image': '不是图片',
@@ -114,6 +118,12 @@ const en: Record<MessageKey, string> = {
   'inspector.outgoing': 'To',
   'inspector.noContext': 'Not connected to anything yet',
   'inspector.seedIsPerImage': 'Seeds differ per image, so they are listed above',
+  'inspector.nodeNote': 'Node note',
+  'inspector.nodeNotePlaceholder':
+    'Why you started here, or why you stopped (optional)',
+  'inspector.pivot': 'Turning point',
+  'inspector.pivotHint':
+    'A new direction begins here, rather than a tweak of what came before',
 
   'skipped.title': 'Skipped {count} file(s)',
   'skipped.reason.not-an-image': 'not an image',

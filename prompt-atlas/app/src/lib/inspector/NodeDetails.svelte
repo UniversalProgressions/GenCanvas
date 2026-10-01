@@ -19,9 +19,11 @@
         nodes: AtlasNode[];
         edges: AtlasEdge[];
         onselect: (selection: AtlasSelection | null) => void;
+        onnote: (note: string) => void;
+        onpivot: (pivot: boolean) => void;
     }
 
-    let { node, nodes, edges, onselect }: Props = $props();
+    let { node, nodes, edges, onselect, onnote, onpivot }: Props = $props();
 
     const batch = $derived(node.data.batch);
     let currentIndex = $state(0);
@@ -103,6 +105,28 @@
             >{issueLabel(issue)}</span
         >
     {/each}
+</div>
+
+<div class="field">
+    <span class="subtitle">{t("inspector.nodeNote")}</span>
+    <textarea
+        rows="2"
+        placeholder={t("inspector.nodeNotePlaceholder")}
+        value={node.data.note ?? ""}
+        oninput={(event) => onnote(event.currentTarget.value)}
+    ></textarea>
+</div>
+
+<div class="field">
+    <label class="toggle">
+        <input
+            type="checkbox"
+            checked={node.data.pivot ?? false}
+            onchange={(event) => onpivot(event.currentTarget.checked)}
+        />
+        <span>{t("inspector.pivot")}</span>
+    </label>
+    <p class="hint">{t("inspector.pivotHint")}</p>
 </div>
 
 {#if seeds.length > 0}
@@ -290,6 +314,36 @@
         margin: 0;
         color: var(--text-dim);
         font-size: 11px;
+    }
+
+    /* Kept identical to the edge note's textarea so the two read as one control. */
+    textarea {
+        font: inherit;
+        resize: vertical;
+        padding: 6px 7px;
+        border: 1px solid var(--border);
+        border-radius: 7px;
+        background: var(--surface-2);
+        color: var(--text);
+    }
+
+    textarea:focus {
+        outline: none;
+        border-color: var(--accent);
+        box-shadow: 0 0 0 2px var(--accent-soft);
+    }
+
+    .toggle {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        cursor: pointer;
+    }
+
+    .toggle input {
+        margin: 0;
+        accent-color: var(--accent);
+        cursor: pointer;
     }
 
     .strip {

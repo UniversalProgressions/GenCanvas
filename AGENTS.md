@@ -29,7 +29,6 @@ dependency.
 | `@enslo/sd-metadata` | `agent-patterns/sd-metadata.md` | Where each tool family stores metadata; the published-vs-vendored API gap; the deliberate AVIF gap |
 | `@xyflow/svelte` (Svelte Flow) | `agent-patterns/svelte-flow.md` | Creation hooks vs notifications, delete/cleanup and theme props whose documented defaults are wrong, viewport behaviour on resize |
 
-
 ## Vendored Repositories
 
 This project vendors external repositories under `repos/` using `git subtree`.

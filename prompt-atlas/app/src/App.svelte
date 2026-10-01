@@ -33,6 +33,27 @@
         );
     }
 
+    /**
+     * Node annotations. Both spread the existing `data` so `batch` keeps its
+     * identity — a new reference there would re-derive every image in the card
+     * and the inspector on each keystroke.
+     */
+    function handleNodeNote(nodeId: string, note: string) {
+        nodes = nodes.map((node) =>
+            node.id === nodeId
+                ? { ...node, data: { ...node.data, note } }
+                : node,
+        );
+    }
+
+    function handleNodePivot(nodeId: string, pivot: boolean) {
+        nodes = nodes.map((node) =>
+            node.id === nodeId
+                ? { ...node, data: { ...node.data, pivot } }
+                : node,
+        );
+    }
+
     function handleDeleteEdge(edgeId: string) {
         edges = edges.filter((edge) => edge.id !== edgeId);
         selection = null;
@@ -100,6 +121,8 @@
                 {edges}
                 onselect={(next) => (selection = next)}
                 onnote={handleNote}
+                onnodenote={handleNodeNote}
+                onpivot={handleNodePivot}
                 ondelete={handleDeleteEdge}
             />
         {/if}

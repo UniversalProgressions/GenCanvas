@@ -19,11 +19,46 @@
     const softwareLabel = $derived(
         batch.software ? softwareLabels[batch.software] : undefined,
     );
+    const note = $derived(data.note?.trim() ?? "");
 </script>
 
 <article class="card" class:selected>
     <Handle type="target" position={Position.Left} class="atlas-handle" />
     <Handle type="source" position={Position.Right} class="atlas-handle" />
+
+    {#if data.pivot || note}
+        <div class="marks">
+            {#if data.pivot}
+                <span class="mark pivot" title={t("inspector.pivot")}>
+                    <svg viewBox="0 0 16 16" width="11" height="11">
+                        <path
+                            d="M3 13V7.5A3.5 3.5 0 0 1 6.5 4h5M9.5 1.5 12 4l-2.5 2.5"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.7"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                        />
+                    </svg>
+                </span>
+            {/if}
+            {#if note}
+                <!-- The note itself is the tooltip: the card stays light, but
+                     the text is one hover away instead of two clicks. -->
+                <span class="mark note" title={note}>
+                    <svg viewBox="0 0 16 16" width="11" height="11">
+                        <path
+                            d="M3.5 4.5h9M3.5 8h9M3.5 11.5h5"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.7"
+                            stroke-linecap="round"
+                        />
+                    </svg>
+                </span>
+            {/if}
+        </div>
+    {/if}
 
     {#if cover}
         <img
@@ -67,15 +102,21 @@
 
 <style>
     .card {
+        position: relative;
         width: 200px;
         background: var(--surface);
         border: 1px solid var(--border);
         border-radius: 10px;
-        overflow: hidden;
+        /*
+         * Deliberately NOT `overflow: hidden`: the connection handles sit on the
+         * card's edges and translate half their width outside it, so clipping
+         * here leaves only a sliver of each handle hit-testable and dragging a
+         * connection becomes a pixel-hunt. The cover rounds its own corners
+         * instead, which is all the clipping was for.
+         */
         box-shadow: var(--shadow);
         transition: border-color 0.15s ease;
     }
-
     .card.selected {
         border-color: var(--accent);
         box-shadow:
@@ -108,6 +149,8 @@
         width: 100%;
         height: 200px;
         object-fit: cover;
+        /* 9px = the card's 10px radius less its 1px border. */
+        border-radius: 9px 9px 0 0;
         background: var(--surface-2);
         user-select: none;
     }
@@ -164,5 +207,32 @@
     .badge.danger {
         background: var(--danger-soft);
         color: var(--danger);
+    }
+
+    .marks {
+        position: absolute;
+        top: 6px;
+        right: 6px;
+        display: flex;
+        gap: 4px;
+    }
+
+    .mark {
+        display: grid;
+        place-items: center;
+        width: 18px;
+        height: 18px;
+        border-radius: 5px;
+        /* Sits over an arbitrary cover image, so it needs its own surface. */
+        background: color-mix(in srgb, var(--surface) 82%, transparent);
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+    }
+
+    .mark.pivot {
+        color: var(--accent);
+    }
+
+    .mark.note {
+        color: var(--text-dim);
     }
 </style>

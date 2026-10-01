@@ -10,6 +10,21 @@ export const EDGE_TYPE_DERIVED = 'derived';
  */
 export type AtlasNodeData = {
   batch: AtlasBatch;
+  /**
+   * Why this node exists: where you started, or where you stopped.
+   *
+   * Edges describe transitions, so this is the only place a node can explain
+   * itself — and a node with no incoming edge has no edge to explain it.
+   */
+  note?: string;
+  /**
+   * A new direction begins here, rather than a tweak of what came before.
+   *
+   * Deliberately a plain property and not something derived from the graph:
+   * gating it on "has no incoming edge" would make the field appear and vanish
+   * as edges are drawn.
+   */
+  pivot?: boolean;
 };
 
 export type AtlasNode = Node<AtlasNodeData, typeof NODE_TYPE_GENERATION>;
