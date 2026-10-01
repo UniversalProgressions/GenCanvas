@@ -27,6 +27,32 @@ secondary and, in at least one place below, wrong.
 | Minimap | `dist/lib/plugins/Minimap/` |
 | All default styles and `--xy-*` variables | `dist/style.css` |
 
+## Trap: a card that clips its own handles
+
+`Handle` sits **on** the node's edge and translates half its width outside it. A
+custom node with `overflow: hidden` — the natural thing to write when the cover
+image should follow the card's rounded corners — therefore clips that half away,
+and only the inner ~3px of a 7px handle stays hit-testable. Symptoms: starting a
+connection is a pixel-hunt, and a near-miss does not fail cleanly — it falls
+through to the node's drag handler and *moves the node* instead. Easy to
+misread as "connecting is broken".
+
+Round the child that needed the clipping (here the cover image, `9px` = the
+card's `10px` radius less its `1px` border) and let the card overflow.
+
+Check it by hit-testing rather than by eye — `elementFromPoint` across the
+handle's box, which should come back as the handle for every column:
+
+```js
+const h = document.querySelector('.svelte-flow__handle.source');
+const r = h.getBoundingClientRect();
+let hit = 0;
+for (let dx = 0.5; dx < r.width; dx += 1) {
+  if (document.elementFromPoint(r.x + dx, r.y + r.height / 2) === h) hit += 1;
+}
+// 3/7 before the fix, 7/7 after.
+```
+
 ## Trap: `onconnect` is a notification, not the creation hook
 
 `Handle.svelte` does `store.addEdge(edge); store.onconnect?.(connection)` — the
