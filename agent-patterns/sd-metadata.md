@@ -235,7 +235,6 @@ For a journal whose whole point is going back to a workflow, that is the
 difference between a usable archive and a dead end. If WebP archiving of ComfyUI
 output is ever formalized here, check which save node is in use first.
 
-
 ## Where to look when this file is not enough
 
 | Question | File |

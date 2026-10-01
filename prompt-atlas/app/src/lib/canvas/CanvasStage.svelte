@@ -6,18 +6,21 @@
         SvelteFlow,
         useSvelteFlow,
     } from "@xyflow/svelte";
-    import type { Connection } from "@xyflow/svelte";
+    import type { Connection, Node } from "@xyflow/svelte";
+    import { untrack } from "svelte";
     import { type SkippedFile, createId } from "prompt-atlas-shared";
     import { t } from "../i18n/index.svelte";
     import ArrowMarkers from "./ArrowMarkers.svelte";
     import DerivedEdge from "./DerivedEdge.svelte";
     import GenerationNode from "./GenerationNode.svelte";
-    import { ingestFiles, seenHashes } from "./ingest";
+    import { ingestFiles, releaseBatches, seenHashes } from "./ingest";
+    import { batchTone } from "./issues";
     import {
         EDGE_TYPE_DERIVED,
         NODE_TYPE_GENERATION,
         type AtlasEdge,
         type AtlasNode,
+        type AtlasNodeData,
         type AtlasSelection,
     } from "./types";
 
@@ -41,10 +44,94 @@
     /** dragenter/dragleave fire for every child element, so count depth. */
     let dragDepth = $state(0);
     let busy = $state(false);
+    /** Measured canvas size, and the node the sidebar is showing. */
+    let stageWidth = $state(0);
+    let stageHeight = $state(0);
+    let selectedNodeId = $state<string | null>(null);
 
     const NODE_SPACING = 232;
     const CARD_HALF_WIDTH = 100;
     const CARD_HALF_HEIGHT = 120;
+    /** Breathing room kept between a revealed node and the canvas edge. */
+    const VIEW_MARGIN = 24;
+
+    /**
+     * Keep the selected node visible.
+     *
+     * Opening the inspector narrows this canvas by its width, and Svelte Flow
+     * leaves the viewport transform alone when its container resizes — so a node
+     * that sat near the right edge simply ends up outside the visible area. Pan
+     * the smallest amount that brings it back, and only when it needs it.
+     *
+     * Reading the viewport is deliberately untracked: `setViewport` writes it,
+     * and tracking it would make this effect re-run against its own result. Only
+     * the canvas size and the selection should trigger it.
+     */
+    $effect(() => {
+        const width = stageWidth;
+        const height = stageHeight;
+        const nodeId = selectedNodeId;
+
+        untrack(() => {
+            if (!nodeId || width === 0 || height === 0) return;
+
+            const internal = flow.getInternalNode(nodeId);
+            if (!internal) return;
+
+            const { x, y, zoom } = flow.getViewport();
+            const { width: nodeWidth = 0, height: nodeHeight = 0 } =
+                internal.measured;
+            const left = internal.internals.positionAbsolute.x * zoom + x;
+            const top = internal.internals.positionAbsolute.y * zoom + y;
+            const right = left + nodeWidth * zoom;
+            const bottom = top + nodeHeight * zoom;
+
+            // A node wider than the canvas cannot be revealed; don't fight it.
+            if (right - left > width - VIEW_MARGIN * 2) return;
+
+            let dx = 0;
+            let dy = 0;
+            if (right > width - VIEW_MARGIN) dx = width - VIEW_MARGIN - right;
+            else if (left < VIEW_MARGIN) dx = VIEW_MARGIN - left;
+            if (bottom > height - VIEW_MARGIN) dy = height - VIEW_MARGIN - bottom;
+            else if (top < VIEW_MARGIN) dy = VIEW_MARGIN - top;
+
+            if (dx !== 0 || dy !== 0) {
+                void flow.setViewport({ x: x + dx, y: y + dy, zoom }, {
+                    duration: 180,
+                });
+            }
+        });
+    });
+
+    /**
+     * One minimap square per node, carrying that batch's worst tone, so a batch
+     * with a problem is findable without hovering every card. The library types
+     * this callback against the base `Node`, hence reading `data` back out.
+     */
+    function minimapNodeColor(node: Node): string {
+        const { batch } = node.data as AtlasNodeData;
+        switch (batchTone(batch)) {
+            case "danger":
+                return "var(--danger)";
+            case "warn":
+                return "var(--warn)";
+            default:
+                return "var(--edge)";
+        }
+    }
+
+    /**
+     * Releasing image object URLs on deletion.
+     *
+     * Keyboard deletion lives inside the library: `KeyHandler` collects the
+     * selected elements and calls `deleteElements`, which fires this callback at
+     * the very end. Batches own their images' object URLs, so this is the only
+     * hook that can hand them back when a node goes away without `clear()`.
+     */
+    function handleDelete({ nodes: removed }: { nodes: AtlasNode[] }) {
+        releaseBatches(removed.map((node) => node.data.batch));
+    }
 
     async function handleDrop(event: DragEvent) {
         event.preventDefault();
@@ -129,6 +216,7 @@
         edges: AtlasEdge[];
     }) {
         const node = selectedNodes[0];
+        selectedNodeId = node?.id ?? null;
         if (node) {
             onselect({ kind: "node", id: node.id });
             return;
@@ -143,6 +231,8 @@
     role="region"
     aria-label={t("canvas.drop")}
     class:dragging={dragDepth > 0}
+    bind:clientWidth={stageWidth}
+    bind:clientHeight={stageHeight}
     ondragenter={(event) => {
         event.preventDefault();
         dragDepth += 1;
@@ -162,10 +252,11 @@
         maxZoom={2}
         onbeforeconnect={handleBeforeConnect}
         onselectionchange={handleSelectionChange}
+        ondelete={handleDelete}
     >
         <Background />
         <Controls />
-        <MiniMap />
+        <MiniMap nodeColor={minimapNodeColor} />
     </SvelteFlow>
 
     {#if nodes.length === 0 && !busy}

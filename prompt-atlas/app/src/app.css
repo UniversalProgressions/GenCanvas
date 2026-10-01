@@ -19,6 +19,27 @@
     system-ui, 'Segoe UI', 'PingFang SC', 'Noto Sans SC', Roboto, sans-serif;
   --mono: ui-monospace, 'SF Mono', Consolas, monospace;
 
+  /*
+   * Svelte Flow theming. Its variables resolve in three tiers — a value from a
+   * component prop, then a plain `--xy-*` variable, then `--xy-*-default`. The
+   * defaults are a bare white rectangle, and their dark variants are behind a
+   * `.svelte-flow.dark` class. Rather than fight that, set the middle tier to
+   * our own palette: the props keep working if we ever pass them, and these
+   * follow the dark block below on their own because `var()` resolves at use.
+   *
+   * The minimap node colours are not set here — we hand `<MiniMap nodeColor>`
+   * a function, which the library applies as an inline style that would
+   * override any variable.
+   */
+  --xy-minimap-background-color: var(--surface);
+  --xy-minimap-mask-background-color: color-mix(
+    in srgb,
+    var(--bg) 55%,
+    transparent
+  );
+  --xy-minimap-mask-stroke-color: var(--accent);
+  --xy-minimap-mask-stroke-width: 1;
+
   color-scheme: light dark;
   font: 14px/1.5 var(--sans);
   color: var(--text);
@@ -60,6 +81,18 @@ body,
 button {
   font: inherit;
   color: inherit;
+}
+
+/*
+ * The minimap is a floating surface like the skipped-file toast, so it gets the
+ * same chrome. It has none of its own by default — which is why it read as a raw
+ * white rectangle dropped on the canvas.
+ */
+.svelte-flow__minimap {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
 }
 
 code {

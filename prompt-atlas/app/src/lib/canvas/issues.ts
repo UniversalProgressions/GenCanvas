@@ -1,4 +1,5 @@
 import {
+  type AtlasBatch,
   type AtlasIssue,
   type AtlasIssueCode,
   type SkippedFile,
@@ -80,6 +81,26 @@ export function issueTone(issue: AtlasIssue): IssueTone {
     default:
       return 'neutral';
   }
+}
+
+const TONE_SEVERITY: Record<IssueTone, number> = {
+  neutral: 0,
+  warn: 1,
+  danger: 2,
+};
+
+/**
+ * The single tone a batch as a whole should carry: its worst issue. Cards show
+ * every issue separately, but anything that renders one mark per batch — the
+ * minimap square — needs one answer.
+ */
+export function batchTone(batch: AtlasBatch): IssueTone {
+  let worst: IssueTone = 'neutral';
+  for (const issue of batch.issues) {
+    const tone = issueTone(issue);
+    if (TONE_SEVERITY[tone] > TONE_SEVERITY[worst]) worst = tone;
+  }
+  return worst;
 }
 
 function vendorLabel(vendor: string | undefined): string {
