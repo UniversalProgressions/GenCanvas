@@ -16,6 +16,8 @@ export {
 } from './metadata/container';
 export type { ContainerFormat, ReadableContainer } from './metadata/container';
 export { parseImageMetadata } from './metadata/parse';
+export { rawEntries } from './metadata/raw';
+export type { RawEntry } from './metadata/raw';
 export type {
   GenerationParams,
   MetadataStatus,
@@ -53,4 +55,8 @@ export type {
 // ---------------------------------------------------------------------------
 
 export { c2paVendorLabels, softwareLabels } from '@enslo/sd-metadata';
-export type { GenerationSoftware } from '@enslo/sd-metadata';
+export type {
+  ComfyNodeGraph,
+  GenerationSoftware,
+  RawMetadata,
+} from '@enslo/sd-metadata';

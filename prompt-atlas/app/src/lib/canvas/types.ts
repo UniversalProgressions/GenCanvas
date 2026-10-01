@@ -24,3 +24,8 @@ export type AtlasEdgeData = {
 };
 
 export type AtlasEdge = Edge<AtlasEdgeData, typeof EDGE_TYPE_DERIVED>;
+
+/** What the inspector sidebar is currently showing. */
+export type AtlasSelection =
+  | { kind: 'node'; id: string }
+  | { kind: 'edge'; id: string };

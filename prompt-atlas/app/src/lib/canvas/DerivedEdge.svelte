@@ -1,100 +1,99 @@
 <script lang="ts">
-  import { BaseEdge, getBezierPath, useNodesData } from '@xyflow/svelte';
-  import type { EdgeProps } from '@xyflow/svelte';
-  import { compareParams } from 'prompt-atlas-shared';
-  import {
-    estimateTextWidth,
-    shortenNote,
-    summarizeComparisonFitting,
-    truncateToWidth,
-  } from './comparison';
-  import { arrowMarkerUrl } from './markers';
-  import type { AtlasEdge, AtlasNode } from './types';
+    import { BaseEdge, getBezierPath, useNodesData } from "@xyflow/svelte";
+    import type { EdgeProps } from "@xyflow/svelte";
+    import { compareParams } from "prompt-atlas-shared";
+    import {
+        estimateTextWidth,
+        shortenNote,
+        summarizeComparisonFitting,
+        truncateToWidth,
+    } from "./comparison";
+    import { arrowMarkerUrl } from "./markers";
+    import type { AtlasEdge, AtlasNode } from "./types";
 
-  let {
-    id,
-    source,
-    target,
-    sourceX,
-    sourceY,
-    targetX,
-    targetY,
-    sourcePosition,
-    targetPosition,
-    selected,
-    data,
-  }: EdgeProps<AtlasEdge> = $props();
+    let {
+        id,
+        source,
+        target,
+        sourceX,
+        sourceY,
+        targetX,
+        targetY,
+        sourcePosition,
+        targetPosition,
+        selected,
+        data,
+    }: EdgeProps<AtlasEdge> = $props();
 
-  /**
-   * Read the connected nodes straight from the store rather than storing a copy
-   * of the diff on the edge: the label can then never disagree with the nodes.
-   *
-   * The ids are captured once, which is correct here because an edge's endpoints
-   * are fixed: Svelte Flow only mutates them if you opt into
-   * `EdgeReconnectAnchor`, which this canvas does not use.
-   */
-  // svelte-ignore state_referenced_locally
-  const from = useNodesData<AtlasNode>(source);
-  // svelte-ignore state_referenced_locally
-  const to = useNodesData<AtlasNode>(target);
+    /**
+     * Read the connected nodes straight from the store rather than storing a copy
+     * of the diff on the edge: the label can then never disagree with the nodes.
+     *
+     * The ids are captured once, which is correct here because an edge's endpoints
+     * are fixed: Svelte Flow only mutates them if you opt into
+     * `EdgeReconnectAnchor`, which this canvas does not use.
+     */
+    // svelte-ignore state_referenced_locally
+    const from = useNodesData<AtlasNode>(source);
+    // svelte-ignore state_referenced_locally
+    const to = useNodesData<AtlasNode>(target);
 
-  const comparison = $derived(
-    compareParams(from.current?.data.batch.params, to.current?.data.batch.params),
-  );
-
-  const [path, labelX, labelY] = $derived(
-    getBezierPath({
-      sourceX,
-      sourceY,
-      sourcePosition,
-      targetX,
-      targetY,
-      targetPosition,
-    }),
-  );
-
-  const stroke = $derived(
-    selected ? 'stroke: var(--accent); stroke-width: 2' : 'stroke: var(--edge)',
-  );
-
-  const NOTE_FONT = 11;
-  const DIFF_FONT = 10;
-  const MAX_TEXT_WIDTH = 236;
-  const PADDING_X = 9;
-
-  const lines = $derived.by(() => {
-    const noteText = data?.note?.trim() ? shortenNote(data.note) : '';
-    const note = noteText
-      ? truncateToWidth(noteText, MAX_TEXT_WIDTH, NOTE_FONT)
-      : '';
-    const diff = summarizeComparisonFitting(
-      comparison,
-      MAX_TEXT_WIDTH,
-      DIFF_FONT,
-    );
-    return {
-      note,
-      diff,
-      width:
-        Math.max(
-          88,
-          Math.max(
-            estimateTextWidth(note, NOTE_FONT),
-            estimateTextWidth(diff, DIFF_FONT),
-          ) +
-            PADDING_X * 2,
+    const comparison = $derived(
+        compareParams(
+            from.current?.data.batch.params,
+            to.current?.data.batch.params,
         ),
-      height: note ? 38 : 22,
-    };
-  });
+    );
+
+    const [path, labelX, labelY] = $derived(
+        getBezierPath({
+            sourceX,
+            sourceY,
+            sourcePosition,
+            targetX,
+            targetY,
+            targetPosition,
+        }),
+    );
+
+    const stroke = $derived(
+        selected
+            ? "stroke: var(--accent); stroke-width: 2"
+            : "stroke: var(--edge)",
+    );
+
+    const NOTE_FONT = 11;
+    const DIFF_FONT = 10;
+    const MAX_TEXT_WIDTH = 236;
+    const PADDING_X = 9;
+
+    const lines = $derived.by(() => {
+        const noteText = data?.note?.trim() ? shortenNote(data.note) : "";
+        const note = noteText
+            ? truncateToWidth(noteText, MAX_TEXT_WIDTH, NOTE_FONT)
+            : "";
+        const diff = summarizeComparisonFitting(
+            comparison,
+            MAX_TEXT_WIDTH,
+            DIFF_FONT,
+        );
+        return {
+            note,
+            diff,
+            width: Math.max(
+                88,
+                Math.max(
+                    estimateTextWidth(note, NOTE_FONT),
+                    estimateTextWidth(diff, DIFF_FONT),
+                ) +
+                    PADDING_X * 2,
+            ),
+            height: note ? 38 : 22,
+        };
+    });
 </script>
 
-<BaseEdge
-    {id}
-    {path}
-    markerEnd={arrowMarkerUrl(selected)}
-    style={stroke}
-/>
+<BaseEdge {id} {path} markerEnd={arrowMarkerUrl(selected)} style={stroke} />
 
 <!--
   Drawn as SVG rather than HTML on purpose. The two HTML options both failed
@@ -103,62 +102,63 @@
   produced no element at all. Rect + text has no such failure mode.
 -->
 <g
-  class="label"
-  transform="translate({labelX - lines.width / 2}, {labelY - lines.height / 2})"
+    class="label"
+    transform="translate({labelX - lines.width / 2}, {labelY -
+        lines.height / 2})"
 >
-  <rect
-    class="bg"
-    class:selected
-    width={lines.width}
-    height={lines.height}
-    rx="7"
-  />
-  {#if lines.note}
+    <rect
+        class="bg"
+        class:selected
+        width={lines.width}
+        height={lines.height}
+        rx="7"
+    />
+    {#if lines.note}
+        <text
+            class="note"
+            x={lines.width / 2}
+            y="14"
+            text-anchor="middle"
+            dominant-baseline="middle">{lines.note}</text
+        >
+    {/if}
     <text
-      class="note"
-      x={lines.width / 2}
-      y="14"
-      text-anchor="middle"
-      dominant-baseline="middle">{lines.note}</text
+        class="diff"
+        x={lines.width / 2}
+        y={lines.note ? 28 : 11}
+        text-anchor="middle"
+        dominant-baseline="middle">{lines.diff}</text
     >
-  {/if}
-  <text
-    class="diff"
-    x={lines.width / 2}
-    y={lines.note ? 28 : 11}
-    text-anchor="middle"
-    dominant-baseline="middle">{lines.diff}</text
-  >
 </g>
 
 <style>
-  .label {
-    pointer-events: all;
-    cursor: pointer;
-    user-select: none;
-  }
+    .label {
+        pointer-events: all;
+        cursor: pointer;
+        user-select: none;
+    }
 
-  .bg {
-    fill: var(--surface);
-    stroke: var(--border);
-    stroke-width: 1;
-  }
+    .bg {
+        fill: var(--surface);
+        stroke: var(--border);
+        stroke-width: 1;
+    }
 
-  .bg.selected {
-    stroke: var(--accent);
-    stroke-width: 2;
-  }
+    .bg.selected {
+        stroke: var(--accent);
+        stroke-width: 2;
+    }
 
-  .note {
-    font-family: var(--sans);
-    font-size: 11px;
-    font-weight: 600;
-    fill: var(--text);
-  }
+    .note {
+        font-family: var(--sans);
+        font-size: 11px;
+        font-weight: 600;
+        fill: var(--text);
+    }
 
-  .diff {
-    font-family: var(--mono);
-    font-size: 10px;
-    fill: var(--text-dim);
-  }
+    .diff {
+        font-family: var(--mono);
+        font-size: 10px;
+        fill: var(--text-dim);
+    }
 </style>

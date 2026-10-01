@@ -7,15 +7,10 @@
         useSvelteFlow,
     } from "@xyflow/svelte";
     import type { Connection } from "@xyflow/svelte";
-    import {
-        type SkippedFile,
-        compareParams,
-        createId,
-    } from "prompt-atlas-shared";
+    import { type SkippedFile, createId } from "prompt-atlas-shared";
     import { t } from "../i18n/index.svelte";
     import ArrowMarkers from "./ArrowMarkers.svelte";
     import DerivedEdge from "./DerivedEdge.svelte";
-    import EdgeInspector from "./EdgeInspector.svelte";
     import GenerationNode from "./GenerationNode.svelte";
     import { ingestFiles, seenHashes } from "./ingest";
     import {
@@ -23,25 +18,26 @@
         NODE_TYPE_GENERATION,
         type AtlasEdge,
         type AtlasNode,
+        type AtlasSelection,
     } from "./types";
 
     interface Props {
         nodes: AtlasNode[];
         edges: AtlasEdge[];
         onskipped: (files: SkippedFile[]) => void;
+        onselect: (selection: AtlasSelection | null) => void;
     }
 
     let {
         nodes = $bindable([]),
         edges = $bindable([]),
         onskipped,
+        onselect,
     }: Props = $props();
 
     const nodeTypes = { [NODE_TYPE_GENERATION]: GenerationNode };
     const edgeTypes = { [EDGE_TYPE_DERIVED]: DerivedEdge };
     const flow = useSvelteFlow<AtlasNode>();
-
-    let selectedEdgeId = $state<string | null>(null);
     /** dragenter/dragleave fire for every child element, so count depth. */
     let dragDepth = $state(0);
     let busy = $state(false);
@@ -91,31 +87,6 @@
     }
 
     /**
-     * Everything the inspector needs, derived from the selected edge. `null`
-     * means "nothing selected", so the panel and the selection state cannot
-     * disagree about what is being edited.
-     */
-    const inspector = $derived.by(() => {
-        const edge = edges.find((candidate) => candidate.id === selectedEdgeId);
-        if (!edge) return null;
-
-        const from = nodes.find((node) => node.id === edge.source);
-        const to = nodes.find((node) => node.id === edge.target);
-        if (!from || !to) return null;
-
-        return {
-            edgeId: edge.id,
-            fromName: from.data.batch.images[0]?.fileName ?? "?",
-            toName: to.data.batch.images[0]?.fileName ?? "?",
-            comparison: compareParams(
-                from.data.batch.params,
-                to.data.batch.params,
-            ),
-            note: edge.data?.note ?? "",
-        };
-    });
-
-    /**
      * Decide what a new connection becomes.
      *
      * This — not `onconnect` — is the hook that shapes the edge. The library
@@ -145,25 +116,25 @@
         };
     }
 
-    function handleEdgeClick({ edge }: { edge: AtlasEdge }) {
-        selectedEdgeId = edge.id;
-    }
-
-    function handlePaneClick() {
-        selectedEdgeId = null;
-    }
-
-    function handleNote(edgeId: string, note: string) {
-        edges = edges.map((edge) =>
-            edge.id === edgeId
-                ? { ...edge, data: { ...edge.data, note } }
-                : edge,
-        );
-    }
-
-    function handleDeleteEdge(edgeId: string) {
-        edges = edges.filter((edge) => edge.id !== edgeId);
-        selectedEdgeId = null;
+    /**
+     * Selection comes from Svelte Flow rather than being tracked separately, so
+     * the sidebar and the graph highlight can never disagree about what is
+     * selected — including when the selection is cleared by clicking the pane.
+     */
+    function handleSelectionChange({
+        nodes: selectedNodes,
+        edges: selectedEdges,
+    }: {
+        nodes: AtlasNode[];
+        edges: AtlasEdge[];
+    }) {
+        const node = selectedNodes[0];
+        if (node) {
+            onselect({ kind: "node", id: node.id });
+            return;
+        }
+        const edge = selectedEdges[0];
+        onselect(edge ? { kind: "edge", id: edge.id } : null);
     }
 </script>
 
@@ -190,8 +161,7 @@
         minZoom={0.1}
         maxZoom={2}
         onbeforeconnect={handleBeforeConnect}
-        onedgeclick={handleEdgeClick}
-        onpaneclick={handlePaneClick}
+        onselectionchange={handleSelectionChange}
     >
         <Background />
         <Controls />
@@ -207,19 +177,6 @@
 
     {#if nodes.length >= 2 && edges.length === 0}
         <div class="hint">{t("edge.hint")}</div>
-    {/if}
-
-    {#if inspector}
-        {@const edgeId = inspector.edgeId}
-        <EdgeInspector
-            fromName={inspector.fromName}
-            toName={inspector.toName}
-            comparison={inspector.comparison}
-            note={inspector.note}
-            onnote={(note) => handleNote(edgeId, note)}
-            ondelete={() => handleDeleteEdge(edgeId)}
-            onclose={() => (selectedEdgeId = null)}
-        />
     {/if}
 
     {#if busy}

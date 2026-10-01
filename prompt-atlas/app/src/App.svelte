@@ -3,8 +3,13 @@
     import AtlasCanvas from "./lib/canvas/AtlasCanvas.svelte";
     import { releaseBatches } from "./lib/canvas/ingest";
     import { SKIPPED_REASON_KEYS } from "./lib/canvas/issues";
-    import type { AtlasEdge, AtlasNode } from "./lib/canvas/types";
+    import type {
+        AtlasEdge,
+        AtlasNode,
+        AtlasSelection,
+    } from "./lib/canvas/types";
     import { i18n, setLocale, t } from "./lib/i18n/index.svelte";
+    import Inspector from "./lib/inspector/Inspector.svelte";
 
     /**
      * `$state.raw` for the graph arrays: Svelte Flow syncs bound arrays by
@@ -14,9 +19,23 @@
     let nodes = $state.raw<AtlasNode[]>([]);
     let edges = $state.raw<AtlasEdge[]>([]);
     let skipped = $state<SkippedFile[]>([]);
+    let selection = $state<AtlasSelection | null>(null);
 
     function handleSkipped(files: SkippedFile[]) {
         skipped = [...skipped, ...files];
+    }
+
+    function handleNote(edgeId: string, note: string) {
+        edges = edges.map((edge) =>
+            edge.id === edgeId
+                ? { ...edge, data: { ...edge.data, note } }
+                : edge,
+        );
+    }
+
+    function handleDeleteEdge(edgeId: string) {
+        edges = edges.filter((edge) => edge.id !== edgeId);
+        selection = null;
     }
 
     function clear() {
@@ -24,6 +43,7 @@
         nodes = [];
         edges = [];
         skipped = [];
+        selection = null;
     }
 </script>
 
@@ -36,8 +56,10 @@
 
         <div class="actions">
             <span class="count"
-                >{t("app.nodeCount", { count: nodes.length })}{#if edges.length >
-                    0} · {t("app.edgeCount", { count: edges.length })}{/if}</span
+                >{t("app.nodeCount", {
+                    count: nodes.length,
+                })}{#if edges.length > 0}
+                    · {t("app.edgeCount", { count: edges.length })}{/if}</span
             >
 
             <div class="locale">
@@ -61,9 +83,27 @@
         </div>
     </header>
 
-    <main>
-        <AtlasCanvas bind:nodes bind:edges onskipped={handleSkipped} />
-    </main>
+    <div class="body">
+        <main>
+            <AtlasCanvas
+                bind:nodes
+                bind:edges
+                onskipped={handleSkipped}
+                onselect={(next) => (selection = next)}
+            />
+        </main>
+
+        {#if selection}
+            <Inspector
+                {selection}
+                {nodes}
+                {edges}
+                onselect={(next) => (selection = next)}
+                onnote={handleNote}
+                ondelete={handleDeleteEdge}
+            />
+        {/if}
+    </div>
 
     {#if skipped.length > 0}
         <aside class="skipped">
@@ -170,9 +210,16 @@
         cursor: not-allowed;
     }
 
+    .body {
+        display: flex;
+        flex: 1;
+        min-height: 0;
+    }
+
     main {
         position: relative;
         flex: 1;
+        min-width: 0;
         min-height: 0;
     }
 
