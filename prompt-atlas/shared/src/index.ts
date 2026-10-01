@@ -59,4 +59,5 @@ export type {
   ComfyNodeGraph,
   GenerationSoftware,
   RawMetadata,
+  SamplingSettings,
 } from '@enslo/sd-metadata';

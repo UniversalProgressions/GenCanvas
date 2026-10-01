@@ -18,11 +18,82 @@ export interface TagDiff {
   removed: string[];
 }
 
+const OPENERS: ReadonlySet<string> = new Set(['(', '[', '{']);
+const CLOSERS: ReadonlySet<string> = new Set([')', ']', '}']);
+
+/**
+ * Split a prompt into tags on commas, ignoring commas that sit inside brackets.
+ *
+ * `(masterpiece, best quality:1.2)` is one weighted group, not two tags. A real
+ * sample prompt — `(pixel art, dithering, pixelate, …)` — is what exposed the
+ * naive comma split as wrong, so grouping is tracked rather than assumed away.
+ */
 export function splitPromptTags(text: string): string[] {
-  return text
-    .split(',')
-    .map((tag) => tag.trim())
-    .filter((tag) => tag.length > 0);
+  // A stray `(` would otherwise swallow every following comma into one tag, so
+  // bracket tracking only kicks in when the brackets actually balance.
+  const trackGroups = hasBalancedBrackets(text);
+
+  const tags: string[] = [];
+  let current = '';
+  let depth = 0;
+  let escaped = false;
+
+  for (const char of text) {
+    if (escaped) {
+      current += char;
+      escaped = false;
+      continue;
+    }
+    if (char === '\\') {
+      escaped = true;
+      current += char;
+      continue;
+    }
+
+    if (trackGroups) {
+      if (OPENERS.has(char)) depth += 1;
+      else if (CLOSERS.has(char)) depth -= 1;
+      else if (char === ',' && depth > 0) {
+        current += char;
+        continue;
+      }
+    }
+
+    if (char === ',') {
+      pushTag(tags, current);
+      current = '';
+      continue;
+    }
+
+    current += char;
+  }
+
+  pushTag(tags, current);
+  return tags;
+}
+
+function pushTag(tags: string[], raw: string): void {
+  const tag = raw.trim();
+  if (tag.length > 0) tags.push(tag);
+}
+
+function hasBalancedBrackets(text: string): boolean {
+  let depth = 0;
+  let escaped = false;
+  for (const char of text) {
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (char === '\\') {
+      escaped = true;
+      continue;
+    }
+    if (OPENERS.has(char)) depth += 1;
+    else if (CLOSERS.has(char)) depth -= 1;
+    if (depth < 0) return false;
+  }
+  return depth === 0;
 }
 
 export function diffPromptTags(before: string, after: string): TagDiff {
