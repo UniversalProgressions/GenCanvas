@@ -12,6 +12,7 @@
     import { type SkippedFile, createId } from "prompt-atlas-shared";
     import { t } from "../i18n/index.svelte";
     import ArrowMarkers from "./ArrowMarkers.svelte";
+    import { canConnect } from "./connections";
     import DerivedEdge from "./DerivedEdge.svelte";
     import GenerationNode from "./GenerationNode.svelte";
     import { ingestFiles, releaseBatches, seenHashes } from "./ingest";
@@ -234,15 +235,10 @@
      */
     function handleBeforeConnect(connection: Connection): AtlasEdge | false {
         const { source, target } = connection;
-        // A node cannot be a step of exploring itself.
-        if (!source || !target || source === target) return false;
-
-        // Re-connecting the same pair would stack two identical edges on top of
-        // each other; the existing one is already visible between the nodes.
-        const exists = edges.some(
-            (edge) => edge.source === source && edge.target === target,
-        );
-        if (exists) return false;
+        // The library types both ends as optional, but a connection that reaches
+        // here came from a drag between two handles.
+        if (!source || !target) return false;
+        if (!canConnect(source, target, edges)) return false;
 
         return {
             id: createId("edge"),

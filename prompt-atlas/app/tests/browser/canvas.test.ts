@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, test } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
+import { userEvent } from 'vitest/browser';
 import type { AtlasBatch, AtlasImage } from 'prompt-atlas-shared';
+import App from '../../src/App.svelte';
 import AtlasCanvas from '../../src/lib/canvas/AtlasCanvas.svelte';
 import {
   EDGE_TYPE_DERIVED,
@@ -21,6 +23,24 @@ import {
 /** A 1x1 transparent GIF, so the cover `<img>` is not a broken image. */
 const PIXEL =
   'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+
+/** A 1x1 PNG, as bytes: a real image the parser can recognise as a container. */
+const PIXEL_PNG_BASE64 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+
+/**
+ * `Uint8Array<ArrayBuffer>` rather than a bare `Uint8Array` on purpose: the
+ * default type argument is `ArrayBufferLike`, which `File` refuses because it
+ * could be a `SharedArrayBuffer`.
+ */
+function pixelPngBytes(): Uint8Array<ArrayBuffer> {
+  const binary = atob(PIXEL_PNG_BASE64);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+  return bytes;
+}
 
 function makeImage(batchId: string, index: number): AtlasImage {
   return {
@@ -94,6 +114,52 @@ function mountCanvas(nodes: AtlasNode[], edges: AtlasEdge[] = []): void {
     props: { nodes: spaced, edges, onskipped: () => {}, onselect: () => {} },
   });
   flushSync();
+}
+
+/**
+ * The whole app, which is the only way to reach the inspector: it owns the
+ * selection, and the canvas deliberately does not.
+ */
+function mountApp(): void {
+  host = document.createElement('div');
+  host.style.width = '1200px';
+  host.style.height = '800px';
+  document.body.append(host);
+  mounted = mount(App, { target: host });
+  flushSync();
+}
+
+/**
+ * Drop files the way the app receives them. A real `DataTransfer` is used rather
+ * than calling the handler, because how the files arrive is part of what the
+ * canvas does.
+ */
+async function dropImages(count = 1): Promise<void> {
+  const transfer = new DataTransfer();
+  for (let index = 0; index < count; index += 1) {
+    transfer.items.add(
+      new File([pixelPngBytes()], `drop-${index}.png`, { type: 'image/png' }),
+    );
+  }
+
+  const stage = document.querySelector('.stage')!;
+  const box = stage.getBoundingClientRect();
+  stage.dispatchEvent(
+    new DragEvent('drop', {
+      bubbles: true,
+      cancelable: true,
+      dataTransfer: transfer,
+      clientX: box.x + 300,
+      clientY: box.y + 300,
+    }),
+  );
+
+  // Ingesting is asynchronous — reading, hashing and parsing — so wait for the
+  // result rather than for a frame.
+  await expect
+    .poll(() => document.querySelectorAll('.svelte-flow__node').length)
+    .toBe(count);
+  await settle();
 }
 
 afterEach(() => {
@@ -289,5 +355,102 @@ describe('turning points', () => {
     ].map((rect) => getComputedStyle(rect).fill);
     expect(fills.filter((fill) => fill === resolveToken('--pivot')))
       .toHaveLength(1);
+  });
+});
+
+describe('writing a note', () => {
+  test('keeps focus and every character while the node array is rebuilt', async () => {
+    mountApp();
+    await dropImages();
+
+    // Selecting opens the inspector, and the click has to be a real pointer
+    // sequence: the library selects on pointerdown, not on a bare click event.
+    const card = document.querySelector<HTMLElement>(
+      '.svelte-flow__node .card',
+    )!;
+    await userEvent.click(card);
+    await expect
+      .poll(() => Boolean(document.querySelector('.inspector textarea')))
+      .toBe(true);
+
+    const field =
+      document.querySelector<HTMLTextAreaElement>('.inspector textarea')!;
+    field.focus();
+    expect(document.activeElement).toBe(field);
+
+    // ASCII on purpose: typing itself is not what is under test, and this keeps
+    // the keystrokes unambiguous for `userEvent`.
+    const note = 'try a different lora';
+    await userEvent.type(field, note);
+    await settle();
+
+    expect(field.value).toBe(note);
+
+    // The real invariant. Every keystroke reassigns the whole `nodes` array, so a
+    // component that got recreated rather than updated would take focus with it
+    // and the next character would go nowhere.
+    expect(document.activeElement).toBe(field);
+  });
+});
+
+describe('connecting two nodes', () => {
+  test('records a step, and lets a step branch', async () => {
+    mountCanvas([makeNode('a'), makeNode('b'), makeNode('c')]);
+    await settle();
+
+    const source = document.querySelector(
+      '.svelte-flow__node[data-id="a"] .svelte-flow__handle.source',
+    )!;
+    const toB = document.querySelector(
+      '.svelte-flow__node[data-id="b"] .svelte-flow__handle.target',
+    )!;
+    const toC = document.querySelector(
+      '.svelte-flow__node[data-id="c"] .svelte-flow__handle.target',
+    )!;
+
+    const edgeCount = () =>
+      document.querySelectorAll('.svelte-flow__edge').length;
+
+    await userEvent.dragAndDrop(source, toB);
+    await settle();
+    // The precondition for everything below: dragging between handles connects.
+    // Without it the rest of this test would pass on a canvas that never connects.
+    expect(edgeCount()).toBe(1);
+
+    // A second variant explored from the same image is a second edge, not a
+    // replacement, so a used source handle has to stay draggable.
+    await userEvent.dragAndDrop(source, toC);
+    await settle();
+    expect(edgeCount()).toBe(2);
+
+    // The same pair again would stack an invisible duplicate on the first edge.
+    // Svelte Flow refuses this itself; the assertion is here to notice if that
+    // ever stops being true, because the app leans on the outcome either way.
+    await userEvent.dragAndDrop(source, toB);
+    await settle();
+    expect(edgeCount()).toBe(2);
+  });
+
+  test('a hand-drawn edge is the app edge, not the built-in one', async () => {
+    mountCanvas([makeNode('a'), makeNode('b')]);
+    await settle();
+
+    const source = document.querySelector(
+      '.svelte-flow__node[data-id="a"] .svelte-flow__handle.source',
+    )!;
+    const target = document.querySelector(
+      '.svelte-flow__node[data-id="b"] .svelte-flow__handle.target',
+    )!;
+
+    await userEvent.dragAndDrop(source, target);
+    await settle();
+
+    // The trap this catches: an edge created in `onconnect` arrives with no
+    // `type` and silently falls back to the built-in bezier edge, which draws no
+    // arrow and no comparison label. Only the app edge sets a marker, so the
+    // marker is the thing that proves the right component rendered.
+    const drawn = document.querySelector('.svelte-flow__edge path');
+    expect(drawn).not.toBeNull();
+    expect(drawn!.getAttribute('marker-end')).toBeTruthy();
   });
 });
