@@ -4,6 +4,7 @@
         Controls,
         MiniMap,
         SvelteFlow,
+        useStore,
         useSvelteFlow,
     } from "@xyflow/svelte";
     import type { Connection, Node } from "@xyflow/svelte";
@@ -41,6 +42,30 @@
     const nodeTypes = { [NODE_TYPE_GENERATION]: GenerationNode };
     const edgeTypes = { [EDGE_TYPE_DERIVED]: DerivedEdge };
     const flow = useSvelteFlow<AtlasNode>();
+    /**
+     * Wrapped in `$derived` on purpose, exactly as `useSvelteFlow` does it
+     * internally: `<SvelteFlow>` replaces the store on the provider when it
+     * mounts, so a plain `useStore()` call captures an instance nothing ever
+     * updates again and the zoom below would sit at 1 forever.
+     */
+    const store = $derived(useStore<AtlasNode>());
+
+    /**
+     * The viewport scales everything inside it, so handles and edges shrink as you
+     * zoom out — a 7px dot and a 1px line stop being visible. Publish the inverse
+     * here, once, as inherited custom properties, rather than having every node and
+     * edge read the zoom for itself.
+     *
+     * The edge counter is unbounded above so a line keeps its width all the way out.
+     * The handle's is capped, because past a point a dot that keeps its screen size
+     * starts to dominate the card it sits on.
+     */
+    const HANDLE_SCALE_LIMIT = 4;
+    const zoom = $derived(store.viewport.zoom > 0 ? store.viewport.zoom : 1);
+    const edgeCounter = $derived(Math.max(1, 1 / zoom));
+    const handleScale = $derived(
+        Math.min(HANDLE_SCALE_LIMIT, Math.max(1, 1 / zoom)),
+    );
     /** dragenter/dragleave fire for every child element, so count depth. */
     let dragDepth = $state(0);
     let busy = $state(false);
@@ -256,6 +281,8 @@
     role="region"
     aria-label={t("canvas.drop")}
     class:dragging={dragDepth > 0}
+    style:--atlas-edge-counter={edgeCounter}
+    style:--atlas-handle-scale={handleScale}
     bind:clientWidth={stageWidth}
     bind:clientHeight={stageHeight}
     ondragenter={(event) => {

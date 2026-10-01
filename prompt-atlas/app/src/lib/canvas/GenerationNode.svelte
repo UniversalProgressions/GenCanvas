@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { Handle, Position, useStore } from "@xyflow/svelte";
+    import { Handle, Position } from "@xyflow/svelte";
     import type { NodeProps } from "@xyflow/svelte";
     import { softwareLabels } from "prompt-atlas-shared";
     import { t } from "../i18n/index.svelte";
@@ -7,19 +7,6 @@
     import type { AtlasNode } from "./types";
 
     let { data, selected }: NodeProps<AtlasNode> = $props();
-
-    const store = useStore();
-
-    /**
-     * Handles live inside the zoomed viewport, so their grab area shrinks on
-     * screen as you zoom out. Counter-scale it by the current zoom — clamped, so
-     * a zoomed-out graph does not end up with grab areas piled on top of each
-     * other — while the visible dot keeps its size.
-     */
-    const GRAB_LIMIT = 3;
-    const grabScale = $derived(
-        Math.min(GRAB_LIMIT, Math.max(1, 1 / store.viewport.zoom)),
-    );
 
     const batch = $derived(data.batch);
     const cover = $derived(batch.images[0]);
@@ -29,12 +16,7 @@
     const note = $derived(data.note?.trim() ?? "");
 </script>
 
-<article
-    class="card"
-    class:selected
-    class:pivot={data.pivot}
-    style:--atlas-handle-grab={grabScale}
->
+<article class="card" class:selected class:pivot={data.pivot}>
     <Handle type="target" position={Position.Left} class="atlas-handle" />
     <Handle type="source" position={Position.Right} class="atlas-handle" />
 
@@ -170,17 +152,31 @@
     }
 
     /*
-     * The visible dot stays small, but the grab area does not have to shrink with
-     * it. A pseudo-element rather than a child element on purpose: it hit-tests
-     * as the handle itself, whereas a child would become the event target and the
-     * library's connection logic would no longer see the handle.
+     * The library positions each handle with a translate. The scale that follows it
+     * is the zoom compensation, so the dot stays readable when zoomed out — and it
+     * has to come *after* the translate, which keeps the translate a fixed offset;
+     * the other order would scale the offset too and slide the dot off the edge.
+     */
+    :global(.svelte-flow__handle.atlas-handle.svelte-flow__handle-left) {
+        transform: translate(-50%, -50%) scale(var(--atlas-handle-scale, 1));
+    }
+
+    :global(.svelte-flow__handle.atlas-handle.svelte-flow__handle-right) {
+        transform: translate(50%, -50%) scale(var(--atlas-handle-scale, 1));
+    }
+
+    /*
+     * The grab area is larger than the dot and grows with it, since the scale on
+     * the handle applies to this too. A pseudo-element rather than a child element
+     * on purpose: it hit-tests as the handle itself, whereas a child would become
+     * the event target and the library's connection logic would no longer see the
+     * handle.
      */
     :global(.svelte-flow__handle.atlas-handle)::before {
         content: "";
         position: absolute;
         inset: -5px;
         border-radius: 50%;
-        transform: scale(var(--atlas-handle-grab, 1));
     }
 
     :global(.svelte-flow__handle.atlas-handle:hover) {

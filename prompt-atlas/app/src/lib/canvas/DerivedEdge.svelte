@@ -45,6 +45,9 @@
         ),
     );
 
+    /** The step that *arrived* at a turning point is the jump worth following. */
+    const intoPivot = $derived(to.current?.data.pivot === true);
+
     const [path, labelX, labelY] = $derived(
         getBezierPath({
             sourceX,
@@ -56,11 +59,21 @@
         }),
     );
 
-    const stroke = $derived(
-        selected
-            ? "stroke: var(--accent); stroke-width: 2"
-            : "stroke: var(--edge)",
-    );
+    /**
+     * Stroke widths are user units, which the viewport scales, so an edge fades to
+     * a hairline at low zoom. `--atlas-edge-counter` is the compensation published
+     * by the canvas; the arrowheads follow it because their markers are sized in
+     * stroke-width units rather than user space.
+     */
+    const stroke = $derived.by(() => {
+        const width = selected ? 2 : 1;
+        const colour = selected
+            ? "var(--accent)"
+            : intoPivot
+              ? "var(--pivot)"
+              : "var(--edge)";
+        return `stroke: ${colour}; stroke-width: calc(${width}px * var(--atlas-edge-counter, 1))`;
+    });
 
     const NOTE_FONT = 11;
     const DIFF_FONT = 10;
