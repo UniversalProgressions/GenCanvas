@@ -352,6 +352,27 @@ exports[`fixture: prompts 05-misc.txt: tag split 1`] = `
 ]
 `;
 
+exports[`fixture: unreadable 02216-378126113.avif: yields no generation parameters 1`] = `
+{
+  "cfg": undefined,
+  "comfyNodes": undefined,
+  "container": "avif",
+  "detail": undefined,
+  "hasRaw": false,
+  "model": undefined,
+  "negativeTags": undefined,
+  "positiveTags": undefined,
+  "promptHead": undefined,
+  "sampler": undefined,
+  "scheduler": undefined,
+  "seed": undefined,
+  "size": undefined,
+  "software": undefined,
+  "status": "unsupported",
+  "steps": undefined,
+}
+`;
+
 exports[`fixture: unreadable no-metadata.jpg: yields no generation parameters 1`] = `
 {
   "cfg": undefined,
