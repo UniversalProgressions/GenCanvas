@@ -1,12 +1,12 @@
 # Prompt Atlas — persistence
 
 How a project is saved, opened, and kept consistent with the files on disk.
-Agreed 2026-10-02; **not implemented yet** — nothing in the app talks to the
-backend today.
+Agreed 2026-10-02. Nothing in the app talks to the backend yet; asset identity is
+the one part built so far (`shared/src/atlas/hash.ts`).
 
 The backend is `prompt-atlas-server`. It is needed because a page cannot read or
-write arbitrary paths on disk: a dropped file carries no path (measured — see
-"Dropped files and paths" below), and a project file references images that live
+write arbitrary paths on disk: a dropped file carries no path at all (see
+"Dropped files carry no path"), and a project file references images that live
 wherever they live.
 
 ## 0. Two doors, one format
@@ -24,14 +24,28 @@ they are the state of each asset's `path`, decided asset by asset. A project can
 hold both at once, and "save and collect everything" is the action that moves the
 outside ones in.
 
+### Dropped files carry no path
+
+Measured rather than assumed. In Chromium, `File.prototype` exposes exactly
+`name`, `lastModified`, `lastModifiedDate` and `webkitRelativePath` — there is no
+`path`. `FileSystemFileHandle` offers `createWritable`, `getFile` and `move`, and
+no `resolve`; the *directory* handle has one, but it resolves within the picked
+directory, not against the file system. Page content gets no path even inside an
+Electron shell.
+
+Browsers removed it deliberately: a real path leaks the user's account name and
+directory layout, and the `C:\fakepath\` in an `<input type=file>` value is the
+relic of that decision. So the *locations* in a project can only ever come from
+the backend — which is why there are two doors at all.
+
 ## 1. Project folder layout
 
 ```
 ~/atlas-projects/myproj/           ← root (absolute; written into the JSON)
 ├── myproj.atlas.json
 └── assets/                        ← collected images live only here
-    ├── render-0001-a1b2c3d4.png
-    └── render-0002-b2c3d4e5.png
+    ├── render-0001-71c480df.png
+    └── render-0002-93d6ae2f.png
 ```
 
 `assets/` is not cosmetic. It is the **safety boundary** for pruning: only files
@@ -45,43 +59,51 @@ asks for a **name**, not a path; "save elsewhere" is a separate action.
 
 ## 2. Asset identity
 
-- **`XXH3_64bits`** (`Bun.hash.xxHash3`), computed **server-side**, hex-encoded
-  (16 characters).
+- **SHA-256**, hex (64 characters), computed by **whichever side holds the
+  bytes**: the browser for a drop, the server for a file it reads from disk.
 - It is the asset's identity, the key in the JSON's `assets` table, and the
   distinguishing part of the filename on disk.
-- On-disk name: `<original-name>-<first 8 hex>.<ext>` → `render-0001-a1b2c3d4.png`.
+- On-disk name: `<original-name>-<first 8 hex>.<ext>` → `render-0001-71c480df.png`.
   Readable, and unique unless two different files share both a name and a hash
-  prefix.
+  prefix; the full hash lives in the JSON either way.
+- Implemented: `shared/src/atlas/hash.ts`.
 
-Why xxHash3 rather than the alternatives, measured on this machine:
+**One algorithm, wherever the bytes are.** Ingest used to hash in the browser with a
+hand-rolled FNV-1a + djb2 pair while the server was to use something else. That is
+not merely inelegant — it quietly breaks deduplication across sessions, because a
+file already inside a saved project cannot be recognised when it is dropped again:
+the two sides compute different strings for it.
 
-| Hash | 1.4 MB (one render) | 16 MB | 64 MB |
-| --- | --- | --- | --- |
-| `xxHash3` | 0.034 ms (41 GB/s) | 0.853 ms | 3.864 ms |
-| `xxHash64` | 0.089 ms (16 GB/s) | 1.529 ms | 5.671 ms |
-| SHA-256 | — | 7.9 ms (2.0 GB/s) | — |
-| current `hashBytes` (FNV-1a + djb2) | 1.76 ms (0.8 GB/s) | 20.6 ms | — |
+SHA-256 removes the split by being natively available on both sides, so a single
+implementation in `shared` runs everywhere and the values agree by construction:
 
-Speed is **not** the reason: hashing is 0.9% of the per-image open cost, and even
-the existing hand-rolled hash would only cost 0.8 s over a 500-image project. The
-reasons are that the existing one is not a standard anyone else can verify, and
-that a durable key should be a defined algorithm rather than two 32-bit halves
-invented here. SHA-256 is the wrong tool twice over — slower, and we want a
-content fingerprint, not an adversary-resistant digest.
+| | 1.4 MB (one render) |
+| --- | --- |
+| Browser, `crypto.subtle` | 1.05 ms |
+| Bun, `crypto.subtle` | 0.855 ms |
+| Bun, `Bun.CryptoHasher` | 0.720 ms |
+| `sha256sum` (external) | agrees with all three |
 
-**Caveat, for later.** A 64-bit non-cryptographic hash is not a security
-boundary. Content addressing means two files with the same hash are treated as
-the same file, and XXH3 collisions can be constructed deliberately. That is fine
-for a personal atlas of one's own renders. It would not be fine for importing
-files from somewhere untrusted (a shared folder, a downloaded batch) — at that
-point the hash would need to be paired with a real check, or replaced.
+Verified on a known vector: all four produce
+`ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad` for `abc`.
 
-**Two hashes exist, on purpose.** The browser keeps the existing `hashBytes` for
-**session** deduplication (it runs offline, before any server is involved). The
-server's XXH3 is the **durable** identity, assigned when the bytes land on disk.
-At save time the app rekeys its in-memory images to the server's hashes (one
-pass). Only the XXH3 ever reaches the JSON, so no persisted artifact has two
-identities. The browser cannot compute XXH3 itself: `Bun.hash` is Bun-only.
+Speed never decided this — under 1 ms against 5.5 ms of parsing. Note that
+SHA-512 and SHA-384 are *slower* here (3.3 ms and 2.5 ms) despite being designed
+around 64-bit words: what decides is hardware acceleration, not word size. This CPU
+advertises `sha_ni`, and the Intel SHA extensions cover SHA-1 and SHA-256 only.
+BLAKE3 would be faster and is not in Web Crypto at all (`NotSupportedError`), so it
+would mean a WASM dependency on the browser side — paying a dependency to save time
+nobody can perceive.
+
+Two consequences worth having: SHA-256 is a real content-addressing identity, so
+treating two files with the same hash as the same file is sound even for files from
+somewhere untrusted; and every value can be checked with a standard tool.
+
+**One cost.** `crypto.subtle` exists only in a secure context (https, or localhost).
+The app runs on localhost, so this holds; serving it over plain http to another
+machine would make ingest fail outright, and the error message says exactly that.
+The fallback, if it is ever needed, is a JS SHA-256 in the browser — the same values
+again.
 
 ## 3. The JSON file
 
@@ -99,8 +121,8 @@ corrupt a project.
 
   "assets": [                 // every referenced image, once, keyed by hash
     {
-      "hash": "a1b2c3d4e5f60718",
-      "path": "assets/render-0001-a1b2c3d4.png",  // relative → inside root; absolute → outside
+      "hash": "71c480df93d6ae2f1efad1447c66c9525e316218cf51fc8d9ed832f2daf18b73",
+      "path": "assets/render-0001-71c480df.png",  // relative → inside root; absolute → outside
       "name": "render-0001.png",                  // original filename, for display
       "size": 1431817,
       "mtime": 1759300000000                      // change detector only, never identity
@@ -114,7 +136,9 @@ corrupt a project.
       "y": 40,
       "note": "started here",                    // optional
       "pivot": true,                             // optional
-      "images": ["a1b2c3d4e5f60718"]             // the batch, frozen
+      "images": [
+        "71c480df93d6ae2f1efad1447c66c9525e316218cf51fc8d9ed832f2daf18b73"
+      ]                                           // the batch, frozen
     }
   ],
 
@@ -150,11 +174,14 @@ collected.
 | # | Who | Step |
 | --- | --- | --- |
 | 1 | Browser | Drop → `File` bytes |
-| 2 | Browser | Session hash (existing `hashBytes`) + parse → **nodes appear immediately**; no server needed, works offline |
+| 2 | Browser | Hash (SHA-256) + parse → **nodes appear immediately**; no server needed, works offline |
 | 3 | Browser | On save: `POST /api/assets` with the bytes of every asset that has no home on disk yet |
-| 4 | Server | Write `assets/<name>-<hash8>.<ext>`, compute XXH3, return `{sessionHash → hash, relativePath}` |
-| 5 | Browser | Rekey in-memory images to the server hashes |
-| 6 | Server | Write the JSON atomically |
+| 4 | Server | Write `assets/<name>-<hash8>.<ext>`, recompute the hash, and refuse a mismatch → `relativePath` |
+| 5 | Server | Write the JSON atomically |
+
+The hash the browser computed is the one that reaches the JSON. The server's
+recomputation is a check on the bytes that arrived — corruption in transit, or a bug
+— not a second identity.
 
 Uploads happen **at save**, not at drop. Adding images therefore does not depend
 on the backend being up; the cost is that the first save waits for the bytes.
@@ -165,7 +192,7 @@ on the backend being up; the cost is that the first save waits for the bytes.
 | --- | --- | --- |
 | 1 | User | Give the server a directory path (default directory / recent / typed; an in-app directory browser can come later) |
 | 2 | Server | List image files **recursively**, skipping hidden directories; warn before continuing past a size/count threshold |
-| 3 | Server | Per file: read → XXH3 → parse → digest `{absolutePath, size, mtime, hash, params, issues}` |
+| 3 | Server | Per file: read → SHA-256 → parse → digest `{absolutePath, size, mtime, hash, params, issues}` |
 | 4 | Browser | Build nodes from the digests; covers via `<img src="/api/asset/<hash>">`, lazily |
 | 5 | Server | On save, write the JSON with **absolute** paths; the files stay put |
 
@@ -184,7 +211,7 @@ Server steps:
    point at its new location.
 3. Resolve each asset: relative → joined onto `root`; absolute → as-is.
 4. **Read + hash + parse** every asset. Parameters are not in the JSON, so the
-   file has to be read anyway, and hashing is a by-product at 0.034 ms/image.
+   file has to be read anyway, and hashing is a by-product at 0.72 ms/image.
    Three outcomes:
    - **missing** → placeholder cover + issue badge; the node still appears;
    - **changed** (hash ≠ recorded) → parse the new file, badge it as changed;
@@ -246,13 +273,16 @@ Per image (a real 1.4 MB ComfyUI render):
 | | |
 | --- | --- |
 | Read | 4.4 ms |
-| Hash (XXH3) | 0.034 ms |
+| Hash (SHA-256, server) | 0.72 ms |
 | Parse (shared parser) | 5.5 ms |
-| **Total** | **~10 ms** |
+| **Total** | **~10.6 ms** |
 
 → ~1 s for a 100-image project, ~5 s for 500, sequentially; less with concurrent
 reads. Parsing, not disk or hashing, is the cost — and it is the price of never
 having parameters drift from the files.
+
+A dropped image skips the read: the bytes are already in the browser, and hashing
+there costs 1.05 ms.
 
 ## 11. Decisions of record
 
@@ -268,7 +298,7 @@ having parameters drift from the files.
 | Grouping is frozen in the JSON | Confirmed |
 | Collecting does not duplicate a hash that is already inside | Confirmed |
 | Missing assets become placeholders with an issue badge, never an open failure | Confirmed |
-| Identity is XXH3_64bits, server-side | Confirmed 2026-10-02 |
+| Identity is SHA-256, computed wherever the bytes are | Confirmed 2026-10-02 |
 | Drag ↔ collect, directory import ↔ link | Confirmed |
 
 ## 12. Still open
