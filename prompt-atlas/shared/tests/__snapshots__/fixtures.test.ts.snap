@@ -504,3 +504,129 @@ exports[`fixture: other tools and heavy workflows heavy/e4dbc8b1-4c0f-4bed-aa78-
   "steps": undefined,
 }
 `;
+
+exports[`fixture: comparison of two nodes cross-batch comparison 1`] = `
+{
+  "comparable": true,
+  "identical": false,
+  "negativePrompt": {
+    "added": [
+      "flat color",
+    ],
+    "removed": [
+      "worst quality",
+      "low quality",
+      "score_1",
+      "score_2",
+      "score_3",
+      "blurry",
+      "jpeg artifacts",
+      "sepia",
+    ],
+  },
+  "prompt": {
+    "added": [
+      "@namako daibakuhatsu",
+      "yuuka \\(blue archive\\)",
+      "single braid",
+      "hair over shoulder",
+      "sundress",
+      "straw hat",
+      "absurdres",
+    ],
+    "removed": [
+      "best quality",
+      "score_7",
+      "safe",
+      "anime",
+      "a close-up of a futuristic cyberpunk robotic eye",
+      "original close-up eye composition strictly preserved",
+      "encased in weathered metallic blue and chrome plating with exposed wiring",
+      "glowing orange indicator lights",
+      "hydraulic pistons",
+      "and panel seams wrapping around the eyelid",
+      "a chrome mechanical tear duct with fine circuit details",
+      "long dark anime-style eyelashes framing the eye",
+      "soft pink sclera. The dark pupil holds a complete",
+      "glowing Earth with blue atmosphere and white clouds as a reflection",
+      "while the surrounding iris reflects a vivid cosmic scene: a fiery red shooting star",
+      "wispy cyan nebula clouds",
+      "and tiny glowing star specks. No change to the original close-up eye framing",
+      "no additional elements outside the eye structure",
+      "neon accent lighting",
+      "high contrast cyberpunk color palette",
+      "intricate mechanical engineering",
+      "sharp line art",
+      "gritty futuristic sci-fi atmosphere.",
+    ],
+  },
+  "scalars": [
+    {
+      "after": "0.6",
+      "before": undefined,
+      "key": "hires.denoise",
+      "label": "Denoising strength",
+    },
+    {
+      "after": "1.5",
+      "before": undefined,
+      "key": "hires.scale",
+      "label": "Hires upscale",
+    },
+    {
+      "after": "32",
+      "before": undefined,
+      "key": "hires.steps",
+      "label": "Hires steps",
+    },
+    {
+      "after": "RealESRGAN_x4plus_anime_6B.pth",
+      "before": undefined,
+      "key": "hires.upscaler",
+      "label": "Hires upscaler",
+    },
+    {
+      "after": "3c1868387a",
+      "before": undefined,
+      "key": "model.hash",
+      "label": "Model hash",
+    },
+    {
+      "after": "anima_aestheticV11",
+      "before": "anima_aestheticV11.safetensors",
+      "key": "model.name",
+      "label": "Model",
+    },
+    {
+      "after": "ER SDE",
+      "before": "er_sde",
+      "key": "sampling.sampler",
+      "label": "Sampler",
+    },
+    {
+      "after": "Beta",
+      "before": "simple",
+      "key": "sampling.scheduler",
+      "label": "Schedule type",
+    },
+    {
+      "after": "3312834266",
+      "before": "875817230929465",
+      "key": "sampling.seed",
+      "label": "Seed",
+    },
+    {
+      "after": "32",
+      "before": "30",
+      "key": "sampling.steps",
+      "label": "Steps",
+    },
+    {
+      "after": "896x1152",
+      "before": "1024x1024",
+      "key": "size",
+      "label": "Size",
+    },
+  ],
+}
+`;

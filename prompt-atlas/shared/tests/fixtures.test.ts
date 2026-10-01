@@ -4,8 +4,10 @@ import {
   buildBatches,
   compareParams,
   diffPromptTags,
+  isTagDiffEmpty,
   parseImageMetadata,
   splitPromptTags,
+  type TagDiff,
 } from '../src/index';
 import { readFileSync } from 'node:fs';
 import {
@@ -188,9 +190,181 @@ describe('fixture: other tools and heavy workflows', () => {
 });
 
 describe('fixture: comparison of two nodes', () => {
-  // Nothing to assert without fixtures; this placeholder keeps the suite list
-  // visible so it is obvious where cross-batch comparisons will go.
-  test.skip('cross-batch comparison', () => {
-    expect(typeof compareParams).toBe('function');
+  /** One representative image per folder of real data. */
+  function representatives(): { label: string; filePath: string }[] {
+    const found: { label: string; filePath: string }[] = [];
+
+    for (const name of subdirectories(path.join(FIXTURES, 'batches'))) {
+      const dir = path.join(FIXTURES, 'batches', name);
+      const first = filesIn(dir, isImage)[0];
+      if (first) {
+        found.push({ label: `batches/${name}`, filePath: path.join(dir, first) });
+      }
+    }
+
+    for (const tool of subdirectories(path.join(FIXTURES, 'tools'))) {
+      const dir = path.join(FIXTURES, 'tools', tool);
+      for (const file of filesIn(dir, isImage)) {
+        found.push({
+          label: `tools/${tool}/${file}`,
+          filePath: path.join(dir, file),
+        });
+      }
+    }
+
+    for (const dirName of ['heavy', 'unreadable']) {
+      const dir = path.join(FIXTURES, dirName);
+      for (const file of filesIn(dir, isImage)) {
+        found.push({ label: `${dirName}/${file}`, filePath: path.join(dir, file) });
+      }
+    }
+
+    return found;
+  }
+
+  const nodes = representatives();
+
+  if (nodes.length < 2) {
+    test.skip('no comparable fixtures yet', () => {});
+    return;
+  }
+
+  test('cross-batch comparison', async () => {
+    // Two batches from one session, different tools: the real thing an edge in
+    // the atlas would carry, and a snapshot of every scalar that moved.
+    const batchDirs = subdirectories(path.join(FIXTURES, 'batches'));
+    const beforeDir = path.join(FIXTURES, 'batches', batchDirs[0] as string);
+    const afterDir = path.join(FIXTURES, 'batches', batchDirs[1] as string);
+
+    const before = await loadImage(
+      path.join(beforeDir, filesIn(beforeDir, isImage)[0] as string),
+    );
+    const after = await loadImage(
+      path.join(afterDir, filesIn(afterDir, isImage)[0] as string),
+    );
+
+    const comparison = compareParams(before.params, after.params);
+    expect(comparison.comparable).toBe(true);
+    if (!comparison.comparable) return;
+
+    expect(comparison.identical).toBe(false);
+    expect(
+      comparison.prompt.added.length + comparison.prompt.removed.length,
+    ).toBeGreaterThan(0);
+
+    expect(comparison).toMatchSnapshot();
+  });
+
+  test('any two real nodes compare consistently', async () => {
+    const images = await Promise.all(
+      nodes.map((node) => loadImage(node.filePath)),
+    );
+    const failures: string[] = [];
+
+    // Every ordered pair, so each direction of each prompt diff is checked.
+    for (const before of images) {
+      for (const after of images) {
+        const label = `${before.fileName} -> ${after.fileName}`;
+        const comparison = compareParams(before.params, after.params);
+
+        if (!before.params || !after.params) {
+          // A node with no metadata has nothing to compare — which is a
+          // different story from "you changed nothing", and must not be
+          // reported as the latter.
+          if (comparison.comparable) {
+            failures.push(`${label}: no params, but reported comparable`);
+          }
+          continue;
+        }
+
+        if (!comparison.comparable) {
+          failures.push(`${label}: has params on both sides, but not comparable`);
+          continue;
+        }
+
+        // `identical` has to agree with its own parts. A false "identical" is
+        // the dangerous direction: the UI would report no change at all.
+        const partsSayIdentical =
+          comparison.scalars.length === 0 &&
+          isTagDiffEmpty(comparison.prompt) &&
+          isTagDiffEmpty(comparison.negativePrompt);
+        if (comparison.identical !== partsSayIdentical) {
+          failures.push(
+            `${label}: identical=${comparison.identical}, but the parts say ${partsSayIdentical}`,
+          );
+        }
+
+        // Prompts are reported as tag diffs, never as scalars.
+        const leaked = comparison.scalars.filter(
+          (difference) =>
+            difference.key === 'prompt' || difference.key === 'negativePrompt',
+        );
+        if (leaked.length > 0) {
+          failures.push(
+            `${label}: prompts leaked into scalars (${leaked.map((d) => d.key).join(', ')})`,
+          );
+        }
+
+        failures.push(
+          ...reconstructionFailures(
+            `${label} prompt`,
+            before.params.prompt,
+            after.params.prompt,
+            comparison.prompt,
+          ),
+          ...reconstructionFailures(
+            `${label} negative prompt`,
+            before.params.negativePrompt,
+            after.params.negativePrompt,
+            comparison.negativePrompt,
+          ),
+        );
+      }
+    }
+
+    if (failures.length > 0) {
+      throw new Error(`\n${failures.join('\n')}\n`);
+    }
   });
 });
+
+/**
+ * `removed` and `added` are multiset differences, so peeling them off `before`
+ * has to land exactly on `after`. This is what catches a diff that reads
+ * plausibly but quietly drops a tag — the failure mode that forced the
+ * bracket-aware split in the first place, and one a snapshot cannot see because
+ * it would simply record the wrong answer.
+ */
+function reconstructionFailures(
+  label: string,
+  before: string,
+  after: string,
+  diff: TagDiff,
+): string[] {
+  const projected = counts(splitPromptTags(before));
+  for (const tag of diff.removed) projected.set(tag, (projected.get(tag) ?? 0) - 1);
+  for (const tag of diff.added) projected.set(tag, (projected.get(tag) ?? 0) + 1);
+
+  const expected = counts(splitPromptTags(after));
+  const mismatched = [...new Set([...projected.keys(), ...expected.keys()])]
+    .filter((tag) => (projected.get(tag) ?? 0) !== (expected.get(tag) ?? 0))
+    .sort();
+
+  if (mismatched.length === 0) return [];
+
+  return [
+    `${label}: diff does not reconstruct the result`,
+    ...mismatched.map(
+      (tag) =>
+        `      ${JSON.stringify(tag)}: diff says ${projected.get(tag) ?? 0}, prompt says ${expected.get(tag) ?? 0}`,
+    ),
+  ];
+}
+
+/** Tag multiset: counts, not presence, because prompts repeat tags. */
+function counts(tags: string[]): Map<string, number> {
+  const result = new Map<string, number>();
+  for (const tag of tags) result.set(tag, (result.get(tag) ?? 0) + 1);
+  return result;
+}
+
