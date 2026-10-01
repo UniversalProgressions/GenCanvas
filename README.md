@@ -25,8 +25,9 @@ can be picked up again.
 | Turning points | A node can be marked as where a new direction begins, rather than a tweak of what came before. Shown on the card and on the minimap. |
 | Issues | Files with no readable parameters, unsupported formats, or a batch that cannot be verified are badged rather than quietly dropped. |
 
-Nothing is saved yet: closing the tab loses the atlas. Persistence is the next
-piece of work, through the backend below.
+Nothing is saved yet: closing the tab loses the atlas. Persistence is designed
+but not built — the `*.atlas.json` format, how assets are collected, and what is
+stored versus re-parsed are in `prompt-atlas/docs/persistence.md`.
 
 ### prompt-atlas-server — the backend
 
@@ -70,5 +71,5 @@ bun run check
 - `agent-patterns/` — notes on dependencies whose behaviour is not obvious from
   their public API and cost real time to establish. Read the relevant one before
   writing code against that dependency.
+- `prompt-atlas/docs/` — design notes for a tool, starting with persistence.
 - `repos/` — external repositories vendored with `git subtree`, read-only.
-
