@@ -1,5 +1,5 @@
 import type { AtlasBatch, AtlasImage } from "prompt-atlas-shared";
-import { API_PREFIX } from "../api/client";
+import { API_PREFIX } from "../api/prefix";
 
 /**
  * The browser's own handles on an image: the object URL that renders it, and the

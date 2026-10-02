@@ -236,10 +236,34 @@ The `types` array never had a say. It decides which `@types` packages are includ
 default*; it does not govern module resolution, and it cannot veto a reference directive.
 Only keeping Elysia's declarations out of the program would, which means giving up Eden.
 
-So the app's "no Bun globals" property is weaker than its tsconfig suggests, and nothing
-in the repo enforces it today. If you are starting a new tool and care about that
-property, add a test that greps the app's `src/` for `Bun.` — the compiler will not do it
-for you.
+So the app's "no Bun globals" property is weaker than its tsconfig suggests — and it is worth
+getting back, because the failure mode is silent: the code compiles, ships, and throws `Bun
+is not defined` the first time something runs in a browser.
+
+`app/tsconfig.guard.json` gets it back by narrowing rather than giving up. It is the ordinary
+config minus one file: `lib/api/client.ts`, the only module allowed to import the server.
+Everything else under `src/` is compiled in a program where `Bun` is undeclared again, so
+`Bun.file()` in a component is a compile error — the same capability-level judgement the
+tsconfig used to give for free, covering all of Bun's surface rather than a list of names.
+The app's `check` script runs it as a second `svelte-check` pass.
+
+Two things make it work, and a third makes it honest.
+
+- The exclusion holds only while no covered file imports the excluded module. `assets.ts`
+  needed a string from it once, which pulled it straight back in: measured, 28 `bun-types`
+  files in the guard's program and a guard that passed while guarding nothing. So the string
+  lives in `lib/api/prefix.ts`, which imports nothing, and `client.ts` does not re-export it.
+- The barrier is judged by the compiler, so it covers `import { file } from "bun"` and Node's
+  globals too — things a search for `Bun.` would miss.
+- `guard/bun-canary.ts` is a tripwire for the guard itself: a `@ts-expect-error` on a line
+  that reads `Bun`, which errors *when there is nothing left to error about*. Disarm the
+  guard and that file reports an unused directive; measured both ways, with the ordinary
+  config reporting zero errors while the guard reported one.
+
+The tempting alternative — a test that greps `app/src/` for `Bun.` — was not taken. It judges
+the shape of the text rather than what the compiler knows, so it misses the module form and
+every Node global, and it needs a comment-stripper to avoid failing on prose that mentions
+the very thing it forbids.
 
 ## Trap 4: `bun test` is not `bun run test`
 

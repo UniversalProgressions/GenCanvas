@@ -98,15 +98,16 @@ the main line; they are ordered by what they cost if left alone.
       handler runs. Both are easy to remove by reaching for `@elysiajs/cors` or letting a
       write route accept form data — and writes are where it would matter. Worth a test when
       `save` lands, since that is the first endpoint that changes files on disk.
-- [ ] **Bun globals are in the app's program and nothing enforces otherwise.** Importing the
-      server package pulls `bun-types` in, so `Bun.file()` in a component typechecks and
-      then fails in the browser. Three ways out, none taken yet:
-      **(A)** a test that greps `app/src/` for `Bun.` — about ten lines, and it catches the
-      real mistake, but it is a text match where the tsconfig used to make it a type error;
-      **(B)** keep `bun-types` out of the program (map it to an empty stub) — reaches the
-      mechanism rather than the symptom, but it is fighting the compiler and would need
-      re-checking on every Bun and Elysia bump; **(C)** stop importing the server's type,
-      which means giving up Eden. Recommendation was (A).
+- [x] **Bun globals sat in the app's program, so the compiler enforced nothing.** Closed
+      2026-10-02 with a third way, not the A, B or C on the earlier list: rather than a text
+      guard (A), keeping `bun-types` out of the whole program (B), or giving up Eden (C), the
+      barrier is restored for the part of the app that has to obey it.
+      `app/tsconfig.guard.json` is the ordinary config minus `lib/api/client.ts`, so the rest
+      of `src/` compiles where `Bun` is undeclared, and `bun run check` runs it as a second
+      `svelte-check` pass. Two conditions came with it, both measured: `API_PREFIX` moved to
+      `lib/api/prefix.ts` so the canvas stops importing the Eden client, and
+      `guard/bun-canary.ts` makes the guard fail instead of disarming in silence.
+      `docs/api-wiring.md` trap 3 has the reasoning.
 - [ ] **The `elysia` alias points into another package's `node_modules`**
       (`../server/node_modules/elysia`). It works, and it is the only known way to keep one
       Elysia in a program when two TypeScript versions are installed. But it depends on the

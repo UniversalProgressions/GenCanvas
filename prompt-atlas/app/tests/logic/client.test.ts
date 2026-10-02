@@ -2,7 +2,7 @@
 import { treaty } from '@elysiajs/eden';
 import { type App, server } from 'prompt-atlas-server';
 import { describe, expect, test } from 'vitest';
-import { API_PREFIX } from '../../src/lib/api/client';
+import { API_PREFIX } from '../../src/lib/api/prefix';
 
 /**
  * The typed client, against the routes the server really registered.

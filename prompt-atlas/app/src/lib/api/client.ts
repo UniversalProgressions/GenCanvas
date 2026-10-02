@@ -1,16 +1,6 @@
 import { treaty } from "@elysiajs/eden";
 import type { App } from "prompt-atlas-server";
-
-/**
- * Where this tool's API lives, relative to whatever origin served the page.
- *
- * The server's routes deliberately carry no prefix — that is what keeps the property chain
- * below clean — so the segment is named here instead, once, for everything that has to
- * spell a URL: this client, `displayUrl()` for covers, and the test that drives the real
- * routes. It has to match the server's namespace, and the test is what notices if they
- * stop agreeing.
- */
-export const API_PREFIX = "/api/atlas";
+import { API_PREFIX } from "./prefix";
 
 /**
  * The typed client for the server's API.
@@ -23,5 +13,10 @@ export const API_PREFIX = "/api/atlas";
  * Eden carries the JSON calls and their types. The bytes behind a cover stay a plain URL,
  * built from the asset hash — the client is no help there, and pretending otherwise would
  * mean pulling every cover through JavaScript.
+ *
+ * This module is the only one in `src/` allowed to import the server, and
+ * `tsconfig.guard.json` excludes it for that reason. Nothing else may import it: a single
+ * `import` from here would drag `bun-types` back into the guard's program and disarm it
+ * silently. The constant it needs lives in `./prefix` for exactly that reason.
  */
 export const client = treaty<App>(API_PREFIX);

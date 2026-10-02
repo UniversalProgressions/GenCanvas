@@ -1,0 +1,20 @@
+{
+  "extends": "./tsconfig.app.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.guard.tsbuildinfo",
+    "noEmit": true
+  },
+  /**
+   * The part of the app that must never see Bun's or Node's globals.
+   *
+   * `lib/api/client.ts` is excluded because it has to import the server's `App` type, and
+   * that is what drags `bun-types` into a program — which turns `Bun` and `process` into
+   * globals and takes away the compile error that used to catch them. Excluding it restores
+   * the barrier for everything else, on one condition: no included file may import it. If
+   * one does, the excluded module comes back in through the import graph and the guard
+   * quietly stops guarding, which is why the `check` script runs this and the ordinary
+   * config separately.
+   */
+  "include": ["src/**/*.ts", "src/**/*.js", "src/**/*.svelte", "guard/**/*.ts"],
+  "exclude": ["src/lib/api/client.ts"]
+}

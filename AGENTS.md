@@ -30,6 +30,11 @@ parameter changes between them are recorded along the edges.
   program**, because Elysia's types reference `bun-types` — so `Bun.*` typechecks in app
   code and fails in the browser. Both are written up in `docs/api-wiring.md`, which is
   the reference to read before wiring a new tool's app to its server.
+- **The app's `check` therefore runs two configs.** The ordinary one, and
+  `app/tsconfig.guard.json`, which is the same minus the one module allowed to import the
+  server — so the rest of `src/` is still compiled in a program where `Bun` is undeclared.
+  An `import` of `lib/api/client` from app code disarms that guard without failing
+  anything; the canary under `app/guard/` is what notices.
 - All three packages run the same strictness, including `exactOptionalPropertyTypes`. The
   convention that follows: types a **parser** builds declare `?: T | undefined` (see the
   comment in `prompt-atlas/shared/src/metadata/types.ts`), while **options** objects stay
