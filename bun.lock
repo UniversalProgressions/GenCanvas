@@ -33,12 +33,13 @@
     },
     "prompt-atlas/server": {
       "name": "prompt-atlas-server",
-      "version": "1.0.50",
+      "version": "0.0.0",
       "dependencies": {
-        "elysia": "latest",
+        "elysia": "^1.4.30",
+        "prompt-atlas-shared": "workspace:*",
       },
       "devDependencies": {
-        "bun-types": "latest",
+        "@types/bun": "latest",
       },
     },
     "prompt-atlas/shared": {

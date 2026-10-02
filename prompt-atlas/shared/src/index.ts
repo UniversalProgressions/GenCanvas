@@ -30,6 +30,7 @@ export type {
 
 export { buildBatches, createId } from './atlas/group';
 export { hashBytes } from './atlas/hash';
+export { IMAGE_EXTENSION, isImageFileName } from './atlas/image-file';
 export { compareParams } from './atlas/compare';
 export type { ParamsComparison } from './atlas/compare';
 export { diffPromptTags, isTagDiffEmpty, splitPromptTags } from './atlas/prompt';

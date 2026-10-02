@@ -5,6 +5,7 @@ import {
   buildBatches,
   createId,
   hashBytes,
+  isImageFileName,
   parseImageMetadata,
 } from 'prompt-atlas-shared';
 import { ownLocal } from './assets';
@@ -14,14 +15,12 @@ export interface IngestResult {
   skipped: SkippedFile[];
 }
 
-const IMAGE_EXTENSION = /\.(png|jpe?g|webp|avif|heic|heif|gif|bmp|tiff?)$/i;
-
 /**
- * Some drag sources hand over files with an empty MIME type, so fall back to
- * the extension before declaring something "not an image".
+ * Some drag sources hand over files with an empty MIME type, so fall back to the
+ * name — the same rule the server applies when it walks a directory.
  */
 function looksLikeImage(file: File): boolean {
-  return file.type.startsWith('image/') || IMAGE_EXTENSION.test(file.name);
+  return file.type.startsWith('image/') || isImageFileName(file.name);
 }
 
 /**
