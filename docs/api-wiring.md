@@ -154,8 +154,11 @@ Things worth knowing before reaching for something cleverer:
 
 ## Trap 3: importing the server's type brings Bun into the app's program
 
-Elysia's type definitions reference `bun-types`, and importing `App` pulls them into the
-app's program. Whatever the app's `tsconfig` `types` array says, from that moment on:
+Elysia's type definitions reference `bun-types`, and importing the server package at all —
+`App` for the client, or the real `app` for the client's test — pulls them into the app's
+program. Measured: 28 `bun-types` files with such an import and 0 without, so this cannot
+be quarantined in one module; the client's own test reopens it. Whatever the app's
+tsconfig `types` array says, from that moment on:
 
 - `Bun.file()` in a component **typechecks** and then fails in the browser.
 - `fetch` is Bun's `fetch`, so a plain function is no longer assignable to it — Bun's
