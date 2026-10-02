@@ -23,6 +23,12 @@ parameter changes between them are recorded along the edges.
   the root and runs the CLI checks for `shared`, `server` and the root. **The app stays on
   6.x**, because `svelte-check` refuses 7 and prints the arrangement it supports. Aligning
   the app on 7 has been tried once already and reverted.
+- That split has two consequences when the app imports the server's types (Eden does).
+  **Elysia installs twice**, because it declares `typescript` as an optional peer and Bun
+  makes one install per TypeScript version; `app/tsconfig.app.json` maps `elysia` to the
+  server's copy so the app's program holds only one. And **Bun globals enter the app's
+  program**, because Elysia's types reference `bun-types` — so `Bun.*` typechecks in app
+  code and fails in the browser. Both are written up in `docs/persistence.md` §8.
 - All three packages run the same strictness, including `exactOptionalPropertyTypes`. The
   convention that follows: types a **parser** builds declare `?: T | undefined` (see the
   comment in `prompt-atlas/shared/src/metadata/types.ts`), while **options** objects stay

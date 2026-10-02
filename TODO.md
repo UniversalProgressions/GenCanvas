@@ -43,10 +43,16 @@ endpoints and the reasoning behind each is in `prompt-atlas/docs/persistence.md`
       `410 ASSET_MISSING` (the file has since gone), and serves the bytes `immutable` on
       the grounds that a hash cannot go stale. Checked over real HTTP, and against
       `sha256sum`, that the bytes under a hash are the bytes of that hash.
-- [ ] **3. Eden, and the Vite proxy** — `@elysiajs/eden` in the app, `elysia` as a dev
-      dependency at the same version, and `/api` proxied to the API port. Then the first
-      call from the app, which is where the typed client starts paying for itself. Eden
-      covers the JSON calls only; the bytes behind `<img>` stay a plain URL.
+- [x] **3. Eden, and the Vite proxy** — `@elysiajs/eden` on the app, `elysia` as a dev
+      dependency at the same version, `/api` proxied to the API port, and the typed
+      client at `app/src/lib/api/client.ts`, addressed without a host so the page's own
+      origin answers. Eden covers the JSON calls only; the bytes behind `<img>` stay a
+      plain URL. The client is checked against the real routes in
+      `tests/logic/client.test.ts` — the server's lane goes through `app.handle` and so
+      could never notice a path built wrong — and the proxy was checked against a running
+      server. It came with two costs that were not obvious: Elysia installs twice, and
+      Bun globals enter the app's program. Both are written up in
+      `docs/persistence.md` §8.
 - [ ] **4. Door B in the UI** — a path field that triggers a scan and builds nodes.
       Exercises `AtlasAsset.path`, and covers that come from step 2 rather than from a
       blob URL. Two details that are easy to miss: the digest carries `status`,
@@ -85,6 +91,11 @@ endpoints and the reasoning behind each is in `prompt-atlas/docs/persistence.md`
 - [ ] `prompt-atlas/app/tsconfig.node.json` (which typechecks `vite.config.ts` only) does
       not carry the strictness flags the other configs now do. Worth aligning for
       consistency, or worth leaving alone because it checks one build script.
+- [ ] Nothing enforces the app's "no Bun globals" property any more. Importing the
+      server's `App` type pulls `bun-types` into the app's program, so `Bun.file()` in a
+      component would typecheck and then fail in the browser. A test that greps
+      `app/src/` for `Bun.` would make it visible again — the same trick the tsconfig
+      used to do for free.
 
 ## Open questions parked in the design
 

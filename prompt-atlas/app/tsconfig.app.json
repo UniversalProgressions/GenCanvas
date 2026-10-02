@@ -18,6 +18,23 @@
     "moduleDetection": "force",
 
     /**
+     * One Elysia in the app's program, and only one.
+     *
+     * Eden refuses an `App` type that is not an Elysia, and that check fails when
+     * two installs of Elysia are in play — which is what this repo produces. Elysia
+     * declares `typescript` as an *optional peer*, the app runs TypeScript 6 (for
+     * `svelte-check`) while the server runs 7, and Bun answers that by installing
+     * Elysia once per TypeScript version. Two paths in one program are two types.
+     *
+     * The app is only borrowing the type anyway: Eden never imports Elysia at
+     * runtime, so this changes what an editor sees and nothing about the bundle.
+     * Pointed at the server's copy because that is the Elysia actually being run.
+     */
+    "paths": {
+      "elysia": ["../server/node_modules/elysia"]
+    },
+
+    /**
      * The same strictness the other two packages run with, so a mistake cannot be
      * caught in `shared` and missed in the app that consumes it.
      */

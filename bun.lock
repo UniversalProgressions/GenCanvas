@@ -1,5 +1,5 @@
 {
-  "lockfileVersion": 2,
+  "lockfileVersion": 3,
   "configVersion": 1,
   "workspaces": {
     "": {
@@ -15,6 +15,7 @@
       "name": "prompt-atlas-app",
       "version": "0.0.0",
       "dependencies": {
+        "@elysiajs/eden": "^1.4.9",
         "@xyflow/svelte": "^1.7.0",
         "prompt-atlas-shared": "workspace:*",
       },
@@ -23,7 +24,9 @@
         "@tsconfig/svelte": "^5.0.8",
         "@types/node": "^24.13.3",
         "@vitest/browser-playwright": "^5.0.3",
+        "elysia": "^1.4.30",
         "playwright": "^1.63.0",
+        "prompt-atlas-server": "workspace:*",
         "svelte": "^5.57.0",
         "svelte-check": "^4.7.6",
         "typescript": "~6.0.2",
@@ -55,10 +58,17 @@
       },
     },
   },
+  "overrides": {
+    "elysia": {
+      "typescript": "^7",
+    },
+  },
   "packages": {
     "@blazediff/core": ["@blazediff/core@1.10.0", "", {}, "sha512-AOQff0zgR7cGsZL+4E7hVkmujoPUpm0J9xzWGWZj5wCjd3gmxESXAPfKyuzs93VdpQNFhHlBhfOjrcZ+XTERtQ=="],
 
     "@borewit/text-codec": ["@borewit/text-codec@0.2.2", "", {}, "sha512-DDaRehssg1aNrH4+2hnj1B7vnUGEjU6OIlyRdkMd0aUdIUvKXrJfXsy8LVtXAy7DRvYVluWbMspsRhz2lcW0mQ=="],
+
+    "@elysiajs/eden": ["@elysiajs/eden@1.4.9", "", { "peerDependencies": { "elysia": ">=1.4.19" } }, "sha512-3CKVD4ycVjB8nCNssfmhnUuq3SzSHkUES3v5PNCFr9LxIrx39/HVRAZ8z2sLxrFqzUs48dCBZaxoZzJ5UUVHDA=="],
 
     "@enslo/sd-metadata": ["@enslo/sd-metadata@3.3.0", "", {}, "sha512-jj5V/3tFGEPDnLOAhJ6qS2QrI7uV+s473EaYDujbLvkLvEE1s+x/SgJu6WWtj0mTHnqb8nrO0qmOB/Tl2t9gUQ=="],
 
