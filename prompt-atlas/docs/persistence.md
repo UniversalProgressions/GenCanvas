@@ -341,38 +341,13 @@ Measured, that is 29 KB per image against 1.2 KB (§10).
 | `NOT_AN_IMAGE`, `DIR_UNREADABLE`, `DIR_TOO_LARGE` | report item by item in a scan |
 | `BODY_TOO_LARGE` | say which upload was too big |
 
-**Serving the app.** The app calls `/api/...` on relative paths, and Vite proxies `/api`
-to the API port in development. One origin, so no CORS configuration and no absolute base
-URL — and it is why `displayUrl()` can return `/api/asset/<hash>` and have it work in
-development and in a served build alike.
-
-**Typed client.** Eden Treaty is adopted — `app/src/lib/api/client.ts` — addressed without
-a host, so a call goes to the origin the page came from and the proxy above decides
-where `/api` really lives. It gives typed `{data, error, status}`, which is what the
-error table assumes, and it covers the JSON calls only: the bytes behind `<img>` stay a
-plain URL, which is the right boundary. Three prerequisites were listed. Two held exactly
-as written — the server's `package.json` needed `exports`/`types` at its entry (the way
-`prompt-atlas-shared` does it), and `@elysiajs/eden` needed installing. The third,
-`elysia` in the app at the *same* version, was necessary and not sufficient:
-
-Eden refuses an `App` type that is not an Elysia, and that check fails when two installs
-of Elysia are in one program. This repo produces exactly that. Elysia declares
-`typescript` as an *optional peer*, the app runs TypeScript 6 (for `svelte-check`) while
-the server runs 7, and Bun answers by installing Elysia once per TypeScript version: two
-copies of 1.4.30 differing in nothing but which TypeScript sits beside them. Two paths in
-one program are two types. A root `overrides` entry pinning that optional peer does not
-help — `bun install` reports no changes, because overrides reach dependencies, not peers.
-So `app/tsconfig.app.json` maps `elysia` to the server's copy: one Elysia in the app's
-program, for the same reason it holds the server's `App` type at all. Eden never imports
-Elysia at runtime, so no byte of the bundle changes.
-
-That alias has a consequence worth writing down, because it cannot be seen. Importing
-`App` brings Elysia's type definitions into the app's program, and those reference
-`bun-types`, so whatever the app's `types` array says, `Bun` becomes a global in app code
-and `fetch` becomes Bun's `fetch`. It is visible already: the client test has to cast its
-in-process fetcher, because Bun's `fetch` type carries a `preconnect` that a plain
-function has no reason to implement. The app's "no Bun globals" property is therefore
-weaker than its tsconfig suggests, and nothing enforces it today.
+**Serving the app, and the typed client.** The app asks its own origin for everything:
+covers as `<img src>` built from the asset hash, and JSON calls through Eden Treaty, whose
+client is addressed with an empty base so the proxy decides where `/api` lives in
+development and the server decides in a served build. That is what lets `displayUrl()`
+return a relative URL and still work. How the two sides are joined, and the two traps that
+come with it — a second Elysia install, and Bun globals arriving in the app's program — are
+in `docs/api-wiring.md`, which is written to be reused by the next tool.
 
 ## 9. Stored vs derived
 

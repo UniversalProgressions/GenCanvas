@@ -1,0 +1,186 @@
+# Wiring an app to its server
+
+How a tool's front end reaches its back end, why it is done this way, and what will cost
+you an afternoon if you do not know it. Written for Prompt Atlas, kept general enough to
+copy: the next tool in this toolbox should get its front end and back end joined the same
+way, and the two traps near the end are properties of the toolchain rather than of this
+tool.
+
+## The shape
+
+Three workspace packages, three jobs:
+
+| Package | Is | Holds |
+| --- | --- | --- |
+| `shared` | plain TypeScript, no runtime assumptions | the types both sides speak, the metadata parser, `hashBytes` |
+| `server` | Elysia on Bun | reads the disk, parses, serves bytes and JSON |
+| `app` | Svelte 5 + Vite, browser only | the canvas, the inspector, and a typed client |
+
+`app` and `server` both depend on `shared`; `app` also depends on `server` **for its types
+only**. That last edge is what makes the client typed rather than hand-written, and it is
+the edge that causes both traps below.
+
+```mermaid
+flowchart LR
+    Eden["Eden client - JSON calls"] --> Origin["the page's own origin<br/>/api/..."]
+    Img["img src - the bytes"] --> Origin
+    Origin -->|"dev: Vite proxies /api"| Server["Elysia on Bun"]
+    Server --> Disk[("images on disk")]
+```
+
+## One origin, and the app never learns a host
+
+Everything the app asks for, it asks of the origin that served the page. Covers are
+`<img src="/api/asset/<hash>">`; calls go to a client with an empty base. Nothing in the
+app knows a port number.
+
+In development that works because Vite proxies the prefix:
+
+```ts
+// app/vite.config.ts
+const apiPort = process.env.PORT ?? '3000'
+server: { proxy: { '/api': { target: `http://localhost:${apiPort}`, changeOrigin: true } } }
+```
+
+The port is the same `PORT` the server reads, so moving the API moves the proxy with it.
+In a served build the same server hands out the app, so the relative URL keeps resolving
+and needs no second configuration. (Not built yet — today the app runs under `vite dev`.)
+
+The payoff is that there is exactly one place a URL is decided, and it is not a constant
+in the bundle. No CORS, no `VITE_API_URL`, no difference between development and
+production.
+
+## The typed client
+
+`@elysiajs/eden` turns the server's own type into a client. `server/package.json` has to
+point at its entry (`"exports": { ".": "./src/app.ts" }`) and `app.ts` has to end with
+`export type App = typeof app` — without method chaining on the server, that type is
+empty.
+
+```ts
+// app/src/lib/api/client.ts
+export const client = treaty<App>('');
+```
+
+The empty base is deliberate: calls then resolve against the document, which is what
+makes the proxy above do its job.
+
+**The property chain starts one level deeper than it looks.** The server mounts its
+routes under a prefix, and Eden builds the path out of the property chain, prefix
+included:
+
+```ts
+await client.api.import.scan.post({ dir })   // POST /api/import/scan
+```
+
+That reads oddly, and it is not a bug to fix — but see the first trap below, because
+getting it wrong does not look like getting it wrong.
+
+Eden returns `{ data, error, status, response, headers }` rather than throwing. `error` is
+an `EdenFetchError` carrying `.status` **and `.value`**, the parsed body.
+
+## The bytes stay plain URLs
+
+Eden covers the JSON calls and nothing else. Every image the browser renders is an
+`<img>` pointing at `/api/asset/<hash>`, which is why a cover can stream in without the
+app ever holding it in JavaScript.
+
+That route needs no token, and the reason is worth keeping: the server registers only
+paths **it has itself read**, keyed by hash, so a request cannot name a path — it can only
+name a hash the server already knows about. Content addressing then makes
+`cache-control: immutable` honest: those bytes cannot change.
+
+## Trap 1: a wrong path and a real refusal look identical
+
+A mis-built path is a 404. So is a legitimate refusal. An assertion like
+`expect(error?.status).toBe(404)` therefore passes whether the client works or not — a
+green test that proves nothing, and the kind that survives review.
+
+Two habits fix it:
+
+- **Assert a positive fact about the body.** The server writes its own codes
+  (`ASSET_UNKNOWN`, `PROJECT_NOT_OPEN`, …), so
+  `expect(error?.value).toMatchObject({ code: 'ASSET_UNKNOWN' })` fails when the path
+  missed, because the body is then Elysia's default `NOT_FOUND`.
+- **Test the client where it can fail.** The server's lane drives routes through
+  `app.handle` with hand-written paths, so it can never notice a client that builds the
+  wrong URL. Only a test that goes *through the client* can. Eden lets you do it without
+  sockets by injecting the fetcher:
+
+```ts
+const fetcher = ((input, init) => app.handle(new Request(input, init))) as typeof fetch;
+const client = treaty<App>('http://atlas.test', { fetcher });
+```
+
+Both were needed here: the four client tests were each seen to fail when the base grew a
+second `/api`, and the refusal test only started failing after it read the code out of the
+body.
+
+## Trap 2: two TypeScript compilers mean two Elysias
+
+The repo runs `tsc` 7 everywhere except the app, which stays on 6 because `svelte-check`
+refuses 7. Elysia declares `typescript` as an **optional peer**, and Bun makes one install
+per peer combination — so the app resolves Elysia 1.4.30 from one directory and the server
+resolves the same version from another. Two paths in one program are two different types,
+and Eden checks that your `App` really is an Elysia:
+
+```
+Type 'Elysia<"/api", ...>' does not satisfy the constraint 'Elysia<any, ...>'
+```
+
+The fix is one line in the app's tsconfig, naming the copy the server actually runs:
+
+```json
+"paths": { "elysia": ["../server/node_modules/elysia"] }
+```
+
+Things worth knowing before reaching for something cleverer:
+
+- A root `overrides` entry pinning that optional peer **does nothing**. `bun install`
+  reports "no changes", because overrides reach dependencies and not peers.
+- Check the duplication with `ls -d node_modules/.bun/elysia@*` — one line per install.
+- Eden never imports Elysia at runtime, so this alias changes what the editor sees and
+  nothing about the bundle.
+- Removing the alias is a good way to confirm the diagnosis: the constraint error comes
+  back immediately.
+
+## Trap 3: importing the server's type brings Bun into the app's program
+
+Elysia's type definitions reference `bun-types`, and importing `App` pulls them into the
+app's program. Whatever the app's `tsconfig` `types` array says, from that moment on:
+
+- `Bun.file()` in a component **typechecks** and then fails in the browser.
+- `fetch` is Bun's `fetch`, so a plain function is no longer assignable to it — Bun's
+  carries a `preconnect` static. That is why the fetcher above needs a cast.
+
+So the app's "no Bun globals" property is weaker than its tsconfig suggests, and nothing
+in the repo enforces it today. If you are starting a new tool and care about that
+property, add a test that greps the app's `src/` for `Bun.` — the compiler will not do it
+for you.
+
+## What does not become an endpoint
+
+Worth deciding on purpose, because the reflex is to add one:
+
+- **Anything the browser can keep itself.** Recent projects are a `localStorage` record,
+  not a server table: the record is small, and it is the browser's own memory.
+- **Anything already derived.** Prompt tags, edge diffs and issue badges are computed
+  from what was parsed, so they are not stored and not fetched.
+- **A `health` route.** A failed call already says the backend is not there.
+- **The bytes behind `<img>`.** A cover is a URL, not a call.
+
+## Checklist for a new tool
+
+1. Three packages under the workspace: `shared`, `server`, `app`. `shared` gets the types
+   both sides speak and nothing Bun- or DOM-specific.
+2. `server`: Elysia, method-chained, mounting every route under `/api`. End with
+   `export type App = typeof app`, and point `module`/`types`/`exports` at `app.ts`.
+3. `app`: `bun add @elysiajs/eden` and `bun add -d elysia prompt-atlas-server` — Elysia at
+   the same version as the server's.
+4. Add the `paths` alias for `elysia` in the app's tsconfig, with the reason in a comment.
+5. Proxy `/api` to the API port in `vite.config.ts`, using the same `PORT` the server reads.
+6. One client module, `treaty<App>('')`.
+7. Tests: the server's lane may use `app.handle`; the client needs one test that goes
+   through the client and asserts a positive fact from the body.
+8. Write down anything that surprised you, here or in `agent-patterns/`, while it is still
+   surprising.

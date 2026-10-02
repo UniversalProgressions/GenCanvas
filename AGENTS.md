@@ -28,13 +28,15 @@ parameter changes between them are recorded along the edges.
   makes one install per TypeScript version; `app/tsconfig.app.json` maps `elysia` to the
   server's copy so the app's program holds only one. And **Bun globals enter the app's
   program**, because Elysia's types reference `bun-types` — so `Bun.*` typechecks in app
-  code and fails in the browser. Both are written up in `docs/persistence.md` §8.
+  code and fails in the browser. Both are written up in `docs/api-wiring.md`, which is
+  the reference to read before wiring a new tool's app to its server.
 - All three packages run the same strictness, including `exactOptionalPropertyTypes`. The
   convention that follows: types a **parser** builds declare `?: T | undefined` (see the
   comment in `prompt-atlas/shared/src/metadata/types.ts`), while **options** objects stay
   strict and the call site is what changes.
 - Commands: `bun run test` and `bun run check` from the root run all four test lanes and
-  all three typechecks. `TODO.md` holds what is left to build, and
+  all three typechecks. `TODO.md` holds what is left to build,
+  `docs/api-wiring.md` how an app and a server are joined, and
   `prompt-atlas/docs/persistence.md` the reasoning behind the save/open design.
 
 ## Dependencies with a pattern file

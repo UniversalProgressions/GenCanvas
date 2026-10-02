@@ -72,5 +72,7 @@ bun run check
 - `agent-patterns/` — notes on dependencies whose behaviour is not obvious from
   their public API and cost real time to establish. Read the relevant one before
   writing code against that dependency.
+- `docs/api-wiring.md` — how a tool's app and its server are joined, and what to
+  watch for. Meant to be reused when the next tool is built.
 - `prompt-atlas/docs/` — design notes for a tool, starting with persistence.
 - `repos/` — external repositories vendored with `git subtree`, read-only.
