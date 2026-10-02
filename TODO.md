@@ -2,10 +2,11 @@
 
 What is left, written to be picked up cold. As of 2026-10-02.
 
-Two documents carry the reasoning, and should be read before changing what they
-cover: `AGENTS.md` (how this repo is worked on) and
-`prompt-atlas/docs/persistence.md` (the save/open design — of which asset identity and
-the first endpoint are built, and nothing else).
+Three documents carry the reasoning, and should be read before changing what they
+cover: `AGENTS.md` (how this repo is worked on), `docs/api-wiring.md` (how an app and its
+server are joined, written to be reused by the next tool), and
+`prompt-atlas/docs/persistence.md` (the save/open design — of which asset identity, the
+first two endpoints and the client are built, and nothing else).
 
 ## Where things stand
 
@@ -22,9 +23,9 @@ is SHA-256, and the browser and Bun produce identical values for the same bytes.
 `prompt-atlas-server` is no longer the Elysia starter: it builds its app in `src/app.ts`
 and listens in `src/index.ts`, so the app can import its type without side effects.
 
-281 tests in four lanes, all green: `bun test` (shared), `bun test` (server), `bun run
-test` and `bun run test:browser` in `prompt-atlas/app`; or `bun run test` and
-`bun run check` from the root, which run all of them.
+291 tests in four lanes, all green: `bun test` (shared, 204), `bun test` (server, 10),
+`bun run test` (app logic, 63) and `bun run test:browser` (14) in `prompt-atlas/app`; or
+`bun run test` and `bun run check` from the root, which run all of them.
 
 ## Next: persistence
 
@@ -51,8 +52,7 @@ endpoints and the reasoning behind each is in `prompt-atlas/docs/persistence.md`
       `tests/logic/client.test.ts` — the server's lane goes through `app.handle` and so
       could never notice a path built wrong — and the proxy was checked against a running
       server. It came with two costs that were not obvious: Elysia installs twice, and
-      Bun globals enter the app's program. Both are written up in
-      `docs/persistence.md` §8.
+      Bun globals enter the app's program. Both are written up in `docs/api-wiring.md`.
 - [ ] **4. Door B in the UI** — a path field that triggers a scan and builds nodes.
       Exercises `AtlasAsset.path`, and covers that come from step 2 rather than from a
       blob URL. Two details that are easy to miss: the digest carries `status`,
@@ -82,15 +82,6 @@ endpoints and the reasoning behind each is in `prompt-atlas/docs/persistence.md`
 
 ## Smaller things, not blocking
 
-- [ ] Delete `index.ts` at the repo root. It is `bun init` boilerplate and nothing
-      references it now that the README has stopped pointing at it.
-- [ ] A test that every locale uses the same placeholders. TypeScript guarantees the
-      *keys* match across locales, not that a translation kept its `{count}`.
-- [ ] `prompt-atlas/shared/test-fixtures/unsorted/` is an empty, untracked directory:
-      fill it or drop it.
-- [ ] `prompt-atlas/app/tsconfig.node.json` (which typechecks `vite.config.ts` only) does
-      not carry the strictness flags the other configs now do. Worth aligning for
-      consistency, or worth leaving alone because it checks one build script.
 - [ ] Nothing enforces the app's "no Bun globals" property any more. Importing the
       server's `App` type pulls `bun-types` into the app's program, so `Bun.file()` in a
       component would typecheck and then fail in the browser. A test that greps
@@ -109,6 +100,10 @@ Undo/redo. Reconnecting an edge's endpoints (`EdgeReconnectAnchor` is off, so ch
 a connection means deleting the edge and drawing it again). Merging nodes, or adding
 more images to an existing node. Search and filtering for large graphs. Each of these
 is a decision rather than an oversight — worth revisiting only as a decision.
+
+Nor is `prompt-atlas/app/tsconfig.node.json` being aligned with the strictness the other
+configs run: it typechecks `vite.config.ts` and nothing else, and nothing has gone wrong
+there. Align it if that ever stops being true.
 
 ## Things to remember
 

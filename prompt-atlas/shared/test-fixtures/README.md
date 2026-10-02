@@ -12,7 +12,7 @@ test-fixtures/
   unreadable/     ← ③ 预期读不出生成参数的图
   tools/          ← ④ 其它工具，每个子目录 = 一个工具
   heavy/          ← ⑤ 体积很大的 ComfyUI workflow
-  unsorted/       ← 拿不准的丢这里，我来归类
+  unsorted/       ← 拿不准的丢这里，我来归类（需要时再建）
 ```
 
 ## 铁律（适用于所有类别）
