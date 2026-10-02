@@ -136,7 +136,16 @@ types, and Eden checks that your `App` really is an Elysia:
 Type 'Elysia<"/api", ...>' does not satisfy the constraint 'Elysia<any, ...>'
 ```
 
-The fix is one line in the app's tsconfig, naming the copy the server actually runs:
+What the app does **not** need is `elysia` in its own `package.json`. Eden declares it as a
+required peer, so Bun puts a copy in the app's context whether or not the app asks for one
+— and that copy is the one built against the app's TypeScript, which is where the
+duplication comes from at all. Listing it changes nothing about the duplication, and only
+suggests the app depends on Elysia, which it does not: it depends on Eden and borrows
+Elysia's types through the alias below. Removing it was measured to leave the app's
+typecheck passing either way, because `paths` is consulted before `node_modules`.
+
+The fix for the type mismatch itself is one line in the app's tsconfig, naming the copy the
+server actually runs:
 
 ```json
 "paths": { "elysia": ["../server/node_modules/elysia"] }
@@ -186,8 +195,9 @@ Worth deciding on purpose, because the reflex is to add one:
    both sides speak and nothing Bun- or DOM-specific.
 2. `server`: Elysia, method-chained, mounting every route under `/api`. End with
    `export type App = typeof app`, and point `module`/`types`/`exports` at `app.ts`.
-3. `app`: `bun add @elysiajs/eden` and `bun add -d elysia prompt-atlas-server` — Elysia at
-   the same version as the server's.
+3. `app`: `bun add @elysiajs/eden` and `bun add -d prompt-atlas-server` for its types. Do
+   not add `elysia`: it is a peer of Eden's and lands in the app's context either way, so
+   declaring it only misleads about the dependency.
 4. If the app ends up on a different TypeScript than the server, add the `paths` alias for
    `elysia` in the app's tsconfig, with the reason in a comment. Check first
    (`ls -d node_modules/.bun/elysia@*`) — with one TypeScript across the workspace there is
