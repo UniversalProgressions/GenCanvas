@@ -224,6 +224,14 @@ The chain, because no tsconfig setting can stop it and it is worth knowing why:
    `bun.ns.d.ts`, is three lines that end in
    `declare global { export import Bun = BunModule; }`.
 
+The obvious idea is to move `export type App = typeof routes` into a module of its own, so
+that the app imports only a type. It cannot work, and it is worth saying why before someone
+spends an afternoon on it: `typeof routes` is a query over a *value*, so resolving it
+requires the module that declares `routes` — and that module imports Elysia. Measured:
+importing the type from a separate module left the program with the same 28 `bun-types`
+files and one extra server file. What the app imports is a small type, but computing it
+means loading everything that type is made of.
+
 The `types` array never had a say. It decides which `@types` packages are included *by
 default*; it does not govern module resolution, and it cannot veto a reference directive.
 Only keeping Elysia's declarations out of the program would, which means giving up Eden.
