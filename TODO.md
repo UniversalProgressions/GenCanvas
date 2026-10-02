@@ -26,40 +26,46 @@ from the root.
 
 ## Next: persistence
 
-The order matters; each step is what makes the next one testable. Endpoint sketches,
-the JSON format and the measured costs are in `prompt-atlas/docs/persistence.md`.
+The order matters; each step is what makes the next one testable. The API is five
+endpoints and the reasoning behind each is in `prompt-atlas/docs/persistence.md` (§8).
 
-- [ ] **1. `POST /api/import/scan`** — list a directory recursively, read each file,
-      hash it with the shared `hashBytes`, parse it, return digests. This proves the
-      thing worth proving: that the server's SHA-256 equals the browser's for the same
-      file. It would be the first real code in `prompt-atlas-server`.
-- [ ] **2. `GET /api/asset/<hash>`** plus the per-project `hash → absolute path` table,
-      so a cover whose bytes are not in the browser can still be rendered. This is the
-      branch `displayUrl()` already returns, and nothing serves it yet.
-- [ ] **3. Door B in the UI** — a path field that triggers a scan and builds nodes (an
-      in-app directory browser can come later). Exercises `AtlasAsset.path`, and covers
-      that come from step 2 rather than from a blob URL.
-- [ ] **4. `POST /api/assets`** — upload at save time. This is what fills `path` and
-      `mtime`, and gives `localFile()` its first reader. The server recomputes the hash
-      and refuses a mismatch.
-- [ ] **5. `AtlasProjectRecord` and `POST /api/project/save`** — the file's own shape.
-      Deliberately not written yet: it belongs where something exercises it. Written
-      atomically, temp file then rename.
-- [ ] **6. `POST /api/project/open`** — from a dragged-in `*.atlas.json` or from a path.
-      Resolve `root`, read and parse every asset, and mark missing / changed /
-      unverified while never letting one bad file fail the whole open. Needs new
-      `AtlasIssue` codes for the first two.
-- [ ] **7. `collect` and `prune`** — the two patches. Bounded by `root`, touching only
-      `assets/`, and never offering to delete anything outside it.
-- [ ] **8. Recents, and "save elsewhere"** — how a project's location gets expressed
-      without the user typing a path every time.
+- [ ] **1. The server's bones, and `POST /api/import/scan`.** Fix
+      `prompt-atlas-server/package.json` so the app can import its types (`exports` and
+      `types` pointing at the entry; the current `module: src/index.js` points at a file
+      that does not exist), add `prompt-atlas-shared` as a dependency, give it a test
+      lane (`bun test`, driven through `app.handle`), and write the first endpoint: list
+      a directory recursively, read each file, hash it with the shared `hashBytes`, parse
+      it, return digests. This is also what proves the thing worth proving — that the
+      server's SHA-256 equals the browser's for the same file.
+- [ ] **2. `GET /api/asset/<hash>`** plus the session `hash → path` table, so a cover
+      whose bytes are not in the browser can be rendered. This is the branch
+      `displayUrl()` already returns, and nothing serves it yet.
+- [ ] **3. Eden, and the Vite proxy** — `@elysiajs/eden` in the app, `elysia` as a dev
+      dependency at the same version, and `/api` proxied to the API port. Then the first
+      call from the app, which is where the typed client starts paying for itself.
+- [ ] **4. Door B in the UI** — a path field that triggers a scan and builds nodes.
+      Exercises `AtlasAsset.path`, and covers that come from step 2 rather than from a
+      blob URL.
+- [ ] **5. `POST /api/assets`** — upload, in batches, at save time. This is what fills
+      `path` and `mtime`, and gives `localFile()` its first reader. The server recomputes
+      the hash and refuses a mismatch.
+- [ ] **6. `AtlasProjectRecord` and `POST /api/project/save`** — the file's own shape,
+      written atomically (temp file then rename), with `collect` and `removeAssets`.
+      Deliberately deferred until now: it belongs where something exercises it.
+- [ ] **7. `POST /api/project/open`** — from a path, by token, returning the record, the
+      digests, the `assets/` listing and the missing/changed states, with `alreadyOpen`
+      and `savedAt` for the multi-tab story. Never let one bad file fail the open.
+- [ ] **8. The housekeeping panel** — the live four-way diff (to upload / outside the
+      folder / orphans / missing) built from the listing, with collect and removal wired
+      to `save`.
+- [ ] **9. Recents, and "save elsewhere"** — a recent list in `localStorage` (the record
+      carries its own `root`, so this works without a server list), and a path field for
+      saving somewhere other than the default root.
 
 ## Smaller things, not blocking
 
 - [ ] Delete `index.ts` at the repo root. It is `bun init` boilerplate and nothing
       references it now that the README has stopped pointing at it.
-- [ ] Give `prompt-atlas-server` a test lane. Its `test` script is still the npm stub,
-      and the root `bun run test` does not run it.
 - [ ] A test that every locale uses the same placeholders. TypeScript guarantees the
       *keys* match across locales, not that a translation kept its `{count}`.
 - [ ] `prompt-atlas/shared/test-fixtures/unsorted/` is an empty, untracked directory:

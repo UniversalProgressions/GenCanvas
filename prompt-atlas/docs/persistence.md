@@ -227,38 +227,130 @@ verification pass is therefore not a separate feature — it falls out of openin
 The manual "verify" action remains for checking without re-parsing (and would
 become the cheap path if opening ever goes lazy).
 
-During a session the server keeps a `hash → absolute path` table for the open
-project, so asset URLs carry only a hash. Paths never appear in URLs, and
-collected and linked assets are addressed identically.
+During a session the server keeps a `hash → absolute path` table, so asset URLs
+carry only a hash. Paths never appear in URLs, and collected and linked assets are
+addressed identically.
 
-## 7. The two patches
+The table is **not** scoped to a project, and does not need to be: two paths under
+the same hash hold identical bytes by definition, so it makes no difference which one
+serves a request. That is why `GET /api/asset/<hash>` needs no project token — which is
+what lets a plain `<img src>` use it.
 
-Both are bounded by `root`, and both only ever touch `assets/`.
+### One project, several tabs
 
-**Collect — bring outside files in.** For every asset whose path is absolute:
-copy to `assets/<name>-<hash8>.<ext>`, rewrite the path to relative, keep the
-hash. Reports copied / already inside / missing. If a file with the same hash is
-already in `assets/` (the same image referenced twice), it is **not** copied
-again — the existing file is reused. "Save and collect everything" is this
-operation applied to the whole project, so a linked project can become a
-self-contained one.
+The server holds the open projects, keyed by a **token** it returns from `open`; each
+tab keeps its token in memory. So two tabs can work on two different projects without
+addressing each other's files. Without that, a second tab's `open` would silently
+repoint the first tab at another project, and every later call in that tab — covers,
+saves, removals — would act on the wrong one.
 
-**Prune — find orphans.** Hash every file in `assets/`; anything whose hash is not
-in the project's referenced set is an orphan, offered for deletion. Judging by
-hash rather than filename means a renamed asset is not mistaken for an orphan.
+The same project in two tabs is not prevented, it is *surfaced*, in two layers:
 
-## 8. Backend API surface (sketch)
+- **At open**: if the root is already open, `open` still succeeds and reports
+  `alreadyOpen`, so the tab can say so. A hard lock would be worse than the problem it
+  solves: a crash leaves a stale session behind, and locking a user out of their own
+  file is not acceptable.
+- **At save**: `open` also returns the file's `savedAt`, and `save` sends it back. If
+  the file on disk is newer, the save is refused with `PROJECT_CHANGED_ON_DISK` and the
+  UI offers overwrite or reload. This is the layer that prevents lost work, and it also
+  catches edits made outside the app — a text editor, or a sync client.
 
-| Endpoint | Purpose |
+A tab that closes releases its token on a best-effort basis (`beforeunload`), so a
+closed tab does not leave a warning behind.
+
+## 7. Asset housekeeping, in the app
+
+Four questions about a project's images, all answerable from data the app already has,
+and all of them live rather than refreshed when a project is opened:
+
+| Question | Answer |
 | --- | --- |
-| `POST /api/import/scan` | `{dir}` → digests (door B) |
-| `POST /api/assets` | bytes → `{hash, relativePath}` (door A) |
-| `GET /api/asset/<hash>` | image bytes, for covers and the inspector |
-| `POST /api/project/open` | `{json}` or `{path}` → graph + digests + asset states |
-| `POST /api/project/save` | graph → written atomically |
-| `POST /api/project/collect` | bring outside assets in |
-| `POST /api/project/prune` | list orphans (delete is a second, confirmed call) |
-| `GET /api/projects/recent` | recent projects |
+| Which assets still need writing to disk? | Those with **no `path`**. `path` is assigned by the server when it writes a file, so its presence *is* proof of a home on disk |
+| Which assets sit outside the project folder? | Those whose `path` is absolute — the collect candidates |
+| Which files in `assets/` does nothing reference? | `open` returns a **listing** of `assets/` (path, size, mtime — stat only, no reads); the app subtracts the record's relative paths and its own in-memory ones |
+| Which assets' files have gone? | Recorded paths that are missing from that same listing |
+
+Having the listing in the app, rather than only a report computed at open, is what makes
+this a diff the user can watch: deleting a node puts its images into the orphan list
+immediately, and a fresh drop appears in the to-upload list immediately.
+
+**Orphans are judged by path, not by hash.** By hash, a file renamed by hand would
+neither appear as an orphan nor repair the record: the record's reference would report
+the asset *missing* while the file sat right there, and the user would be shown half of
+the problem. By path both halves appear, and can be matched up. It is also cheaper — a
+listing needs no reads at all.
+
+**Removal is a list, not a flag.** `save` takes `removeAssets: string[]`: the exact
+paths the UI showed and the user confirmed, with the server refusing anything outside
+`root/assets/`. A `prune: true` flag would leave the server to infer what was meant;
+a list can be checked, logged, and explained.
+
+**Collecting is a flag.** `save { collect: true }` copies every absolute-path asset to
+`assets/<name>-<hash8>.<ext>` and rewrites the path to relative. Not one byte crosses
+the wire: the files are already on disk, so the server copies them itself. A hash
+already present in `assets/` is reused rather than copied again.
+
+## 8. The API
+
+Five endpoints, each of which does one of the four things only the backend can do: read
+bytes from disk, write bytes or JSON, list a directory, delete a file. Anything that
+does not reduce to one of those is not an endpoint — it is either folded into one that
+does, or moved into the browser.
+
+| Endpoint | What it is |
+| --- | --- |
+| `POST /api/project/open` | `{path}` (a project file, or its folder) → `{token, record, assets: Digest[], files: FileEntry[], states, alreadyOpen}`. It reads and parses every referenced asset, so **verification comes free**, and reports what it found |
+| `POST /api/assets` | bytes → written to `assets/<name>-<hash8>.<ext>`, the hash recomputed and checked against the name it was given. Called in batches, so a first save of a hundred images has progress and no 128 MB request body |
+| `POST /api/project/save` | `{token, record, savedAt, collect?, removeAssets?}` → written atomically; returns the record as written |
+| `POST /api/import/scan` | `{dir, recursive}` → `Digest[]`. Read-only: it creates nothing |
+| `GET /api/asset/<hash>` | the bytes, for `<img src>` and the inspector. No token, for the reason in §6 |
+
+**What is not an endpoint, and where it went:**
+
+| Was | Now |
+| --- | --- |
+| `verify` | The server reads and hashes every asset at `open` anyway — parameters are not stored. Verification is a comparison, not a job |
+| `orphans` | `open` returns the `assets/` listing; the app computes the diff (§7) |
+| `prune` | `save { removeAssets }` (§7) |
+| `collect` | `save { collect: true }` (§7) |
+| `projects/recent` | **`localStorage`**, in the app. The record carries an absolute `root`, so the browser has something durable to remember — which it otherwise never does, since a dropped file has no path |
+| `asset/<hash>/detail` | The inspector downloads those bytes anyway to show the image, and parses them itself with the shared parser, lazily, when a section is expanded |
+| `project` (fetch the current one) | A reload loses the canvas regardless; the app reopens from its recent list |
+| `fs/list` | A path field, for now |
+| `health` | Any failed call already says the backend is not there |
+
+**Where parsing happens.** Both sides have the same parser, so the question is not who
+*should* parse but who has to read the bytes: the server must, in order to hash — so it
+parses too, and sends the parameters. The heavy parts (`raw`, `comfyNodes`) are not sent
+at all: only the inspector needs them, and it can parse them from bytes it already has.
+Measured, that is 29 KB per image against 1.2 KB (§10).
+
+**Errors are part of the contract**, because each one means a different thing in the UI:
+
+| Code | The app should |
+| --- | --- |
+| `PROJECT_NOT_OPEN` | ask for a project first |
+| `ROOT_MISSING` | offer to point at the project's new location |
+| `ALREADY_OPEN` (a flag, not an error) | warn that another tab has the same project |
+| `PROJECT_CHANGED_ON_DISK` | offer overwrite or reload |
+| `ASSET_MISSING` | badge the node; never fail the open |
+| `HASH_MISMATCH` | refuse the write and say so — corruption, or a bug |
+| `PATH_OUTSIDE_ROOT` | refuse: the removal list crossed the boundary |
+| `NOT_AN_IMAGE`, `DIR_UNREADABLE`, `DIR_TOO_LARGE` | report item by item in a scan |
+| `BODY_TOO_LARGE` | say which upload was too big |
+
+**Serving the app.** The app calls `/api/...` on relative paths, and Vite proxies `/api`
+to the API port in development. One origin, so no CORS configuration and no absolute base
+URL — and it is why `displayUrl()` can return `/api/asset/<hash>` and have it work in
+development and in a served build alike.
+
+**Typed client.** Eden Treaty is worth adopting when the first endpoint lands rather than
+later: it removes the hand-written client and gives typed `{data, error, status}`, which
+is what the error table above assumes. Three small prerequisites: the server's
+`package.json` needs `exports`/`types` pointing at its entry (the way
+`prompt-atlas-shared` does it), `elysia` has to become a dev dependency of the app at the
+*same* version, and `@elysiajs/eden` has to be installed. It covers the JSON calls only —
+the bytes behind `<img>` stay a plain URL, which is the right boundary.
 
 ## 9. Stored vs derived
 
@@ -287,6 +379,11 @@ having parameters drift from the files.
 A dropped image skips the read: the bytes are already in the browser, and hashing
 there costs 1.05 ms.
 
+Scanning and opening send what the canvas needs and no more. On the same render, a full
+`ParsedMetadata` is 29 KB — 25.4 KB of it `raw`, 2.3 KB `comfyNodes` — against 1.2 KB
+without them. For a hundred images that is 2.8 MB in place of 0.12 MB, and the heavy
+parts are parsed in the browser instead, from bytes it already has.
+
 ## 11. Decisions of record
 
 | Decision | |
@@ -303,14 +400,24 @@ there costs 1.05 ms.
 | Missing assets become placeholders with an issue badge, never an open failure | Confirmed |
 | Identity is SHA-256, computed wherever the bytes are | Confirmed 2026-10-02 |
 | Drag ↔ collect, directory import ↔ link | Confirmed |
+| An asset with no `path` is one to upload; `path` itself is proof of a home on disk | Confirmed 2026-10-02 |
+| Orphans are judged by path, not by hash | Confirmed |
+| Removal is an explicit list of paths, bounded by `root/assets/` | Confirmed |
+| Collect and prune are arguments to `save`, not endpoints | Confirmed |
+| Recent projects live in the browser, not on the server | Confirmed |
+| The server keys open projects by token; `GET /api/asset` needs none | Confirmed |
+| A second tab is warned at open and refused at save — never locked out | Confirmed |
+| `savedAt` guards a save against overwriting a newer file | Confirmed |
+| Eden Treaty is adopted alongside the first endpoint | Confirmed |
+| The API is five endpoints (§8) | Confirmed |
 
 ## 12. Still open
 
-- Issue codes and wording for "missing asset" and "changed asset" (the existing
-  `AtlasIssue` union needs new members).
-- Whether "recent projects" is a server-side list file or a scan of the default
-  root.
-- The import threshold (files/size) that triggers a warning.
-- Whether the app gets an in-app directory browser, or starts with a path field
-  plus recents.
-- How the UI expresses a save location for "save elsewhere" (path field first).
+- Issue codes and wording for "missing asset" and "changed asset" (the `AtlasIssue`
+  union needs members), and the UI strings for `ROOT_MISSING` and
+  `PROJECT_CHANGED_ON_DISK`.
+- The import threshold (files or bytes) that triggers a warning during a scan.
+- Whether `save` reports what it copied and removed, or the UI infers it. Assumed: it
+  reports them, so the confirmation is not a guess.
+- Whether the "outside the folder" list appears by default or only when the user asks
+  about tidiness.
