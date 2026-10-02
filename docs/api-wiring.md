@@ -9,8 +9,8 @@ tool.
 **Everything here describes Elysia 1.x** — `1.4.30`, with Eden `1.4.9`, under Bun `1.4.2`
 and the two-TypeScript arrangement the repo already had. The versions belong up front
 because a major bump can invalidate nearly every specific claim below, and because it is
-worth knowing whose claim each one is. The `/api` prefix and the property chain are Eden's
-behaviour. The optional `typescript` peer is Elysia's packaging. "An override does not
+worth knowing whose claim each one is. The property chain is Eden's behaviour. The optional
+`typescript` peer is Elysia's packaging. "An override does not
 reach a peer" is Bun's installer rather than either of them. So when Elysia 2 arrives,
 read the traps as leads to re-measure rather than as findings.
 
@@ -39,7 +39,8 @@ flowchart LR
 ## One origin, and the app never learns a host
 
 Everything the app asks for, it asks of the origin that served the page. Covers are
-`<img src="/api/asset/<hash>">`; calls go to a client with an empty base. Nothing in the
+`<img src="/api/atlas/asset/<hash>">`, assembled by `displayUrl()` from the same constant
+the client uses, and calls go to a client whose base is the tool's segment. Nothing in the
 app knows a port number.
 
 In development that works because Vite proxies the prefix:
@@ -75,16 +76,28 @@ export const client = treaty<App>('');
 The empty base is deliberate: calls then resolve against the document, which is what
 makes the proxy above do its job.
 
-**The property chain starts one level deeper than it looks.** The server mounts its
-routes under a prefix, and Eden 1.x builds the path out of the property chain, prefix
-included:
+**The chain is the route; the prefix is the base.** Eden 1.x builds a URL out of the
+property chain *plus* the base it was given, so a route declared as `/import/scan` becomes
+`client.import.scan`, and where it lands is decided by the base:
 
 ```ts
-await client.api.import.scan.post({ dir })   // POST /api/import/scan
+// app/src/lib/api/client.ts
+export const API_PREFIX = '/api/atlas';
+export const client = treaty<App>(API_PREFIX);
+
+await client.import.scan.post({ dir })   // POST /api/atlas/import/scan
 ```
 
-That reads oddly, and it is not a bug to fix — but see the first trap below, because
-getting it wrong does not look like getting it wrong.
+This is why a tool's routes carry **no prefix of their own**, and it stops being cosmetic
+the moment a second tool exists. A `/api` on the routes pushes it into every chain —
+`client.api.import.scan` — and merging the tools' backends into one server later would push
+the tool's segment in as well: `client.api.atlas.import.scan`, one level deeper and with a
+bracket, because tool names have hyphens. Prefix-free routes plus a base in the client put
+the segment in exactly one place, and leave a type that does not change when the URL does.
+
+The segment has to be the same string on both sides, which is why the client test drives
+the real routes through a base built from that constant: if the two ever stop agreeing, the
+test is what says so.
 
 Eden returns `{ data, error, status, response, headers }` rather than throwing. `error` is
 an `EdenFetchError` carrying `.status` **and `.value`**, the parsed body.
@@ -92,8 +105,8 @@ an `EdenFetchError` carrying `.status` **and `.value`**, the parsed body.
 ## The bytes stay plain URLs
 
 Eden covers the JSON calls and nothing else. Every image the browser renders is an
-`<img>` pointing at `/api/asset/<hash>`, which is why a cover can stream in without the
-app ever holding it in JavaScript.
+`<img>` pointing at `/api/atlas/asset/<hash>`, which is why a cover can stream in without
+the app ever holding it in JavaScript.
 
 That route needs no token, and the reason is worth keeping: the server registers only
 paths **it has itself read**, keyed by hash, so a request cannot name a path — it can only
@@ -145,6 +158,12 @@ const client = treaty<App>('http://atlas.test', { fetcher });
 Both were needed here: the four client tests were each seen to fail when the base grew a
 second `/api`, and the refusal test only started failing after it read the code out of the
 body.
+
+One thing to know before writing such a probe: `handle` is not host-agnostic. A single-label
+host made **every** route answer 404 — `http://x/api/atlas/ping` failed while
+`http://localhost/...`, `http://127.0.0.1/...` and `http://example.com/...` all worked. The
+server's own tests use `localhost`, which is why they never noticed. Use a realistic host, or
+spend an hour wondering why nothing routes.
 
 ## Trap 2: two TypeScript compilers mean two Elysias
 
@@ -247,8 +266,10 @@ Worth deciding on purpose, because the reflex is to add one:
 
 1. Three packages under the workspace: `shared`, `server`, `app`. `shared` gets the types
    both sides speak and nothing Bun- or DOM-specific.
-2. `server`: Elysia, method-chained, mounting every route under `/api`. End with
-   `export type App = typeof app`, and point `module`/`types`/`exports` at `app.ts`.
+2. `server`: Elysia, method-chained, with routes that carry **no prefix**, plus a separate
+   instance that mounts them where the tool lives —
+   `new Elysia({ prefix: NAMESPACE }).use(routes)`. Export the *prefix-free* one as the
+   app's `App` type, and point `module`/`types`/`exports` at that file.
 3. `app`: `bun add @elysiajs/eden` and `bun add -d prompt-atlas-server` for its types. Do
    not add `elysia`: it is a peer of Eden's and lands in the app's context either way, so
    declaring it only misleads about the dependency.
@@ -258,7 +279,9 @@ Worth deciding on purpose, because the reflex is to add one:
    nothing to alias, and the alias is a workaround for a version-bound accident rather
    than a design.
 5. Proxy `/api` to the API port in `vite.config.ts`, using the same `PORT` the server reads.
-6. One client module, `treaty<App>('')`.
+6. One client module that spells the segment once and passes it to `treaty<App>`, and use
+   that same constant anywhere else a URL is built — a cover, a test. Two spellings is how
+   they drift.
 7. Tests: the server's lane may use `app.handle`; the client needs one test that goes
    through the client and asserts a positive fact from the body. Keep the two commands
    distinct — `bun test` is Bun's runner, `bun run test` runs the script — and scope the

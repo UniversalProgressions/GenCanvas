@@ -1,4 +1,5 @@
 import type { AtlasBatch, AtlasImage } from "prompt-atlas-shared";
+import { API_PREFIX } from "../api/client";
 
 /**
  * The browser's own handles on an image: the object URL that renders it, and the
@@ -35,7 +36,7 @@ export function ownLocal(image: AtlasImage, file: File): void {
  * today every image in the atlas is a local one.)
  */
 export function displayUrl(image: AtlasImage): string {
-    return locals.get(image.id)?.url ?? `/api/asset/${image.asset.hash}`;
+    return locals.get(image.id)?.url ?? `${API_PREFIX}/asset/${image.asset.hash}`;
 }
 
 /**

@@ -1,7 +1,7 @@
-import { app } from "./app";
+import { server } from "./app";
 
 const port = Number(Bun.env.PORT ?? 3000);
 
-app.listen(port);
+server.listen(port);
 
 console.log(`prompt-atlas-server listening on ${port}`);

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { copyFile, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { app } from "../src/app";
+import { server as app } from "../src/app";
 
 /**
  * The endpoint that lets a cover render when the bytes are not in the browser.
@@ -24,7 +24,7 @@ async function makeDirectory(): Promise<string> {
 
 async function scan(dir: string): Promise<any> {
     const response = await app.handle(
-        new Request("http://localhost/api/import/scan", {
+        new Request("http://localhost/api/atlas/import/scan", {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({ dir }),
@@ -34,7 +34,7 @@ async function scan(dir: string): Promise<any> {
 }
 
 function get(hash: string): Promise<Response> {
-    return app.handle(new Request(`http://localhost/api/asset/${hash}`));
+    return app.handle(new Request(`http://localhost/api/atlas/asset/${hash}`));
 }
 
 afterEach(async () => {
@@ -44,7 +44,7 @@ afterEach(async () => {
     }
 });
 
-describe("GET /api/asset/:hash", () => {
+describe("GET /api/atlas/asset/:hash", () => {
     test("serves the bytes a scan just read, under the hash that names them", async () => {
         const { files } = await scan(BATCH);
         const first = files[0];

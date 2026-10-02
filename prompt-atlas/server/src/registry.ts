@@ -3,7 +3,7 @@
  *
  * Keyed by content hash and deliberately not scoped to a project: two paths under one
  * hash hold identical bytes, so it makes no difference which one answers a request. That
- * is what lets `GET /api/asset/<hash>` take no project token — which is in turn what lets
+ * is what lets `GET /asset/<hash>` take no project token — which is in turn what lets
  * a plain `<img src>` use it.
  *
  * Only paths this server has itself read are ever stored, so a request cannot name a

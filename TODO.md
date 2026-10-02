@@ -32,11 +32,11 @@ and listens in `src/index.ts`, so the app can import its type without side effec
 The order matters; each step is what makes the next one testable. The API is five
 endpoints and the reasoning behind each is in `prompt-atlas/docs/persistence.md` (§8).
 
-- [x] **1. The server's bones, and `POST /api/import/scan`** — done in `002bf0e`. It walks
+- [x] **1. The server's bones, and `POST /import/scan`** — done in `002bf0e`. It walks
       a directory recursively, reads, hashes with the shared SHA-256 and parses each file,
       and returns digests. The server has a test lane driven through `app.handle`, and the
       root scripts run it with the rest.
-- [x] **2. `GET /api/asset/<hash>`** plus the session `hash → path` table, so a cover
+- [x] **2. `GET /asset/<hash>`** plus the session `hash → path` table, so a cover
       whose bytes are not in the browser can be rendered. This is the branch
       `displayUrl()` already returns. The table needs no project scope: two paths under
       one hash hold identical bytes, so it does not matter which one answers. The route
@@ -46,7 +46,7 @@ endpoints and the reasoning behind each is in `prompt-atlas/docs/persistence.md`
       `sha256sum`, that the bytes under a hash are the bytes of that hash.
 - [x] **3. Eden, and the Vite proxy** — `@elysiajs/eden` on the app, `elysia` as a dev
       dependency at the same version, `/api` proxied to the API port, and the typed
-      client at `app/src/lib/api/client.ts`, addressed without a host so the page's own
+      client at `app/src/lib/api/client.ts`, based at the tool's segment so the page's own
       origin answers. Eden covers the JSON calls only; the bytes behind `<img>` stay a
       plain URL. The client is checked against the real routes in
       `tests/logic/client.test.ts` — the server's lane goes through `app.handle` and so
@@ -60,15 +60,15 @@ endpoints and the reasoning behind each is in `prompt-atlas/docs/persistence.md`
       to be turned into `AtlasImage`s with a light metadata object (enough for grouping
       and for the issue badges `buildBatches` attaches), and **the inspector has to parse
       the heavy parts itself** for any image whose bytes are not in the browser — fetch
-      `/api/asset/<hash>` and run the shared parser, lazily, when a section is expanded.
-- [ ] **5. `POST /api/assets`** — upload, in batches, at save time. This is what fills
+      `/asset/<hash>` and run the shared parser, lazily, when a section is expanded.
+- [ ] **5. `POST /assets`** — upload, in batches, at save time. This is what fills
       `path` and `mtime`, and gives `localFile()` its first reader. The server recomputes
       the hash and refuses a mismatch.
-- [ ] **6. `AtlasProjectRecord` and `POST /api/project/save`** — the file's own shape,
+- [ ] **6. `AtlasProjectRecord` and `POST /project/save`** — the file's own shape,
       written atomically (temp file then rename), with `collect` and `removeAssets`, and
       reporting what it copied and removed so the UI can confirm rather than assume.
       Deliberately deferred until now: it belongs where something exercises it.
-- [ ] **7. `POST /api/project/open`** — from a path, by token, returning the record, the
+- [ ] **7. `POST /project/open`** — from a path, by token, returning the record, the
       digests, the `assets/` listing and the missing/changed states, with `alreadyOpen`
       and `savedAt` for the multi-tab story. Never let one bad file fail the open. Needs
       new `AtlasIssue` codes for missing and changed assets, and UI strings for
@@ -87,6 +87,48 @@ endpoints and the reasoning behind each is in `prompt-atlas/docs/persistence.md`
       component would typecheck and then fail in the browser. A test that greps
       `app/src/` for `Bun.` would make it visible again — the same trick the tsconfig
       used to do for free.
+
+## Known gaps in how the app talks to the server
+
+Found while writing `docs/api-wiring.md`, which carries the reasoning. None of these blocks
+the main line; they are ordered by what they cost if left alone.
+
+- [ ] **The property that keeps a foreign page out of the API is accidental.** Two things
+      hold it: nothing answers a CORS preflight, and a non-JSON body is refused before the
+      handler runs. Both are easy to remove by reaching for `@elysiajs/cors` or letting a
+      write route accept form data — and writes are where it would matter. Worth a test when
+      `save` lands, since that is the first endpoint that changes files on disk.
+- [ ] **Bun globals are in the app's program and nothing enforces otherwise.** Importing the
+      server package pulls `bun-types` in, so `Bun.file()` in a component typechecks and
+      then fails in the browser. Three ways out, none taken yet:
+      **(A)** a test that greps `app/src/` for `Bun.` — about ten lines, and it catches the
+      real mistake, but it is a text match where the tsconfig used to make it a type error;
+      **(B)** keep `bun-types` out of the program (map it to an empty stub) — reaches the
+      mechanism rather than the symptom, but it is fighting the compiler and would need
+      re-checking on every Bun and Elysia bump; **(C)** stop importing the server's type,
+      which means giving up Eden. Recommendation was (A).
+- [ ] **The `elysia` alias points into another package's `node_modules`**
+      (`../server/node_modules/elysia`). It works, and it is the only known way to keep one
+      Elysia in a program when two TypeScript versions are installed. But it depends on the
+      server package being installed, and it would break if the app were ever taken out of
+      this workspace. Nothing has been measured about how it fails.
+- [ ] **The error surface is not exhaustive.** Eden types the statuses the server *declares*;
+      an undeclared 500 falls back to `EdenFetchError<number, unknown>`, so `.value` is
+      `unknown` and a caller has to narrow it. There is no shared place to do that narrowing
+      yet, and none is needed until there are more callers.
+- [ ] **No timeout and no cancellation.** A request that hangs hangs. Worth a decision before
+      anything slow arrives: uploads and `save` are both slower than a scan.
+- [x] **The route prefix showed up in the client chain** — `client.api.import.scan.post(...)`,
+      where the leading `api` was the server's `prefix: "/api"` rather than a namespace in
+      the client. Fixed 2026-10-02, before a second tool could make it worse: the tool's
+      routes now carry **no prefix**, and `/api/atlas` lives in exactly one place — the base
+      of the app's client (`API_PREFIX` in `app/src/lib/api/client.ts`), which `displayUrl()`
+      reuses for covers. Calls read `client.import.scan`. Merging the tools' backends later
+      adds a segment to a string rather than a level to every call site: the tool keeps a
+      prefix-free `routes` and a composed `server`, and `App` is the type of the former —
+      which is why the type does not change when the URL does. The client test builds its
+      base from the same constant and drives the real routes, so the two sides drifting
+      apart fails a test rather than 404ing in the browser.
 
 ## Open questions parked in the design
 

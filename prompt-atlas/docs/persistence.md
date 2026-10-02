@@ -178,7 +178,7 @@ collected.
 | --- | --- | --- |
 | 1 | Browser | Drop → `File` bytes |
 | 2 | Browser | Hash (SHA-256) + parse → **nodes appear immediately**; no server needed, works offline |
-| 3 | Browser | On save: `POST /api/assets` with the bytes of every asset that has no home on disk yet |
+| 3 | Browser | On save: `POST /assets` with the bytes of every asset that has no home on disk yet |
 | 4 | Server | Write `assets/<name>-<hash8>.<ext>`, recompute the hash, and refuse a mismatch → `relativePath` |
 | 5 | Server | Write the JSON atomically |
 
@@ -196,7 +196,7 @@ on the backend being up; the cost is that the first save waits for the bytes.
 | 1 | User | Give the server a directory path (default directory / recent / typed; an in-app directory browser can come later) |
 | 2 | Server | List image files **recursively**, skipping hidden directories; warn before continuing past a size/count threshold |
 | 3 | Server | Per file: read → SHA-256 → parse → digest `{absolutePath, size, mtime, hash, params, issues}` |
-| 4 | Browser | Build nodes from the digests; covers via `<img src="/api/asset/<hash>">`, lazily |
+| 4 | Browser | Build nodes from the digests; covers via `<img src="/asset/<hash>">`, lazily |
 | 5 | Server | On save, write the JSON with **absolute** paths; the files stay put |
 
 This is the shape of "my renders are in the ComfyUI output folder and I do not
@@ -233,7 +233,7 @@ addressed identically.
 
 The table is **not** scoped to a project, and does not need to be: two paths under
 the same hash hold identical bytes by definition, so it makes no difference which one
-serves a request. That is why `GET /api/asset/<hash>` needs no project token — which is
+serves a request. That is why `GET /asset/<hash>` needs no project token — which is
 what lets a plain `<img src>` use it.
 
 ### One project, several tabs
@@ -299,13 +299,18 @@ does, or moved into the browser.
 
 | Endpoint | What it is |
 | --- | --- |
-| `POST /api/project/open` | `{path}` (a project file, or its folder) → `{token, record, assets: Digest[], files: FileEntry[], states, alreadyOpen}`. It reads and parses every referenced asset, so **verification comes free**, and reports what it found |
-| `POST /api/assets` | bytes → written to `assets/<name>-<hash8>.<ext>`, the hash recomputed and checked against the name it was given. Called in batches, so a first save of a hundred images has progress and no 128 MB request body |
-| `POST /api/project/save` | `{token, record, savedAt, collect?, removeAssets?}` → written atomically; returns the record as written |
-| `POST /api/import/scan` | `{dir, recursive}` → `Digest[]`. Read-only: it creates nothing |
-| `GET /api/asset/<hash>` | the bytes, for `<img src>` and the inspector. No token, for the reason in §6 |
+| `POST /project/open` | `{path}` (a project file, or its folder) → `{token, record, assets: Digest[], files: FileEntry[], states, alreadyOpen}`. It reads and parses every referenced asset, so **verification comes free**, and reports what it found |
+| `POST /assets` | bytes → written to `assets/<name>-<hash8>.<ext>`, the hash recomputed and checked against the name it was given. Called in batches, so a first save of a hundred images has progress and no 128 MB request body |
+| `POST /project/save` | `{token, record, savedAt, collect?, removeAssets?}` → written atomically; returns the record as written |
+| `POST /import/scan` | `{dir, recursive}` → `Digest[]`. Read-only: it creates nothing |
+| `GET /asset/<hash>` | the bytes, for `<img src>` and the inspector. No token, for the reason in §6 |
 
-Implemented so far: `POST /api/import/scan` and `GET /api/asset/<hash>`.
+Implemented so far: `POST /import/scan` and `GET /asset/<hash>`.
+
+Every path here is a **route path**. The tool serves them under its own segment —
+`/api/atlas` — and the segment lives in the app's client as its base, not on the routes;
+`docs/api-wiring.md` says why. A tool owns its segment so that standing alone and being
+composed with the other tools later put it in the same place.
 
 **What is not an endpoint, and where it went:**
 
@@ -402,7 +407,8 @@ parts are parsed in the browser instead, from bytes it already has.
 | Removal is an explicit list of paths, bounded by `root/assets/` | Confirmed |
 | Collect and prune are arguments to `save`, not endpoints | Confirmed |
 | Recent projects live in the browser, not on the server | Confirmed |
-| The server keys open projects by token; `GET /api/asset` needs none | Confirmed |
+| The server keys open projects by token; `GET /asset` needs none | Confirmed |
+| A tool's routes carry no prefix; the composer names its segment | Confirmed 2026-10-02 |
 | A second tab is warned at open and refused at save — never locked out | Confirmed |
 | `savedAt` guards a save against overwriting a newer file | Confirmed |
 | Eden Treaty is adopted alongside the first endpoint | Confirmed 2026-10-02 |

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { app } from "../src/app";
+import { server as app } from "../src/app";
 import { scanDirectory } from "../src/scan";
 
 /**
@@ -26,7 +26,7 @@ async function makeDirectory(): Promise<string> {
 
 async function post(body: unknown): Promise<{ status: number; body: any }> {
     const response = await app.handle(
-        new Request("http://localhost/api/import/scan", {
+        new Request("http://localhost/api/atlas/import/scan", {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify(body),
@@ -42,7 +42,7 @@ afterEach(async () => {
     }
 });
 
-describe("POST /api/import/scan", () => {
+describe("POST /api/atlas/import/scan", () => {
     test("reads a real batch, with the hash the browser would compute", async () => {
         const { status, body } = await post({ dir: BATCH });
 
