@@ -3,8 +3,16 @@
 How a tool's front end reaches its back end, why it is done this way, and what will cost
 you an afternoon if you do not know it. Written for Prompt Atlas, kept general enough to
 copy: the next tool in this toolbox should get its front end and back end joined the same
-way, and the two traps near the end are properties of the toolchain rather than of this
-tool.
+way, and two of the three traps near the end are properties of the toolchain rather than of
+this tool.
+
+**Everything here describes Elysia 1.x** — `1.4.30`, with Eden `1.4.9`, under Bun `1.4.2`
+and the two-TypeScript arrangement the repo already had. The versions belong up front
+because a major bump can invalidate nearly every specific claim below, and because it is
+worth knowing whose claim each one is. The `/api` prefix and the property chain are Eden's
+behaviour. The optional `typescript` peer is Elysia's packaging. "An override does not
+reach a peer" is Bun's installer rather than either of them. So when Elysia 2 arrives,
+read the traps as leads to re-measure rather than as findings.
 
 ## The shape
 
@@ -66,7 +74,7 @@ The empty base is deliberate: calls then resolve against the document, which is 
 makes the proxy above do its job.
 
 **The property chain starts one level deeper than it looks.** The server mounts its
-routes under a prefix, and Eden builds the path out of the property chain, prefix
+routes under a prefix, and Eden 1.x builds the path out of the property chain, prefix
 included:
 
 ```ts
@@ -119,10 +127,10 @@ body.
 ## Trap 2: two TypeScript compilers mean two Elysias
 
 The repo runs `tsc` 7 everywhere except the app, which stays on 6 because `svelte-check`
-refuses 7. Elysia declares `typescript` as an **optional peer**, and Bun makes one install
-per peer combination — so the app resolves Elysia 1.4.30 from one directory and the server
-resolves the same version from another. Two paths in one program are two different types,
-and Eden checks that your `App` really is an Elysia:
+refuses 7. Elysia 1.x declares `typescript` as an **optional peer**, and Bun makes one
+install per peer combination — so the app resolves Elysia 1.4.30 from one directory and the
+server resolves the same version from another. Two paths in one program are two different
+types, and Eden checks that your `App` really is an Elysia:
 
 ```
 Type 'Elysia<"/api", ...>' does not satisfy the constraint 'Elysia<any, ...>'
@@ -136,8 +144,8 @@ The fix is one line in the app's tsconfig, naming the copy the server actually r
 
 Things worth knowing before reaching for something cleverer:
 
-- A root `overrides` entry pinning that optional peer **does nothing**. `bun install`
-  reports "no changes", because overrides reach dependencies and not peers.
+- A root `overrides` entry pinning that optional peer **does nothing** — measured on Bun
+  1.4.2, which reports "no changes". Overrides reach dependencies and not peers.
 - Check the duplication with `ls -d node_modules/.bun/elysia@*` — one line per install.
 - Eden never imports Elysia at runtime, so this alias changes what the editor sees and
   nothing about the bundle.
@@ -177,7 +185,11 @@ Worth deciding on purpose, because the reflex is to add one:
    `export type App = typeof app`, and point `module`/`types`/`exports` at `app.ts`.
 3. `app`: `bun add @elysiajs/eden` and `bun add -d elysia prompt-atlas-server` — Elysia at
    the same version as the server's.
-4. Add the `paths` alias for `elysia` in the app's tsconfig, with the reason in a comment.
+4. If the app ends up on a different TypeScript than the server, add the `paths` alias for
+   `elysia` in the app's tsconfig, with the reason in a comment. Check first
+   (`ls -d node_modules/.bun/elysia@*`) — with one TypeScript across the workspace there is
+   nothing to alias, and the alias is a workaround for a version-bound accident rather
+   than a design.
 5. Proxy `/api` to the API port in `vite.config.ts`, using the same `PORT` the server reads.
 6. One client module, `treaty<App>('')`.
 7. Tests: the server's lane may use `app.handle`; the client needs one test that goes
