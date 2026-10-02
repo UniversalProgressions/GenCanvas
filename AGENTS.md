@@ -17,6 +17,20 @@ side by side as Bun workspace packages under `prompt-atlas/`.
 Stable Diffusion parameter tuning: dropped images become nodes, and the
 parameter changes between them are recorded along the edges.
 
+## Toolchain
+
+- **Two TypeScript compilers, on purpose.** `tsc` 7 (the native compiler) is hoisted at
+  the root and runs the CLI checks for `shared`, `server` and the root. **The app stays on
+  6.x**, because `svelte-check` refuses 7 and prints the arrangement it supports. Aligning
+  the app on 7 has been tried once already and reverted.
+- All three packages run the same strictness, including `exactOptionalPropertyTypes`. The
+  convention that follows: types a **parser** builds declare `?: T | undefined` (see the
+  comment in `prompt-atlas/shared/src/metadata/types.ts`), while **options** objects stay
+  strict and the call site is what changes.
+- Commands: `bun run test` and `bun run check` from the root run all four test lanes and
+  all three typechecks. `TODO.md` holds what is left to build, and
+  `prompt-atlas/docs/persistence.md` the reasoning behind the save/open design.
+
 ## Dependencies with a pattern file
 
 Some dependencies in this project have behaviour that is not obvious from their
