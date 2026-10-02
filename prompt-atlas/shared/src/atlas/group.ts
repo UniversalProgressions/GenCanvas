@@ -74,8 +74,6 @@ function groupUnparsed(images: AtlasImage[]): AtlasBatch[] {
 
   return [...buckets.entries()].map(([status, bucket]) => ({
     id: createId('batch'),
-    software: undefined,
-    params: undefined,
     images: sortBySeed(bucket),
     issues: unparsedIssues(status, bucket),
   }));

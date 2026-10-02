@@ -30,13 +30,21 @@ export type MetadataStatus =
  * This is `GenerationMetadata` minus the tool-specific parts: `software` lives
  * on `ParsedMetadata`, and ComfyUI's node graph on `ParsedMetadata.comfyNodes`.
  */
+/**
+ * Why the optional members in this file are written `?: T | undefined`:
+ *
+ * These types are assembled by the parser, where "we found nothing" and "there is
+ * nothing" are the same fact. `exactOptionalPropertyTypes` distinguishes them, and
+ * would make writing one as the other an error — a distinction no consumer here
+ * cares about, and one that JSON cannot represent either.
+ */
 export interface GenerationParams {
   prompt: string;
   negativePrompt: string;
-  model?: ModelSettings;
+  model?: ModelSettings | undefined;
   sampling: SamplingSettings;
-  hires?: HiresSettings;
-  upscale?: UpscaleSettings;
+  hires?: HiresSettings | undefined;
+  upscale?: UpscaleSettings | undefined;
   width: number;
   height: number;
 }
@@ -45,13 +53,13 @@ export interface ParsedMetadata {
   status: MetadataStatus;
   container: ContainerFormat;
   /** Which tool produced the image; only present when `status === 'parsed'`. */
-  software?: GenerationSoftware;
+  software?: GenerationSoftware | undefined;
   /** Only present when `status === 'parsed'`. */
-  params?: GenerationParams;
+  params?: GenerationParams | undefined;
   /** ComfyUI-format API graph, when the source tool embeds one. */
-  comfyNodes?: ComfyNodeGraph;
+  comfyNodes?: ComfyNodeGraph | undefined;
   /** Original untouched metadata, for anything the normalized form drops. */
-  raw?: RawMetadata;
+  raw?: RawMetadata | undefined;
   /** Extra human-readable context (C2PA vendor, decoder error, ...). */
-  detail?: string;
+  detail?: string | undefined;
 }

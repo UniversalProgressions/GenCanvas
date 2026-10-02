@@ -14,7 +14,8 @@ export const VOLATILE_PARAM_KEYS: ReadonlySet<string> = new Set([
 export interface FlatParam {
   key: string;
   label: string;
-  value?: string;
+  /** `undefined` when the parameter is absent — see `flattenParams` below. */
+  value?: string | undefined;
 }
 
 /**

@@ -5,20 +5,23 @@
     "types": ["bun"],
     "noEmit": true,
 
-    "lib": ["ESNext"],
+    // Bundler-style: imports carry no extensions, and each file is transpiled on
+    // its own, which `verbatimModuleSyntax` and `isolatedModules` are what make
+    // safe.
     "target": "ESNext",
     "module": "Preserve",
     "moduleResolution": "bundler",
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
     "moduleDetection": "force",
 
-    // Nothing rewrites the imports, so they have to mean what they say.
-    "verbatimModuleSyntax": true,
-
+    // `strict`, plus the checks TypeScript 7 recommends on top of it.
     "strict": true,
     "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noUncheckedSideEffectImports": true,
     "noImplicitOverride": true,
     "noFallthroughCasesInSwitch": true,
-    "forceConsistentCasingInFileNames": true,
     "skipLibCheck": true
   }
 }

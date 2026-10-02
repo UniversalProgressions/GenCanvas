@@ -22,7 +22,7 @@ export interface AssetDigest {
     status: MetadataStatus;
     container: ContainerFormat;
     /** Absent when nothing readable was found. The digest still describes the file. */
-    params?: GenerationParams;
+    params?: GenerationParams | undefined;
 }
 
 export interface SkippedEntry {

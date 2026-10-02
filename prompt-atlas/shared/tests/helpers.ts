@@ -10,18 +10,22 @@ import type {
 /**
  * Builders for the hand-written cases. Tests should read as differences in the
  * values that matter, not as deeply nested object literals.
+ *
+ * Their options are `?: T | undefined` throughout, because these builders forward what
+ * they are given — and in `makeParams` the difference between an absent key and an
+ * explicitly undefined one is the entire point (see below).
  */
 
 interface ParamsOptions {
-  prompt?: string;
-  negativePrompt?: string;
-  seed?: number;
-  steps?: number;
-  cfg?: number;
-  sampler?: string;
-  model?: string;
-  width?: number;
-  height?: number;
+  prompt?: string | undefined;
+  negativePrompt?: string | undefined;
+  seed?: number | undefined;
+  steps?: number | undefined;
+  cfg?: number | undefined;
+  sampler?: string | undefined;
+  model?: string | undefined;
+  width?: number | undefined;
+  height?: number | undefined;
 }
 
 export function makeParams(options: ParamsOptions = {}): GenerationParams {
@@ -34,11 +38,13 @@ export function makeParams(options: ParamsOptions = {}): GenerationParams {
 
   // Only fields that were explicitly passed override the defaults, so
   // `makeParams({ seed: undefined })` can express "this image has no seed"
-  // instead of silently falling back to 1.
-  if ('sampler' in options) sampling.sampler = options.sampler;
-  if ('steps' in options) sampling.steps = options.steps;
-  if ('cfg' in options) sampling.cfg = options.cfg;
-  if ('seed' in options) sampling.seed = options.seed;
+  // instead of silently falling back to 1. Under `exactOptionalPropertyTypes` an
+  // absent key is what "absent" *is*, so an explicitly undefined value removes the
+  // key rather than being written as undefined.
+  if ('sampler' in options) assign(sampling, 'sampler', options.sampler);
+  if ('steps' in options) assign(sampling, 'steps', options.steps);
+  if ('cfg' in options) assign(sampling, 'cfg', options.cfg);
+  if ('seed' in options) assign(sampling, 'seed', options.seed);
 
   return {
     prompt: options.prompt ?? 'a cat',
@@ -50,12 +56,22 @@ export function makeParams(options: ParamsOptions = {}): GenerationParams {
   };
 }
 
+/** Set one field, or drop the key entirely when the value is explicitly undefined. */
+function assign<K extends keyof SamplingSettings>(
+  target: SamplingSettings,
+  key: K,
+  value: SamplingSettings[K] | undefined,
+): void {
+  if (value === undefined) delete target[key];
+  else target[key] = value;
+}
+
 export function makeMetadata(
   options: {
-    status?: MetadataStatus;
-    container?: ContainerFormat;
-    params?: GenerationParams;
-    detail?: string;
+    status?: MetadataStatus | undefined;
+    container?: ContainerFormat | undefined;
+    params?: GenerationParams | undefined;
+    detail?: string | undefined;
   } = {},
 ): ParsedMetadata {
   const status = options.status ?? 'parsed';
@@ -69,13 +85,13 @@ export function makeMetadata(
 
 export function makeImage(
   options: {
-    id?: string;
-    fileName?: string;
-    seed?: number;
-    params?: GenerationParams;
-    status?: MetadataStatus;
-    container?: ContainerFormat;
-    detail?: string;
+    id?: string | undefined;
+    fileName?: string | undefined;
+    seed?: number | undefined;
+    params?: GenerationParams | undefined;
+    status?: MetadataStatus | undefined;
+    container?: ContainerFormat | undefined;
+    detail?: string | undefined;
   } = {},
 ): AtlasImage {
   const params = options.params;

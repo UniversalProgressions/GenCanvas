@@ -12,7 +12,9 @@ export const app = new Elysia({ prefix: "/api" }).post(
     "/import/scan",
     async ({ body }) => {
         try {
-            return await scanDirectory(body.dir, { recursive: body.recursive });
+            return await scanDirectory(body.dir, {
+                recursive: body.recursive ?? true,
+            });
         } catch (error) {
             if (error instanceof ScanError) {
                 const code = error.code === "DIR_TOO_LARGE" ? 413 : 422;

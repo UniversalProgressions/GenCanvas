@@ -22,9 +22,9 @@ export interface AtlasAsset {
    * Absent until the image has been given a home on disk — a freshly dropped file
    * is bytes in the browser with no location of its own.
    */
-  path?: string;
+  path?: string | undefined;
   /** Modification time where `path` points. A change detector, never an identity. */
-  mtime?: number;
+  mtime?: number | undefined;
 }
 
 /** One image in the atlas, as this session is currently holding it. */
@@ -34,9 +34,9 @@ export interface AtlasImage {
   asset: AtlasAsset;
   metadata: ParsedMetadata;
   /** Convenience copy of `metadata.params`, so grouping reads cleanly. */
-  params?: GenerationParams;
+  params?: GenerationParams | undefined;
   /** Convenience copy of `metadata.params.sampling.seed`. */
-  seed?: number;
+  seed?: number | undefined;
 }
 
 /**
@@ -47,10 +47,10 @@ export interface AtlasImage {
  */
 export type AtlasIssue =
   | { code: 'no-metadata' }
-  | { code: 'provenance-only'; detail?: string }
+  | { code: 'provenance-only'; detail?: string | undefined }
   | { code: 'unsupported-format'; container: ContainerFormat }
   | { code: 'unrecognized-metadata' }
-  | { code: 'corrupt'; detail?: string }
+  | { code: 'corrupt'; detail?: string | undefined }
   /** Images we could not verify belong together, because params are missing. */
   | { code: 'unverified-batch' }
   /** This group differs from the rest of the drop; see `differences`. */
@@ -63,8 +63,8 @@ export interface ParamDifference {
   key: string;
   /** English fallback label, e.g. `Steps`. */
   label: string;
-  before?: string;
-  after?: string;
+  before?: string | undefined;
+  after?: string | undefined;
 }
 
 /**
@@ -73,9 +73,9 @@ export interface ParamDifference {
  */
 export interface AtlasBatch {
   id: string;
-  software?: GenerationSoftware;
+  software?: GenerationSoftware | undefined;
   /** Undefined when nothing in the batch carried readable parameters. */
-  params?: GenerationParams;
+  params?: GenerationParams | undefined;
   images: AtlasImage[];
   issues: AtlasIssue[];
 }
