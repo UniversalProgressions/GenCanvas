@@ -35,9 +35,10 @@ parameter changes between them are recorded along the edges.
   comment in `prompt-atlas/shared/src/metadata/types.ts`), while **options** objects stay
   strict and the call site is what changes.
 - Commands: `bun run test` and `bun run check` from the root run all four test lanes and
-  all three typechecks. `TODO.md` holds what is left to build,
-  `docs/api-wiring.md` how an app and a server are joined, and
-  `prompt-atlas/docs/persistence.md` the reasoning behind the save/open design.
+  all three typechecks. The `run` matters — bare `bun test` is Bun's runner and cannot
+  run the app's lanes, which need Vitest; the two `bunfig.toml` files scope it. `TODO.md`
+  holds what is left to build, `docs/api-wiring.md` how an app and a server are joined,
+  and `prompt-atlas/docs/persistence.md` the reasoning behind the save/open design.
 
 ## Dependencies with a pattern file
 

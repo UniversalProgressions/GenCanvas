@@ -1,0 +1,11 @@
+# Bun's own test runner serves `shared` and `server`. The app's two lanes run under
+# Vitest (Svelte runes need the compiler, and the browser lane needs a browser), and
+# `repos/` is read-only reference material whose own devDependencies were never
+# installed.
+#
+# `bun test` is a different command from `bun run test`: the first runs Bun's runner
+# directly and ignores the `test` script, so without this it tries to run all four
+# lanes with the wrong tool and reports failures that are not failures. The real
+# entry point is `bun run test` at the root.
+[test]
+pathIgnorePatterns = ["prompt-atlas/app/**", "repos/**"]

@@ -56,13 +56,18 @@ Run the app:
 cd prompt-atlas/app && bun run dev
 ```
 
-Run the checks — the shared package's tests, the app's logic tests, then the ones
-that need a real browser:
+Run everything — four test lanes and three typechecks, from the root:
 
 ```bash
 bun run test
 bun run check
 ```
+
+The `run` matters. `bun test` is Bun's own runner and ignores the `test` script, so it
+cannot run the app's lanes, which need Vitest — the logic lane reads runes, which only
+exist after the Svelte compiler has been through the file, and the browser lane needs a
+browser. Both `bunfig.toml` files keep it from trying and reporting failures that are not
+failures.
 
 ## Repository notes
 
