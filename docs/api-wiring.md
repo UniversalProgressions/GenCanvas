@@ -205,7 +205,7 @@ Things worth knowing before reaching for something cleverer:
 ## Trap 3: importing the server's type brings Bun into the app's program
 
 Elysia's type definitions reference `bun-types`, and importing the server package at all —
-`App` for the client, or the real `app` for the client's test — pulls them into the app's
+`App` for the client, or the real `server` for the client's test — pulls them into the app's
 program. Measured: 28 `bun-types` files with such an import and 0 without, so this cannot
 be quarantined in one module; the client's own test reopens it. Whatever the app's
 tsconfig `types` array says, from that moment on:
@@ -213,6 +213,20 @@ tsconfig `types` array says, from that moment on:
 - `Bun.file()` in a component **typechecks** and then fails in the browser.
 - `fetch` is Bun's `fetch`, so a plain function is no longer assignable to it — Bun's
   carries a `preconnect` static. That is why the fetcher above needs a cast.
+
+The chain, because no tsconfig setting can stop it and it is worth knowing why:
+
+1. `elysia/dist/universal/server.d.ts` opens by importing `Serve` from `'bun'`.
+2. TypeScript resolves the specifier `'bun'` the way it resolves any module, finds no
+   `node_modules/bun`, and lands on `@types/bun`.
+3. `@types/bun/index.d.ts` is one line: `/// <reference types="bun-types" />`.
+4. `bun-types/index.d.ts` is a list of `/// <reference path="..." />` — and one of them,
+   `bun.ns.d.ts`, is three lines that end in
+   `declare global { export import Bun = BunModule; }`.
+
+The `types` array never had a say. It decides which `@types` packages are included *by
+default*; it does not govern module resolution, and it cannot veto a reference directive.
+Only keeping Elysia's declarations out of the program would, which means giving up Eden.
 
 So the app's "no Bun globals" property is weaker than its tsconfig suggests, and nothing
 in the repo enforces it today. If you are starting a new tool and care about that
