@@ -3,8 +3,8 @@
 How a tool's front end reaches its back end, why it is done this way, and what will cost
 you an afternoon if you do not know it. Written for Prompt Atlas, kept general enough to
 copy: the next tool in this toolbox should get its front end and back end joined the same
-way, and two of the three traps near the end are properties of the toolchain rather than of
-this tool.
+way, and three of the four traps are properties of the toolchain rather than of this
+tool.
 
 **Everything here describes Elysia 1.x** — `1.4.30`, with Eden `1.4.9`, under Bun `1.4.2`
 and the two-TypeScript arrangement the repo already had. The versions belong up front
@@ -51,8 +51,10 @@ server: { proxy: { '/api': { target: `http://localhost:${apiPort}`, changeOrigin
 ```
 
 The port is the same `PORT` the server reads, so moving the API moves the proxy with it.
-In a served build the same server hands out the app, so the relative URL keeps resolving
-and needs no second configuration. (Not built yet — today the app runs under `vite dev`.)
+`vite preview` comes along for free — `preview.proxy` defaults to `server.proxy` in Vite 8,
+and a preview build answered the same `/api` calls when measured. What is still to build is
+a real deployment: the same server should hand out the built app, so the relative URL keeps
+resolving and needs no second configuration.
 
 The payoff is that there is exactly one place a URL is decided, and it is not a constant
 in the bundle. No CORS, no `VITE_API_URL`, no difference between development and
@@ -97,6 +99,26 @@ That route needs no token, and the reason is worth keeping: the server registers
 paths **it has itself read**, keyed by hash, so a request cannot name a path — it can only
 name a hash the server already knows about. Content addressing then makes
 `cache-control: immutable` honest: those bytes cannot change.
+
+## Why a foreign page cannot drive it
+
+The API listens on localhost with no token, which raises an obvious question: a page the
+user visits could send it requests. Measured, it cannot — and both reasons are worth
+keeping.
+
+- **A JSON body cannot leave a foreign origin.** `Content-Type: application/json` is not a
+  CORS "simple request", so the browser preflights it first. Nothing in the server answers a
+  preflight — no response carries `access-control-*` — so the real request is never sent.
+- **A non-JSON body is refused before the handler runs.** The same body sent as
+  `text/plain` *is* a simple request and does arrive, and dies in validation instead:
+  `Expected property 'dir' to be string but found: undefined`. Nothing was parsed, so
+  nothing happened.
+
+The server half of both was measured with `curl`; the browser half is ordinary CORS
+behaviour. Both are load-bearing and both are easy to remove by accident — adding
+`@elysiajs/cors` for convenience, or teaching a write route to accept form-encoded bodies,
+would take away both at once. That matters most for the routes that change files, so it is
+worth a test when `save` lands and the first of those exists.
 
 ## Trap 1: a wrong path and a real refusal look identical
 
@@ -178,6 +200,38 @@ in the repo enforces it today. If you are starting a new tool and care about tha
 property, add a test that greps the app's `src/` for `Bun.` — the compiler will not do it
 for you.
 
+## Trap 4: `bun test` is not `bun run test`
+
+The repo has four test lanes and two runners. `shared` and `server` run under Bun's own
+runner. The app runs under Vitest, because its logic lane reads runes — which exist only
+after the Svelte compiler has been through the file — and its browser lane needs a
+browser.
+
+`bun run test` runs the `test` script and so drives all four. Bare `bun test` invokes Bun's
+runner directly and ignores the script entirely, which means it reads the app's test files
+as plain TypeScript. What comes back is not subtle:
+
+```
+ReferenceError: $state is not defined
+error: vitest/browser can be imported only inside the Browser Mode
+```
+
+Neither line says anything about the code, and nothing is wrong with the tests. Worse, run
+from the root it also walks into `repos/` — vendored, read-only, never `bun install`ed —
+and reports failures from a dependency's own suite, 1,554 tests of it.
+
+What needs fixing is not the tests but the invitation: two commands one word apart, where
+the shorter one silently runs the wrong tool. A `bunfig.toml` in each place closes it.
+
+- **Root** — `pathIgnorePatterns` scopes discovery to what Bun's runner actually serves, so
+  bare `bun test` reports exactly `shared` plus `server` and stays out of `repos/`.
+- **App** — everything is ignored, so bare `bun test` answers "No tests found!" and exits
+  non-zero. A loud mistake beats three failures that say nothing about the code, and
+  silence would be worst of all: zero tests and exit 0 reads as a pass.
+
+The shape of this is trap 2's shape. Two things nearly identical in name or in version,
+where the tool never tells you which one you got.
+
 ## What does not become an endpoint
 
 Worth deciding on purpose, because the reflex is to add one:
@@ -206,6 +260,8 @@ Worth deciding on purpose, because the reflex is to add one:
 5. Proxy `/api` to the API port in `vite.config.ts`, using the same `PORT` the server reads.
 6. One client module, `treaty<App>('')`.
 7. Tests: the server's lane may use `app.handle`; the client needs one test that goes
-   through the client and asserts a positive fact from the body.
+   through the client and asserts a positive fact from the body. Keep the two commands
+   distinct — `bun test` is Bun's runner, `bun run test` runs the script — and scope the
+   former with a `bunfig.toml` so it cannot read files the latter owns.
 8. Write down anything that surprised you, here or in `agent-patterns/`, while it is still
    surprising.
