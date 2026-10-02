@@ -1,4 +1,5 @@
 import { Elysia, status, t } from "elysia";
+import { findAsset } from "./asset";
 import { ScanError, scanDirectory } from "./scan";
 
 /**
@@ -30,6 +31,27 @@ export const app = new Elysia({ prefix: "/api" }).post(
             recursive: t.Optional(t.Boolean()),
         }),
     },
-);
+)
+    .get(
+        "/asset/:hash",
+        async ({ params }) => {
+            const found = await findAsset(params.hash);
+            if (!found.ok) {
+                return status(found.code === "ASSET_UNKNOWN" ? 404 : 410, {
+                    code: found.code,
+                    message: `no bytes for ${params.hash}`,
+                });
+            }
+
+            // The hash *is* the content address, so these bytes cannot change: the
+            // browser may keep them as long as it likes and never ask again.
+            return new Response(found.file, {
+                headers: {
+                    "cache-control": "public, max-age=31536000, immutable",
+                },
+            });
+        },
+        { params: t.Object({ hash: t.String() }) },
+    );
 
 export type App = typeof app;

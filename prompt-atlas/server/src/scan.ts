@@ -1,13 +1,7 @@
 import { readdir, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
-import {
-    hashBytes,
-    isImageFileName,
-    parseImageMetadata,
-    type ContainerFormat,
-    type GenerationParams,
-    type MetadataStatus,
-} from "prompt-atlas-shared";
+import { hashBytes, isImageFileName, parseImageMetadata, type ContainerFormat, type GenerationParams, type MetadataStatus } from "prompt-atlas-shared";
+import { rememberAsset } from "./registry";
 
 /** One image the server has read: everything the canvas needs to place a node. */
 export interface AssetDigest {
@@ -80,7 +74,10 @@ export async function scanDirectory(
 
     for (const path of paths) {
         try {
-            files.push(await describeAsset(path));
+            const digest = await describeAsset(path);
+            // Reading a file is what makes its bytes servable under its hash later.
+            rememberAsset(digest.hash, digest.path);
+            files.push(digest);
         } catch {
             // One file the process cannot read is not a failed scan: keep going, and
             // report it rather than hiding it.

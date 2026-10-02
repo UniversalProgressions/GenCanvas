@@ -305,6 +305,8 @@ does, or moved into the browser.
 | `POST /api/import/scan` | `{dir, recursive}` → `Digest[]`. Read-only: it creates nothing |
 | `GET /api/asset/<hash>` | the bytes, for `<img src>` and the inspector. No token, for the reason in §6 |
 
+Implemented so far: `POST /api/import/scan` and `GET /api/asset/<hash>`.
+
 **What is not an endpoint, and where it went:**
 
 | Was | Now |
@@ -333,7 +335,7 @@ Measured, that is 29 KB per image against 1.2 KB (§10).
 | `ROOT_MISSING` | offer to point at the project's new location |
 | `ALREADY_OPEN` (a flag, not an error) | warn that another tab has the same project |
 | `PROJECT_CHANGED_ON_DISK` | offer overwrite or reload |
-| `ASSET_MISSING` | badge the node; never fail the open |
+| `ASSET_UNKNOWN` / `ASSET_MISSING` | a cover that cannot be fetched: show the placeholder. Unknown means the session was never told this hash — a wiring mistake — while missing means the file has gone since |
 | `HASH_MISMATCH` | refuse the write and say so — corruption, or a bug |
 | `PATH_OUTSIDE_ROOT` | refuse: the removal list crossed the boundary |
 | `NOT_AN_IMAGE`, `DIR_UNREADABLE`, `DIR_TOO_LARGE` | report item by item in a scan |

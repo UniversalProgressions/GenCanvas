@@ -35,11 +35,14 @@ endpoints and the reasoning behind each is in `prompt-atlas/docs/persistence.md`
       a directory recursively, reads, hashes with the shared SHA-256 and parses each file,
       and returns digests. The server has a test lane driven through `app.handle`, and the
       root scripts run it with the rest.
-- [ ] **2. `GET /api/asset/<hash>`** plus the session `hash → path` table, so a cover
+- [x] **2. `GET /api/asset/<hash>`** plus the session `hash → path` table, so a cover
       whose bytes are not in the browser can be rendered. This is the branch
-      `displayUrl()` already returns, and nothing serves it yet. The table needs no
-      project scope: two paths under one hash hold identical bytes, so it does not matter
-      which one answers.
+      `displayUrl()` already returns. The table needs no project scope: two paths under
+      one hash hold identical bytes, so it does not matter which one answers. The route
+      tells `404 ASSET_UNKNOWN` (never registered — a wiring mistake) apart from
+      `410 ASSET_MISSING` (the file has since gone), and serves the bytes `immutable` on
+      the grounds that a hash cannot go stale. Checked over real HTTP, and against
+      `sha256sum`, that the bytes under a hash are the bytes of that hash.
 - [ ] **3. Eden, and the Vite proxy** — `@elysiajs/eden` in the app, `elysia` as a dev
       dependency at the same version, and `/api` proxied to the API port. Then the first
       call from the app, which is where the typed client starts paying for itself. Eden
