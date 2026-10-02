@@ -80,14 +80,6 @@ endpoints and the reasoning behind each is in `prompt-atlas/docs/persistence.md`
       carries its own `root`, so this works without a server list), and a path field for
       saving somewhere other than the default root.
 
-## Smaller things, not blocking
-
-- [ ] Nothing enforces the app's "no Bun globals" property any more. Importing the
-      server's `App` type pulls `bun-types` into the app's program, so `Bun.file()` in a
-      component would typecheck and then fail in the browser. A test that greps
-      `app/src/` for `Bun.` would make it visible again — the same trick the tsconfig
-      used to do for free.
-
 ## Known gaps in how the app talks to the server
 
 Found while writing `docs/api-wiring.md`, which carries the reasoning. None of these blocks

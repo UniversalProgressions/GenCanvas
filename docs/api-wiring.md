@@ -331,13 +331,18 @@ Worth deciding on purpose, because the reflex is to add one:
    (`ls -d node_modules/.bun/elysia@*`) — with one TypeScript across the workspace there is
    nothing to alias, and the alias is a workaround for a version-bound accident rather
    than a design.
-5. Proxy `/api` to the API port in `vite.config.ts`, using the same `PORT` the server reads.
-6. One client module that spells the segment once and passes it to `treaty<App>`, and use
+5. Add a guard config: the ordinary one minus the single module allowed to import the
+   server, run as a second `svelte-check` pass in the app's `check`. Keep anything the rest
+   of the app needs from that module — a URL prefix is the usual one — in a file that imports
+   nothing, because one import of the excluded module disarms the guard in silence. Add the
+   `@ts-expect-error` canary under `guard/` so that disarming fails a check instead.
+6. Proxy `/api` to the API port in `vite.config.ts`, using the same `PORT` the server reads.
+7. One client module that spells the segment once and passes it to `treaty<App>`, and use
    that same constant anywhere else a URL is built — a cover, a test. Two spellings is how
    they drift.
-7. Tests: the server's lane may use `app.handle`; the client needs one test that goes
+8. Tests: the server's lane may use `app.handle`; the client needs one test that goes
    through the client and asserts a positive fact from the body. Keep the two commands
    distinct — `bun test` is Bun's runner, `bun run test` runs the script — and scope the
    former with a `bunfig.toml` so it cannot read files the latter owns.
-8. Write down anything that surprised you, here or in `agent-patterns/`, while it is still
+9. Write down anything that surprised you, here or in `agent-patterns/`, while it is still
    surprising.
