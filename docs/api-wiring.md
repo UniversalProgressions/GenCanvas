@@ -202,6 +202,13 @@ Things worth knowing before reaching for something cleverer:
 - Removing the alias is a good way to confirm the diagnosis: the constraint error comes
   back immediately.
 
+The guard in trap 3 does **not** make this alias redundant, which is worth knowing before
+someone notices that the guard's program contains no Elysia and concludes the alias can go.
+Measured with the alias disabled: the ordinary config reports the constraint error twice,
+while the guard still passes — because the guard is clean only for as long as it excludes
+`lib/api/client.ts`, and that file is exactly the one that needs the alias. The guard inherits
+the alias and does nothing with it.
+
 ## Trap 3: importing the server's type brings Bun into the app's program
 
 Elysia's type definitions reference `bun-types`, and importing the server package at all —
