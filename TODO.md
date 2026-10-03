@@ -32,13 +32,13 @@ the page now calls all of them. The half that speaks to them is `app/src/lib/api
 everything above it is written against `app/src/lib/project-source.ts` instead, which is what
 keeps the server's types — and Bun's — out of the rest of the app.
 
-488 tests in four lanes, all green: `bun test` (shared, 205), `bun test` (server, 69),
+495 tests in four lanes, all green: `bun test` (shared, 205), `bun test` (server, 69),
 `bun run test` (app logic, 156) and `bun run test:browser` (65) in `prompt-atlas/app`; or
 `bun run test` and `bun run check` from the root, which run all of them.
 
 ## Next: persistence
 
-The order matters; each step is what makes the next one testable. The API is five
+The order matters; each step is what makes the next one testable. The API is six
 endpoints and the reasoning behind each is in `prompt-atlas/docs/persistence.md` (§8).
 
 **Corrected 2026-10-03.** The list used to put `POST /assets` at 5 and `open` at 7, which

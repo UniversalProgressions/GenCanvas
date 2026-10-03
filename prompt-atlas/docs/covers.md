@@ -80,7 +80,7 @@ open their own journal on the older one at all.
 
 The rule lives in `persistence.md`; this document does not repeat it.
 
-## 4. Four doors, not one
+## 4. Five doors, not one
 
 A field only survives a round trip if every door it passes knows about it, and there are more doors than
 the app's own code makes obvious. Measured, not assumed — `parseRecord`'s `node()` reader rebuilds a node
@@ -163,13 +163,13 @@ written first, then the code is broken on purpose to see that the assertion is w
 
 | Decision | |
 | --- | --- |
-| The cover is one optional field on the record's node, holding an **asset hash** | Proposed 2026-10-03 — an index would promise something about `images`' order that nothing else promises |
-| The version is **not** bumped | Proposed 2026-10-03 — and it is what produced the missing rule in §3, now in `persistence.md` |
-| Absent means the first image, exactly as today | Proposed 2026-10-03 — every existing file opens unchanged |
-| All four identity sites follow the pin, through one shared function | Proposed 2026-10-03 — a pin the sidebar disagrees with is worse than none |
-| The control is a button under the panel's picture, with a mark on the cover's thumbnail | Proposed 2026-10-03 — where the choice is being made, and visible without clicking |
-| No unpin control | Proposed 2026-10-03 — pinning the first image is the same outcome |
-| A batch of one image gets no control at all | Proposed 2026-10-03 — nothing can change |
+| The cover is one optional field on the record's node, holding an **asset hash** | Confirmed 2026-10-03 — an index would promise something about `images`' order that nothing else promises |
+| The version is **not** bumped | Confirmed 2026-10-03 — and it is what produced the missing rule in §3, now in `persistence.md` |
+| Absent means the first image, exactly as today | Confirmed 2026-10-03 — every existing file opens unchanged |
+| All four identity sites follow the pin, through one shared function | Confirmed 2026-10-03 — a pin the sidebar disagrees with is worse than none |
+| The control is a button under the panel's picture, with a mark on the cover's thumbnail | Confirmed 2026-10-03 — where the choice is being made, and visible without clicking |
+| No unpin control | Confirmed 2026-10-03 — pinning the first image is the same outcome |
+| A batch of one image gets no control at all | Confirmed 2026-10-03 — nothing can change |
 
 ## 10. Still open
 

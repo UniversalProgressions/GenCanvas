@@ -44,7 +44,9 @@ parameter changes between them are recorded along the edges.
   what catches a runtime import of the server. The `run` matters — bare `bun test` is Bun's
   runner and cannot run the app's lanes, which need Vitest; the two `bunfig.toml` files scope
   it. `TODO.md` holds what is left to build, `docs/api-wiring.md` how an app and a server are
-  joined, and `prompt-atlas/docs/persistence.md` the reasoning behind the save/open design.
+  joined, and the design documents in `prompt-atlas/docs/` hold the reasoning: `persistence.md` for
+  what is on disk, `comparison.md` for looking at the images, and `covers.md` for which image stands
+  for a node.
 
 ## Dependencies with a pattern file
 

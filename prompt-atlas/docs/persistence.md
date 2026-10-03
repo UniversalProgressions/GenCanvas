@@ -156,7 +156,10 @@ corrupt a project.
       "pivot": true,                             // optional
       "images": [
         "71c480df93d6ae2f1efad1447c66c9525e316218cf51fc8d9ed832f2daf18b73"
-      ]                                           // the batch, frozen
+      ],                                          // the batch, frozen
+      "cover": "71c480df93d6ae2f1efad1447c66c9525e316218cf51fc8d9ed832f2daf18b73"
+                                                  // optional: which image stands for this node
+                                                  // (covers.md). Absent means the first.
     }
   ],
 
