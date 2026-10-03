@@ -252,11 +252,13 @@ but never a state where a gate fails.
       thing on the page, all four entries closed, no console error on the way up) and **a browser with only
       part of it** (Chromium with `FileSystemFileHandle.prototype.move` deleted before the app booted: a
       dismissible bar, both folder entries still open).
-      What is left needs either a person or a decision, and none of it decides anything today: **the
-      cancelled picker** (§2 — a native dialog, so only a person can close it), §4's three original items
-      (a private window, a folder that moved, two tabs on one folder — answers in the code, never
-      exercised), and **a save in a tab whose grant has gone** (asserted in the logic lane, never watched;
-      the question a run would answer is whether Chrome still prompts for a click a moment old).
+      What is left needs a person rather than a machine, and none of it decides anything today: **five
+      checks, in one list** — `docs/fsa-checklist.md` **§0**, added there on 2026-10-04 at the user's
+      request, because owed items scattered through an answered document are owed items that get
+      forgotten. The five are a cancelled picker, a private window, a folder that has moved, two tabs on
+      one folder, and a save whose grant has gone; four of them are ordinary situations, and **the last
+      one is the only item in this file whose answer could change a design decision** (whether asking for
+      the permission at the click still gets a prompt once the click is a moment old).
       **The download fallback is no longer owed**: the user replaced it with the permission ask on
       2026-10-03 — `local-files.md` §6 says why, and the reason is the one that made the old plan weak,
       that a record without its pictures is not worth handing over.

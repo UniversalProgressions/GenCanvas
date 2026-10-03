@@ -10,9 +10,30 @@ one end-to-end run was done by hand and confirmed by the user, with the note tha
 browser cannot access a directory the user chose (§1).
 
 **Almost all of this has been run now.** §1's drop door and §2's picker items were measured by the user
-in their own Chrome on 2026-10-03, and §3 carries a date because it was measured too. §4's three have
-answers in the code and have not been exercised. What is still owed is written beside each item, so that
-a later change to the code can be checked against an answer rather than a guess.
+in their own Chrome on 2026-10-03, and §3 carries a date because it was measured too. What is still owed
+is written beside each item, so that a later change to the code can be checked against an answer rather
+than a guess.
+
+## 0. The five that need a person — owed, 2026-10-04
+
+*Added at the user's request: the owed items were scattered across §2 and §4, and an owed item in the
+middle of an answered document is an item that gets forgotten.* **This is the list to run.** Each of the
+five needs a native dialog, a real window, or a real second tab, so no driver can do them — the two that
+did look automatable were done that way (§2's no-FSA and half-API browsers, both measured). When one is
+run: **write the answer beside it here and date it**, the way every other section of this document works.
+
+| # | What to run | What to look for | Where the detail is |
+| --- | --- | --- | --- |
+| 1 | **A cancelled picker.** Press 「打开项目…」, then close Chrome's dialog with **Escape**; repeat and press **Cancel** | **Silence**: no failure, no "cancelled" message, the canvas unchanged, the buttons usable again. (`pickFolder` merges "user cancelled" and "the browser refused" into one `cancelled` on purpose, so this run is what checks that the merge is safe) | §2 |
+| 2 | **A private window.** Open `http://localhost:5173` in an incognito window (the dev server is enough; no project needed) | The page opens, **the recents list is empty, nothing reports an error**; then open a project, work a little, close the window and open a new one — the list is empty again, because a handle is remembered and a *grant* is not (§4) | §4 |
+| 3 | **A folder that has moved.** Open a project (it joins the recents), close the tab, rename or move that folder in the file manager, reload the page and press its entry | One readable refusal (`that folder is gone, or cannot be read`), **not a crash**; then **drag the folder onto the page** and it opens — which is the whole reason the second door exists | §4 |
+| 4 | **Two tabs, one folder.** Open the same project in two tabs, save in the first, then press 保存 in the second | The second says the file on disk is not the one it read (`PROJECT_CHANGED_ON_DISK`) and offers **覆盖 / 重新载入**. It does *not* detect the other tab — the design's stated limit, there is no registry to share | §4 |
+| 5 | **A save whose grant has gone.** Open a project; close **every** tab of that origin (a grant lasts until the last one closes) — or reset/block Chrome's 「文件编辑」 permission for the page in its site settings — then reopen, open the project from the recents, put a picture on the canvas and press 保存 | **Two states, both worth seeing.** With the grant *reset*: **one prompt, at the click**, then the save finishes and `assets/` has the file. With it *blocked*: **one** notice about the permission, and **nothing attempted** — not one refusal per picture. **The question the run answers: does Chrome still show that prompt when the click is a moment old?** If it does not, then "ask at the click" has the same gesture problem §6 records for the picker, moved to the save | §4 |
+
+Two of these are worth more than the others, and for opposite reasons: **#5** is the only one whose answer
+could change a design decision (the ask is placed at the click *because* a prompt needs the gesture, and
+nobody has watched it work in a browser), while **#3** is the one most likely to happen by accident to a
+real person — a folder that moved is an ordinary Tuesday.
 
 ## 1. The drop door — answered 2026-10-03
 
