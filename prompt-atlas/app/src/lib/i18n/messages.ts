@@ -65,6 +65,7 @@ const zh = {
   'house.gone': '记录的文件不在了：{count}',
 
   'canvas.drop': '把图片拖到这里',
+  'asset.unavailable': '这张图没法显示',
   'canvas.dropHint': '除 seed 外参数相同的图会合并成同一个节点',
   'canvas.parsing': '正在解析…',
 
@@ -215,6 +216,7 @@ const en: Record<MessageKey, string> = {
   'house.gone': 'Recorded files that have gone: {count}',
 
   'canvas.drop': 'Drop images here',
+  'asset.unavailable': 'This image cannot be shown',
   'canvas.dropHint':
     'Images sharing every parameter except the seed become one node',
   'canvas.parsing': 'Parsing…',

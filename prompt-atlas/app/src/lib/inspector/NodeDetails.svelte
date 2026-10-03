@@ -7,7 +7,8 @@
         type RawEntry,
     } from "prompt-atlas-shared";
     import { summarizeComparison } from "../canvas/comparison";
-    import { displayUrl, localFile } from "../canvas/assets";
+    import AssetView from "../canvas/AssetView.svelte";
+    import { localFile } from "../canvas/assets";
     import { formatSeeds } from "../canvas/ingest";
     import { issueDetail, issueLabel, issueTone } from "../canvas/issues";
     import type { AtlasEdge, AtlasNode, AtlasSelection } from "../canvas/types";
@@ -231,11 +232,7 @@
                     onclick={() => (currentIndex = index)}
                     title={item.asset.name}
                 >
-                    <img
-                        src={displayUrl(item)}
-                        alt={item.asset.name}
-                        draggable="false"
-                    />
+                    <AssetView image={item} />
                 </button>
             {/each}
         </div>
@@ -449,13 +446,6 @@
     .thumb.active {
         border-color: var(--accent);
         box-shadow: 0 0 0 2px var(--accent-soft);
-    }
-
-    .thumb img {
-        display: block;
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
     }
 
     .file {

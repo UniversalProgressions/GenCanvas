@@ -4,7 +4,8 @@ import { userEvent } from 'vitest/browser';
 import type { AtlasBatch, AtlasImage } from 'prompt-atlas-shared';
 import App from '../../src/App.svelte';
 import AtlasCanvas from '../../src/lib/canvas/AtlasCanvas.svelte';
-import { ownLocal } from '../../src/lib/canvas/assets';
+import { displayUrl, markUnavailable, ownLocal } from '../../src/lib/canvas/assets';
+import NodeDetails from '../../src/lib/inspector/NodeDetails.svelte';
 import { API_PREFIX } from '../../src/lib/api/prefix';
 import type { DirectorySource } from '../../src/lib/directory-source';
 import {
@@ -310,7 +311,9 @@ describe('a node cover', () => {
     mountCanvas([makeNode('a')]);
     await settle();
 
-    const cover = document.querySelector<HTMLImageElement>('.card .cover');
+    const cover = document.querySelector<HTMLImageElement>(
+      '.card .cover img',
+    );
     expect(cover).not.toBeNull();
 
     // The URL has to resolve to real bytes. A resolver that returned a path nobody
@@ -319,6 +322,92 @@ describe('a node cover', () => {
     // size comes from CSS rather than from the image.
     expect(cover!.src).toMatch(/^blob:/);
     await expect.poll(() => cover!.naturalWidth).toBeGreaterThan(0);
+  });
+
+  test('an image nobody can fetch is a placeholder, on the first paint', () => {
+    const gone = makeNode('gone');
+    markUnavailable(gone.data.batch.images[0]!);
+    mountCanvas([gone]);
+
+    // Deliberately no `await`: the point of marking an image unavailable up front is that nothing
+    // has to ask a route and watch it fail first. Without the mark this element would be an `<img>`
+    // pointed at the API, and the assertion below would fail here — deterministically, because a
+    // failed request needs at least a task to come back, and this runs in the same tick.
+    flushSync();
+
+    expect(document.querySelector('.card .cover img')).toBeNull();
+    const placeholder = document.querySelector('.card .cover .placeholder');
+    expect(placeholder).not.toBeNull();
+    expect(placeholder!.getAttribute('title')).toContain(
+      gone.data.batch.images[0]!.asset.name,
+    );
+  });
+
+  test('the placeholder is the same box as a picture', () => {
+    const gone = { ...makeNode('gone'), position: { x: 400, y: 0 } };
+    markUnavailable(gone.data.batch.images[0]!);
+    mountCanvas([makeNode('ok'), gone]);
+    flushSync();
+
+    const box = (selector: string) => {
+      const element = document.querySelector<HTMLElement>(selector);
+      if (!element) throw new Error(`no ${selector}`);
+      return element.getBoundingClientRect();
+    };
+
+    const picture = box('.svelte-flow__node[data-id="ok"] .cover img');
+    const placeholder = box(
+      '.svelte-flow__node[data-id="gone"] .cover .placeholder',
+    );
+
+    // What the placeholder stands in for is the picture, so those two are the boxes to compare —
+    // not the frames around them, which are the card's CSS and would hide a placeholder that had
+    // collapsed to nothing. The height is asserted outright as well: a card whose height came from
+    // its image would shrink the moment the image was replaced, and a node's handles straddle the
+    // card's edge.
+    expect(placeholder.width).toBeCloseTo(picture.width, 0);
+    expect(placeholder.height).toBeCloseTo(picture.height, 0);
+    expect(placeholder.height).toBeCloseTo(200, 0);
+  });
+});
+
+describe('the sidebar filmstrip', () => {
+  test('a thumbnail nobody can fetch is a placeholder, and only that one', () => {
+    const node = makeNode('n_1', {}, 2);
+    markUnavailable(node.data.batch.images[0]!);
+
+    window.scrollTo(0, 0);
+    host = document.createElement('div');
+    host.style.width = '340px';
+    host.style.height = '800px';
+    document.body.append(host);
+    mounted = mount(NodeDetails, {
+      target: host,
+      props: {
+        node,
+        nodes: [node],
+        edges: [],
+        onselect: () => {},
+        onnote: () => {},
+        onpivot: () => {},
+        ondelete: () => {},
+      },
+    });
+    flushSync();
+
+    // A component shared by two call sites is only shared where both of them use it: the card's
+    // cover and this filmstrip are the two, and this is the second one asserting it.
+    //
+    // The fixture marks an image that has bytes, which the app never does — `open` is the only
+    // source of marks, and an image it reports missing is one with no bytes at all. That is the
+    // price of determinism here: a scanned image would also become a placeholder, but only once a
+    // request had failed, and this test wants to be about the mark rather than about a race.
+    const thumbs = document.querySelectorAll('.thumb');
+    expect(thumbs).toHaveLength(2);
+    expect(thumbs[0]!.querySelector('img')).toBeNull();
+    expect(thumbs[0]!.querySelector('.placeholder')).not.toBeNull();
+    // And the other one is still a picture: the mark is about one image, not the batch.
+    expect(thumbs[1]!.querySelector('img')).not.toBeNull();
   });
 });
 
@@ -347,13 +436,16 @@ describe('importing a directory', () => {
       .poll(() => document.querySelectorAll('.svelte-flow__node').length)
       .toBe(1);
 
-    // The difference between the doors, in one assertion: a dropped image is rendered from
-    // a blob the browser holds, and a scanned one from a URL the server answers. Nothing
-    // here has bytes, so nothing here can be a blob.
-    const cover = document.querySelector<HTMLImageElement>('.card .cover');
-    expect(cover!.getAttribute('src')).toBe(
-      `${API_PREFIX}/asset/${batch.images[0]!.asset.hash}`,
-    );
+    // The difference between the doors: a dropped image is rendered from a blob the browser holds,
+    // and a scanned one from a URL the server answers. Nothing here has bytes, so the URL is the
+    // route — and this lane has no backend at all, so what ends up on screen is the placeholder
+    // rather than a broken glyph. Both halves of that are worth asserting: the route is the app's
+    // doing, the placeholder is what a person sees when the route has nothing behind it.
+    const image = batch.images[0]!;
+    expect(displayUrl(image)).toBe(`${API_PREFIX}/asset/${image.asset.hash}`);
+    await expect
+      .poll(() => document.querySelector('.card .cover .placeholder'))
+      .not.toBeNull();
   });
 
   test('says why when the directory cannot be read, and adds nothing', async () => {

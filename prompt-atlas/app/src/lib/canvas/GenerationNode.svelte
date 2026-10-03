@@ -3,7 +3,7 @@
     import type { NodeProps } from "@xyflow/svelte";
     import { softwareLabels } from "prompt-atlas-shared";
     import { t } from "../i18n/index.svelte";
-    import { displayUrl } from "./assets";
+    import AssetView from "./AssetView.svelte";
     import { issueDetail, issueLabel, issueTone } from "./issues";
     import type { AtlasNode } from "./types";
 
@@ -56,13 +56,9 @@
     {/if}
 
     {#if cover}
-        <img
-            class="cover"
-            src={displayUrl(cover)}
-            alt={cover.asset.name}
-            title={cover.asset.name}
-            draggable="false"
-        />
+        <div class="cover">
+            <AssetView image={cover} />
+        </div>
     {/if}
 
     <div class="meta">
@@ -195,11 +191,16 @@
         display: block;
         width: 100%;
         height: 200px;
-        object-fit: cover;
-        /* 9px = the card's 10px radius less its 1px border. */
+        /*
+         * The image's own corner rounding used to do this; now the box clips what it holds, so the
+         * placeholder and a picture are the same shape. Clipping is safe *here* and not on the card:
+         * the handles straddle the card's edge, and this element is inside it.
+         *
+         * 9px = the card's 10px radius less its 1px border.
+         */
         border-radius: 9px 9px 0 0;
+        overflow: hidden;
         background: var(--surface-2);
-        user-select: none;
     }
 
     .meta {
