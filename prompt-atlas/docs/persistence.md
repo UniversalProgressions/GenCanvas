@@ -485,9 +485,10 @@ parts are parsed in the browser instead, from bytes it already has.
 
 ## 12. Still open
 
-- Issue codes and wording for "missing asset" and "changed asset" (the `AtlasIssue`
-  union needs members), and the UI strings for `ROOT_MISSING` and
-  `PROJECT_CHANGED_ON_DISK`.
+- The UI strings for `ROOT_MISSING` and `PROJECT_CHANGED_ON_DISK`, and the notice that says a
+  project is already open in another tab. (The two asset codes and their wording are done:
+  `AtlasIssue` has `asset-missing` and `asset-changed`, carrying the path rather than a sentence,
+  and both locales are filled in.)
 - The import threshold (files or bytes) that triggers a warning during a scan.
 - Whether the "outside the folder" list appears by default or only when the user asks
   about tidiness.

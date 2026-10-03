@@ -28,8 +28,8 @@ persistence routes exist** — scan, open, assets, save, close, and the bytes be
 none is called by the app except the two doors it already had. A project can be saved and reopened
 from a script today, but not from the page: that is step 10.
 
-361 tests in four lanes, all green: `bun test` (shared, 204), `bun test` (server, 65),
-`bun run test` (app logic, 72) and `bun run test:browser` (20) in `prompt-atlas/app`; or
+371 tests in four lanes, all green: `bun test` (shared, 204), `bun test` (server, 66),
+`bun run test` (app logic, 81) and `bun run test:browser` (20) in `prompt-atlas/app`; or
 `bun run test` and `bun run check` from the root, which run all of them.
 
 ## Next: persistence
