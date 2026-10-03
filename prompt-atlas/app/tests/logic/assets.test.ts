@@ -1,13 +1,11 @@
 import { describe, expect, test } from 'vitest';
 import type { AtlasBatch, AtlasImage } from 'prompt-atlas-shared';
-import { API_PREFIX } from '../../src/lib/api/prefix';
 import {
     displayUrl,
     isUnavailable,
     markUnavailable,
     ownLocal,
     releaseBatches,
-    setCoverHash,
 } from '../../src/lib/canvas/assets';
 
 /**
@@ -34,8 +32,11 @@ function batchOf(one: AtlasImage): AtlasBatch {
 }
 
 describe('displayUrl', () => {
-    test('asks the server under the asset hash when the bytes are not here', () => {
-        expect(displayUrl(image())).toBe(`${API_PREFIX}/asset/${HASH}`);
+    test('is empty when there is nothing to show', () => {
+        // Nothing to point at and nothing to fetch: the bytes are this tab's or there are none, and
+        // the caller is expected to have asked `isUnavailable` first. An empty `src` draws nothing,
+        // where a URL would draw the browser's broken-image glyph.
+        expect(displayUrl(image())).toBe('');
     });
 
     test('prefers bytes this session is holding', () => {
@@ -52,35 +53,15 @@ describe('displayUrl', () => {
         }
     });
 
-    test('a changed file is fetched under its own hash, and keeps its identity', () => {
-        const changed = image();
-        setCoverHash(changed, OTHER);
+    test('letting an image go takes its URL with it', () => {
+        const held = image();
+        ownLocal(held, new File([new Uint8Array([1])], 'a.png'));
 
-        expect(displayUrl(changed)).toBe(`${API_PREFIX}/asset/${OTHER}`);
-        // Only the URL moved. The hash the nodes refer to, and the one a save writes back, is
-        // still the record's — that is the image's identity, not its address.
-        expect(changed.asset.hash).toBe(HASH);
-    });
+        releaseBatches([batchOf(held)]);
 
-    test('the asset hash again takes the override back off', () => {
-        const changed = image();
-        setCoverHash(changed, OTHER);
-        setCoverHash(changed, HASH);
-
-        // Unchanged images go through this same call, which is why it has to be a no-op for them
-        // rather than an entry that happens to hold the same string.
-        expect(displayUrl(changed)).toBe(`${API_PREFIX}/asset/${HASH}`);
-    });
-
-    test('letting an image go forgets where its cover came from', () => {
-        const changed = image();
-        setCoverHash(changed, OTHER);
-
-        releaseBatches([batchOf(changed)]);
-
-        // Otherwise a later image that happened to reuse the id would be pointed at another
-        // image's bytes, and a wrong picture is worse than a missing one.
-        expect(displayUrl(changed)).toBe(`${API_PREFIX}/asset/${HASH}`);
+        // Otherwise a later image that happened to reuse the id would be pointed at another image's
+        // bytes, and a wrong picture is worse than a missing one.
+        expect(displayUrl(held)).toBe('');
     });
 });
 

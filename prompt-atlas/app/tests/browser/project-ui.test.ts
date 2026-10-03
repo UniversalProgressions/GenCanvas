@@ -1,26 +1,35 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import { userEvent } from 'vitest/browser';
 import {
     PROJECT_FORMAT,
     PROJECT_VERSION,
+    hashBytes,
     type AtlasProjectRecord,
 } from 'prompt-atlas-shared';
 import App from '../../src/App.svelte';
-import type { DirectorySource } from '../../src/lib/directory-source';
+import type { FolderHandle, Fsa } from '../../src/lib/fsa/surface';
 import { t } from '../../src/lib/i18n/index.svelte';
 import {
     projectSession,
+    type Budgets,
     type ProjectSession,
 } from '../../src/lib/project-session.svelte';
-import { recents } from '../../src/lib/recents.svelte';
-import type {
-    OpenedProject,
-    ProjectFailure,
-    ProjectSaveRequest,
-    ProjectSource,
-    SavedProject,
-} from '../../src/lib/project-source';
+import { fakeFs, type FakeFs } from '../fake-fs';
+import {
+    button,
+    findButton,
+    namedPng,
+    nodeCount,
+    nodeIds,
+    pressImport,
+    pressOpenFolder,
+    pressSave,
+    pressTidy,
+    PROJECT_FILE,
+    putPictures,
+    text,
+} from './harness';
 
 /**
  * The half of the project work the logic lane cannot see: the buttons.
@@ -29,14 +38,18 @@ import type {
  * appears when it should and goes when it is done, whether the flag on the wire is the one the
  * button meant. Each of those is a one-line mistake the typecheck is happy with.
  *
- * The session is the real module and the shell is the real shell; only the source is scripted,
- * which is the seam the injection was put there for. A hand-written `ProjectSession` would test a
- * second description of the interface, which is the thing that would drift first.
+ * The session is the real module and the shell is the real shell; what is scripted is nothing at all.
+ * The seam used to be a `ProjectSource` this file wrote answers for, and it is now the File System
+ * Access surface — so the fixture is a folder, and every button presses the code a person would run.
  */
-const HASH = 'a'.repeat(64);
-const OTHER = 'b'.repeat(64);
-const THIRD = 'c'.repeat(64);
-const FOURTH = 'd'.repeat(64);
+
+/** Long enough that no ordinary operation here runs out of time; short enough to fail fast. */
+const BUDGETS: Budgets = { open: 5_000, save: 5_000 };
+
+/** Hashes a record can name with nothing behind them: a linked file, an unwritten one, a lost one. */
+const LINKED = 'b'.repeat(64);
+const UPLOADED = 'c'.repeat(64);
+const LOST = 'd'.repeat(64);
 
 let host: HTMLElement | undefined;
 let mounted: ReturnType<typeof mount> | undefined;
@@ -54,8 +67,10 @@ function record(
     return {
         format: PROJECT_FORMAT,
         version: PROJECT_VERSION,
-        root: '/proj',
-        name: 'proj',
+        // The folder's name, as the app writes it: `root` is documentation now, and the thing the
+        // user pointed at is what decides where a project lives (§4).
+        root: 'picked',
+        name: 'picked',
         savedAt: '2026-10-02T09:00:00.000Z',
         assets: [],
         nodes: [],
@@ -65,139 +80,122 @@ function record(
     };
 }
 
-function opened(overrides: Partial<OpenedProject> = {}): OpenedProject {
-    return {
-        token: 'token-1',
-        record: record(),
-        images: [],
-        files: [],
-        alreadyOpen: false,
-        ...overrides,
-    };
-}
-
-/** A project with one image in it, on disk: nothing to upload, one node to place. */
-function projectWith(nodeId: string): OpenedProject {
-    return opened({
-        record: record({
-            assets: [
-                { hash: HASH, name: 'a.png', size: 12, path: 'assets/a.png' },
-            ],
-            nodes: [{ id: nodeId, x: 5, y: 6, images: [HASH] }],
-        }),
-        images: [{ hash: HASH, state: 'unchanged' }],
-    });
-}
-
-type OpenAnswer = { ok: true; project: OpenedProject } | ProjectFailure;
-type SaveAnswer = { ok: true; saved: SavedProject } | ProjectFailure;
-
 /**
- * A project with one image of every kind the housekeeping panel has a row for.
+ * A picture in the folder, and what was actually written there.
  *
- * `a` is home inside the folder, `b` is linked from outside it, `c` has no location recorded at all,
- * and `d` is recorded but not in the folder — and the folder has a file nothing refers to. Four
- * assets, four questions, one answer each.
+ * The hash is computed from the bytes rather than made up, because `readAsset` hashes the file it
+ * finds and compares the two — a decorative hash would read as `changed`, which is a different test.
  */
-function projectWithFiles(): OpenedProject {
-    return opened({
-        record: record({
-            assets: [
-                { hash: HASH, name: 'a.png', size: 12, path: 'assets/a.png' },
-                {
-                    hash: OTHER,
-                    name: 'b.png',
-                    size: 20,
-                    path: '/renders/b.png',
-                },
-                { hash: THIRD, name: 'c.png', size: 30 },
-                {
-                    hash: FOURTH,
-                    name: 'd.png',
-                    size: 40,
-                    path: 'assets/d.png',
-                },
-            ],
-            nodes: [
-                {
-                    id: 'n_1',
-                    x: 5,
-                    y: 6,
-                    images: [HASH, OTHER, THIRD, FOURTH],
-                },
-            ],
-        }),
-        images: [
-            { hash: HASH, state: 'unchanged' },
-            { hash: OTHER, state: 'unchanged' },
-            { hash: THIRD, state: 'missing' },
-            { hash: FOURTH, state: 'missing' },
-        ],
-        files: [
-            { path: 'assets/a.png', size: 12, mtime: 1 },
-            { path: 'assets/left-over.png', size: 44, mtime: 2 },
-        ],
-    });
+async function picture(
+    fake: FakeFs,
+    name: string,
+    at: string,
+): Promise<{ hash: string; size: number }> {
+    const bytes = namedPng(name);
+    fake.picked.put(at, bytes);
+
+    return { hash: await hashBytes(bytes), size: bytes.byteLength };
 }
 
-/** What a save answers with when it collected nothing and removed nothing. */
-function saved(
-    record: AtlasProjectRecord,
-    overrides: Partial<SavedProject> = {},
-): SavedProject {
-    return { record, collected: [], removed: [], ...overrides };
-}
+/** A project whose record names one node, and the pictures that node holds. */
+async function putProjectWith(fake: FakeFs, count = 1): Promise<string[]> {
+    const assets: AtlasProjectRecord['assets'] = [];
 
-interface Script {
-    open?: (path: string, signal?: AbortSignal) => OpenAnswer | Promise<OpenAnswer>;
-    save?: (request: ProjectSaveRequest) => SaveAnswer | Promise<SaveAnswer>;
+    for (let index = 1; index <= count; index += 1) {
+        const name = `render-${index}.png`;
+        const at = `assets/${name}`;
+        const { hash, size } = await picture(fake, name, at);
+        assets.push({ hash, name, size, path: at });
+    }
+
+    fake.picked.put(
+        PROJECT_FILE,
+        JSON.stringify(
+            record({
+                assets,
+                nodes: [
+                    {
+                        id: 'n_1',
+                        x: 5,
+                        y: 6,
+                        images: assets.map((asset) => asset.hash),
+                    },
+                ],
+            }),
+        ),
+    );
+
+    return assets.map((asset) => asset.hash);
 }
 
 /**
- * A server that answers from a script, and remembers what it was asked.
+ * A project with one file of every kind the housekeeping panel has a row for.
  *
- * `saves` keeps the record *and* the request, because two different things are worth asserting:
- * that the canvas is what built the record, and that the button was what set the flag.
+ * `home` is inside the folder, `linked` is an absolute path a pre-FSA import left behind, `uploaded`
+ * has no location recorded at all, and `lost` is recorded but not in the folder — and the folder has
+ * a file nothing refers to. Four assets, four questions, one answer each.
  */
-function scripted(script: Script = {}) {
-    const calls = {
-        open: [] as string[],
-        saves: [] as { record: AtlasProjectRecord; request: ProjectSaveRequest }[],
-        closes: [] as string[],
-        uploads: 0,
-    };
+async function putTidyProject(fake: FakeFs): Promise<void> {
+    const home = await picture(fake, 'a.png', 'assets/a.png');
+    // Nothing refers to it: the one file the panel offers to delete.
+    await picture(fake, 'left-over.png', 'assets/left-over.png');
 
-    const source: ProjectSource = {
-        async open(path, signal) {
-            calls.open.push(path);
-            if (script.open) return script.open(path, signal);
-            return { ok: true, project: opened() };
-        },
-        async upload() {
-            calls.uploads += 1;
-            return { ok: true, path: 'assets/a.png', mtime: 1 };
-        },
-        async save(_token, next, request) {
-            calls.saves.push({ record: next, request });
-            if (script.save) return script.save(request);
-            return { ok: true, saved: saved({ ...next, savedAt: 'later' }) };
-        },
-        close(token) {
-            calls.closes.push(token);
-        },
-    };
-
-    return { source, calls };
+    fake.picked.put(
+        PROJECT_FILE,
+        JSON.stringify(
+            record({
+                assets: [
+                    {
+                        hash: home.hash,
+                        name: 'a.png',
+                        size: home.size,
+                        path: 'assets/a.png',
+                    },
+                    {
+                        hash: LINKED,
+                        name: 'b.png',
+                        size: 20,
+                        path: '/renders/b.png',
+                    },
+                    { hash: UPLOADED, name: 'c.png', size: 30 },
+                    {
+                        hash: LOST,
+                        name: 'd.png',
+                        size: 40,
+                        path: 'assets/d.png',
+                    },
+                ],
+                nodes: [
+                    {
+                        id: 'n_1',
+                        x: 5,
+                        y: 6,
+                        images: [home.hash, LINKED, UPLOADED, LOST],
+                    },
+                ],
+            }),
+        ),
+    );
 }
 
-/** The default door B: answers, and never reaches a server. */
-const noImport: DirectorySource = async () => ({
-    ok: false,
-    code: 'UNREACHABLE',
-    message: '',
-});
+interface Mounted {
+    fake: FakeFs;
+    /** The surface both props were handed. A test that needs another door swaps a member on *this*. */
+    fs: Fsa;
+    projects: ProjectSession;
+}
 
-function mountShell(source: ProjectSource): ProjectSession {
+/**
+ * The app over a folder that answers without a disk, with the session built from the same one.
+ *
+ * `overrides` is for a test that needs a door to answer differently from the start — a browser
+ * without the API — and what it produces is returned as `fs`, because a test that swaps a member
+ * afterwards has to swap it on the object the app is holding rather than on the fake.
+ */
+function mountShell(
+    overrides: Partial<Fsa> = {},
+    budgets: Budgets = BUDGETS,
+): Mounted {
     window.scrollTo(0, 0);
 
     host = document.createElement('div');
@@ -205,194 +203,233 @@ function mountShell(source: ProjectSource): ProjectSession {
     host.style.height = '800px';
     document.body.append(host);
 
-    const projects = projectSession(source);
-    mounted = mount(App, {
-        target: host,
-        props: { importDirectory: noImport, projects },
-    });
+    const fake = fakeFs();
+    const fs: Fsa = { ...fake.fs, ...overrides };
+    const projects = projectSession(fs, budgets);
+
+    mounted = mount(App, { target: host, props: { fs, projects } });
     flushSync();
 
-    return projects;
+    return { fake, fs, projects };
 }
 
 /**
- * Buttons by the words on them, which is what a user has to go on.
+ * A folder whose files answer only after a wait.
  *
- * The translated string rather than the key: a test that pressed the button knowing a key it is not
- * allowed to use on screen would be asserting a property of the source, not of the app.
+ * The one thing the fake cannot do for itself, and the reason it is written here rather than in
+ * `fake-fs.ts`: what these tests need is a folder that is *slow*, not a folder that lies. The
+ * subfolders are wrapped rather than the root so that the project file itself still reads at once —
+ * an open that is stuck on its record is a different case from one stuck on a picture.
  */
-function findButton(label: string): HTMLButtonElement | undefined {
-    return [...document.querySelectorAll<HTMLButtonElement>('button')].find(
-        (candidate) => candidate.textContent?.trim() === label,
-    );
+function slowFolder(fake: FakeFs, waitMs: number): FakeFs['picked'] {
+    return {
+        ...fake.picked,
+        async folder(name: string) {
+            const inner = await fake.picked.folder(name);
+            if (inner === undefined) return undefined;
+
+            return {
+                ...inner,
+                async file(leaf: string) {
+                    await new Promise((resolve) => setTimeout(resolve, waitMs));
+                    return inner.file(leaf);
+                },
+            };
+        },
+    };
 }
 
-function button(label: string): HTMLButtonElement {
-    const found = findButton(label);
-    if (found === undefined) throw new Error(`no button saying ${label}`);
-    return found;
-}
-
-/** Press an entry, type a path, submit — the three steps of asking for a project. */
-async function askFor(kind: 'new' | 'open', path: string): Promise<void> {
-    await userEvent.click(
-        button(
-            kind === 'new'
-                ? t('project.action.new')
-                : t('project.action.open'),
-        ),
-    );
-    flushSync();
-
-    const field = document.querySelector<HTMLInputElement>('.field input');
-    if (field === null) throw new Error('no field appeared');
-    await userEvent.fill(field, path);
-    document.querySelector<HTMLFormElement>('.field')!.requestSubmit();
-    flushSync();
-}
-
-/** One row's text, whitespace collapsed so an assertion can contain it. */
-function text(selector: string): string {
-    return (
-        document
-            .querySelector(selector)
-            ?.textContent?.replace(/\s+/g, ' ')
-            .trim() ?? ''
-    );
-}
-
-function nodeIds(): string[] {
-    return [
-        ...document.querySelectorAll<HTMLElement>('.svelte-flow__node'),
-    ].map((node) => node.dataset.id ?? '');
-}
-
-/** Answers only once the call is aborted — the shape a stalled call has. */
-async function neverAnswers(signal?: AbortSignal): Promise<void> {
-    await new Promise<void>((resolve) => {
-        signal?.addEventListener('abort', () => resolve());
+/**
+ * A folder whose subfolders answer only when the test says so.
+ *
+ * A stop is checked *between* assets, so what a test needs is a read that is still in flight when the
+ * button is pressed — and a delay long enough to be reliable would be a guess that gets slower the
+ * more reliable it is. A gate is the same thing with the guesswork taken out.
+ */
+function heldFolder(fake: FakeFs): {
+    folder: FolderHandle;
+    release: () => void;
+} {
+    let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+        release = resolve;
     });
+
+    return {
+        folder: {
+            ...fake.picked,
+            async folder(name: string) {
+                const inner = await fake.picked.folder(name);
+                if (inner === undefined) return undefined;
+
+                return {
+                    ...inner,
+                    async file(leaf: string) {
+                        await held;
+                        return inner.file(leaf);
+                    },
+                };
+            },
+        },
+        release,
+    };
 }
 
 describe('the project entries', () => {
-    test('a name typed into New is the path the server is asked for', async () => {
-        const { source, calls } = scripted({
-            // What the server does with a relative path: resolves it under the projects root and
-            // names the record after it, which is why "new" and "open" can be one call.
-            open: (path) => ({
-                ok: true,
-                project: opened({ record: record({ name: path }) }),
-            }),
-        });
-        const projects = mountShell(source);
+    test('a picked folder is opened, and the project is on screen', async () => {
+        const { fake, projects } = mountShell();
+        await putProjectWith(fake);
 
-        await askFor('new', 'my journal');
+        await pressOpenFolder();
 
-        await expect.poll(() => calls.open).toEqual(['my journal']);
-        expect(projects.project?.path).toBe('my journal');
-        // The question is answered, so the field goes.
-        expect(document.querySelector('.field')).toBeNull();
-        await expect.poll(() => text('.actions')).toContain('my journal');
+        await expect.poll(nodeIds).toEqual(['n_1']);
+        expect(projects.project?.name).toBe('picked');
+        expect(projects.project?.existing).toBe(true);
+        // The name reaches the header, so which project this is takes no memory.
+        await expect
+            .poll(() => text('.actions'))
+            .toContain(t('project.current', { name: 'picked' }));
+    });
+
+    test('a cancelled picker opens nothing, and is not an error', async () => {
+        const { fake, projects } = mountShell();
+        fake.cancelPicks();
+        await putProjectWith(fake);
+        await pressOpenFolder();
+
+        // §4: a cancelled picker is not a failure, and saying nothing is the whole assertion — a
+        // notice here would be the app reporting the user's own decision back to them as a fault.
+        expect(projects.project).toBeUndefined();
+        expect(document.querySelector('.notice')).toBeNull();
+        expect(nodeCount()).toBe(0);
     });
 
     test('opening over a canvas with something on it asks before replacing it', async () => {
-        let call = 0;
-        const { source, calls } = scripted({
-            open: () => {
-                call += 1;
-                return {
-                    ok: true,
-                    project: projectWith(call === 1 ? 'n_1' : 'n_2'),
-                };
-            },
-        });
-        mountShell(source);
+        const { fake, projects } = mountShell();
+        // Something on the canvas: an imported picture, which is what a journal nobody has written
+        // down yet looks like.
+        putPictures(fake, ['render-0001.png']);
+        await pressImport();
+        await expect.poll(nodeCount).toBe(1);
 
-        await askFor('open', '/first');
-        await expect.poll(nodeIds).toEqual(['n_1']);
-
-        await askFor('open', '/second');
+        await putProjectWith(fake);
+        await pressOpenFolder();
 
         // The question is asked *instead of* opening. That is the ordering the shell was written
-        // for: a path typed wrong should not cost the atlas that is already on the canvas, and the
-        // only way to guarantee that is not to have touched it yet.
+        // for: a folder chosen wrongly should not cost the atlas that is already on the canvas, and
+        // the only way to guarantee that is not to have touched it yet.
         await expect
             .poll(() => text('.notice'))
             .toContain(t('project.confirm.replace'));
-        expect(calls.open).toEqual(['/first']);
+        // And it names the folder, which is the one thing the user can check.
+        expect(text('.notice')).toContain('picked');
+        expect(projects.project).toBeUndefined();
+        expect(nodeCount()).toBe(1);
 
         await userEvent.click(button(t('project.confirm.no')));
         flushSync();
         expect(document.querySelector('.notice')).toBeNull();
-        expect(nodeIds()).toEqual(['n_1']);
+        expect(nodeCount()).toBe(1);
 
-        await askFor('open', '/second');
+        await pressOpenFolder();
         await userEvent.click(button(t('project.confirm.yes')));
 
-        await expect.poll(nodeIds).toEqual(['n_2']);
-        expect(calls.open).toEqual(['/first', '/second']);
+        await expect.poll(nodeIds).toEqual(['n_1']);
     });
 
-    test('a tab on its way out gives the token back', async () => {
-        const { source, calls } = scripted();
-        mountShell(source);
-        await askFor('open', '/proj');
-        await expect.poll(() => calls.open).toEqual(['/proj']);
+    test('a tab on its way out lets go of the project', async () => {
+        const { fake, projects } = mountShell();
+        await putProjectWith(fake);
+        await pressOpenFolder();
+        await expect.poll(nodeIds).toEqual(['n_1']);
 
         window.dispatchEvent(new Event('pagehide'));
 
-        // Best effort by design — what a lost release costs is a warning in some later tab — but
-        // the listener is either wired up or it is not, and this is the only place that shows.
-        expect(calls.closes).toEqual(['token-1']);
+        // Nothing is given back — a folder is not a lease — but the handle stays in the browser's
+        // own store, which is what makes the next visit one click (§4).
+        expect(projects.project).toBeUndefined();
+        expect((await fake.fs.recents()).map((item) => item.name)).toEqual([
+            'picked',
+        ]);
+    });
+
+    test('a browser without the API says so, rather than failing when pressed', async () => {
+        mountShell({ supported: () => false });
+
+        await expect
+            .poll(() => text('.actions'))
+            .toContain(t('project.unsupported'));
+        // Disabled rather than absent: the entry is where a user looks for it, and a button that did
+        // nothing would read as a fault in the tool rather than as a fact about the browser.
+        expect(
+            document.querySelector<HTMLButtonElement>('.project button')!
+                .disabled,
+        ).toBe(true);
     });
 });
 
 describe('a save', () => {
-    test('sends the record the canvas built', async () => {
-        const { source, calls } = scripted({
-            open: () => ({ ok: true, project: projectWith('n_1') }),
-        });
-        mountShell(source);
+    test('writes the record the canvas built, and collects what has no home', async () => {
+        const { fake, projects } = mountShell();
 
-        await askFor('open', '/proj');
-        await expect.poll(nodeIds).toEqual(['n_1']);
+        // A folder with no project file in it *is* a new project (§4), and that is what has to be
+        // open before Save is anything but a grey button.
+        await pressOpenFolder();
+        await expect.poll(() => projects.project?.existing).toBe(false);
 
-        await userEvent.click(button(t('project.action.save')));
+        // Then a picture with no home: an import reads the bytes and records no path for them.
+        putPictures(fake, ['render-0001.png']);
+        await pressImport();
+        await expect.poll(nodeCount).toBe(1);
 
-        await expect.poll(() => calls.saves.length).toBe(1);
+        await pressSave();
+
+        await expect.poll(() => projects.project?.existing).toBe(true);
+        const written = JSON.parse(
+            fake.picked.text(PROJECT_FILE) ?? '{}',
+        ) as AtlasProjectRecord;
+
         // The nodes on the canvas are the record's nodes: the shell builds it, because only the
         // shell has both halves — the graph and the viewport.
-        expect(calls.saves[0]?.record.nodes.map((node) => node.id)).toEqual([
-            'n_1',
+        expect(written.nodes.map((node) => node.id)).toEqual(nodeIds());
+
+        // The imported picture has no home, so the save writes it into `assets/` and records where.
+        // That is the whole of what "collect" became: importing copies, and this is the copying.
+        expect(written.assets.map((asset) => asset.name)).toEqual([
+            'render-0001.png',
         ]);
-        // Nothing to upload — the image has a home on disk — and nothing asked for an overwrite.
-        // `false` rather than absent, because the shell always passes a boolean: the decision is
-        // made at the button, and what arrives here is the answer.
-        expect(calls.uploads).toBe(0);
-        expect(calls.saves[0]?.request.force).toBe(false);
+        const asset = written.assets[0];
+        expect(asset?.path).toMatch(/^assets\/render-0001-[0-9a-f]{8}\.png$/);
+        expect(fake.picked.has(asset?.path ?? '')).toBe(true);
+        // And the node refers to it by the hash the file was written under.
+        expect(written.nodes[0]?.images).toEqual([asset?.hash]);
     });
 
     test('says how far it has got, and the row goes when it is done', async () => {
+        const { fake, fs } = mountShell();
+        await putProjectWith(fake);
+
+        // A folder whose files cannot be created until the test says so — the only way to look at a
+        // save that is still running, because everything else here answers in the same tick.
         let release: () => void = () => {};
         const held = new Promise<void>((resolve) => {
             release = resolve;
         });
-        const { source } = scripted({
-            open: () => ({ ok: true, project: projectWith('n_1') }),
-            save: async () => {
+        fs.pickFolder = async () => ({
+            ...fake.picked,
+            async createFile(name: string) {
                 await held;
-                return { ok: true, saved: saved(record()) };
+                return fake.picked.createFile(name);
             },
         });
-        mountShell(source);
 
-        await askFor('open', '/proj');
+        await pressOpenFolder();
         await expect.poll(nodeIds).toEqual(['n_1']);
 
-        await userEvent.click(button(t('project.action.save')));
+        await pressSave();
 
-        // One step, because there is nothing to upload and the write is the last one counted. A
-        // bar that promised a total it never reached would read as a hang.
+        // One step, because there is nothing to upload and the write is the last one counted. A bar
+        // that promised a total it never reached would read as a hang.
         await expect
             .poll(() => text('.notice.busy'))
             .toContain(t('project.busy.save', { done: 0, total: 1 }));
@@ -403,30 +440,21 @@ describe('a save', () => {
             .toBeNull();
     });
 
-    test('a file that changed offers both answers, and Overwrite carries the flag', async () => {
-        let first = true;
-        const { source, calls } = scripted({
-            open: () => ({ ok: true, project: projectWith('n_1') }),
-            save: () => {
-                if (first) {
-                    first = false;
-                    return {
-                        ok: false,
-                        code: 'PROJECT_CHANGED_ON_DISK',
-                        message: '/proj/proj.atlas.json',
-                    };
-                }
-                return { ok: true, saved: saved(record()) };
-            },
-        });
-        mountShell(source);
-
-        await askFor('open', '/proj');
+    test('a file that changed offers both answers, and Overwrite replaces it', async () => {
+        const { fake } = mountShell();
+        await putProjectWith(fake);
+        await pressOpenFolder();
         await expect.poll(nodeIds).toEqual(['n_1']);
-        await userEvent.click(button(t('project.action.save')));
+
+        // Another tab, or an editor. What is on disk is now something this tab never read — and it
+        // is not a record at all, which is how the overwrite is visible: it puts this tab's version
+        // back, and a save that merely retried would refuse again.
+        fake.touch(PROJECT_FILE, 'not a record any more');
+
+        await pressSave();
 
         // Both answers and no ×: this row is a question, and dismissing it would leave the tab
-        // believing it had saved when the server had refused.
+        // believing it had saved when the file on disk had refused.
         await expect
             .poll(() => findButton(t('project.action.overwrite')) !== undefined)
             .toBe(true);
@@ -437,26 +465,53 @@ describe('a save', () => {
 
         await userEvent.click(button(t('project.action.overwrite')));
 
-        // The flag reaches the wire, which is the whole point of the button: the refused request is
-        // sent again, and the only difference between the two is this.
-        await expect.poll(() => calls.saves.length).toBe(2);
-        expect(calls.saves[1]?.request.force).toBe(true);
+        // The checkbox is the whole point of the button: the same save sent again with the freshness
+        // check stepped over. What notices is that the file is a record once more.
+        await expect
+            .poll(() => {
+                try {
+                    return JSON.parse(
+                        fake.picked.text(PROJECT_FILE) ?? '',
+                    ).format as unknown;
+                } catch {
+                    return '';
+                }
+            })
+            .toBe(PROJECT_FORMAT);
+        await expect
+            .poll(() => document.querySelector('.notice'))
+            .toBeNull();
     });
 
     test('Reload asks before it replaces the canvas, then reads the file again', async () => {
-        const { source, calls } = scripted({
-            open: () => ({ ok: true, project: projectWith('n_1') }),
-            save: () => ({
-                ok: false,
-                code: 'PROJECT_CHANGED_ON_DISK',
-                message: '/proj/proj.atlas.json',
-            }),
-        });
-        mountShell(source);
-
-        await askFor('open', '/proj');
+        const { fake } = mountShell();
+        await putProjectWith(fake);
+        await pressOpenFolder();
         await expect.poll(nodeIds).toEqual(['n_1']);
-        await userEvent.click(button(t('project.action.save')));
+
+        // Somebody else's version, with a node of its own — so "read the file again" is something
+        // this test can see rather than something it infers from a timestamp.
+        const other = await picture(fake, 'other.png', 'assets/other.png');
+        fake.touch(
+            PROJECT_FILE,
+            JSON.stringify(
+                record({
+                    assets: [
+                        {
+                            hash: other.hash,
+                            name: 'other.png',
+                            size: other.size,
+                            path: 'assets/other.png',
+                        },
+                    ],
+                    nodes: [
+                        { id: 'n_2', x: 5, y: 6, images: [other.hash] },
+                    ],
+                }),
+            ),
+        );
+
+        await pressSave();
         await expect
             .poll(() => findButton(t('project.action.reload')) !== undefined)
             .toBe(true);
@@ -464,34 +519,36 @@ describe('a save', () => {
         await userEvent.click(button(t('project.action.reload')));
 
         // A reload throws the canvas away and replaces it with what is on disk, so it goes through
-        // the same question an ordinary open does — and the path it asks about is the one this tab
-        // opened, which is the whole reason the session keeps it.
+        // the same question an ordinary open does — which is what stops it being the answer that
+        // loses work by accident.
         await expect
             .poll(() => text('.notice'))
             .toContain(t('project.confirm.replace'));
-        expect(calls.open).toEqual(['/proj']);
 
         await userEvent.click(button(t('project.confirm.yes')));
 
-        await expect.poll(() => calls.open).toEqual(['/proj', '/proj']);
-        await expect.poll(nodeIds).toEqual(['n_1']);
+        await expect.poll(nodeIds).toEqual(['n_2']);
     });
 
     test('the way out is a button in the row that says what is running', async () => {
-        const { source } = scripted({
-            open: async (_path, signal) => {
-                await neverAnswers(signal);
-                return { ok: false, code: 'ABORTED', message: 'stopped' };
-            },
-        });
-        mountShell(source);
+        // Nothing can be aborted mid-call any more, so what the deadline bounds is the loop over a
+        // project's assets — and the check is *between* them, which is why this needs two pictures
+        // rather than one.
+        const { fake, fs } = mountShell();
+        await putProjectWith(fake, 2);
 
-        await askFor('open', '/slow');
+        const { folder, release } = heldFolder(fake);
+        fs.pickFolder = async () => folder;
+
+        await pressOpenFolder();
         await expect
             .poll(() => text('.notice.busy'))
             .toContain(t('project.busy.open'));
 
         await userEvent.click(button(t('project.stop')));
+        // Let the read that is already running finish. The loop then stops where it can: before the
+        // second picture, which is the only place a stop leaves nothing half-done.
+        release();
 
         // Stopping is the deadline spent early, and the only thing that says which of the two
         // endings it was is the sentence afterwards. `toContain`: the row carries a dismissal as
@@ -502,26 +559,38 @@ describe('a save', () => {
         await expect
             .poll(() => document.querySelector('.notice.busy'))
             .toBeNull();
+        expect(nodeCount()).toBe(0);
+    });
+
+    test('gives up when the budget runs out, and says that is what happened', async () => {
+        // The other ending, and the one no button can cause. 30 ms is not enough for one picture, so
+        // the budget is what ends this — and the notice is the only thing that can tell the two
+        // apart, which is why `deadline.ts` remembers which signal fired.
+        const { fake, fs } = mountShell(
+            {},
+            { open: 30, save: 5_000 },
+        );
+        await putProjectWith(fake, 2);
+        fs.pickFolder = async () => slowFolder(fake, 200);
+
+        await pressOpenFolder();
+
+        await expect
+            .poll(() => text('.notice'))
+            .toContain(t('project.notice.timedOut'));
+        expect(nodeCount()).toBe(0);
     });
 });
 
 describe('the housekeeping panel', () => {
     test('answers the four questions, and what is ticked reaches the save', async () => {
-        const { source, calls } = scripted({
-            open: () => ({ ok: true, project: projectWithFiles() }),
-            // The server really deleted it, which is the half the tab cannot see for itself: the
-            // reply is what keeps the listing — and so this panel — straight afterwards.
-            save: () => ({
-                ok: true,
-                saved: saved(record(), { removed: ['assets/left-over.png'] }),
-            }),
-        });
-        mountShell(source);
+        const { fake } = mountShell();
+        await putTidyProject(fake);
 
-        await askFor('open', '/proj');
+        await pressOpenFolder();
         await expect.poll(nodeIds).toEqual(['n_1']);
 
-        await userEvent.click(button(t('house.action')));
+        await pressTidy();
 
         // Four counts, four different comparisons: a record with no location, a record whose
         // location is outside the folder, a file in the folder nothing names, and a recorded file
@@ -536,24 +605,20 @@ describe('the housekeeping panel', () => {
         expect(text('.house')).toContain('assets/left-over.png');
         expect(text('.house')).toContain('assets/d.png');
 
-        // Tick the orphan, and ask for the linked files to be copied in.
+        // Tick the orphan. Nothing touches the disk when it is ticked — it is an argument to the
+        // next save, which is what the panel's own hint says and why this is a button away from
+        // anything happening.
         await userEvent.click(
             document.querySelector<HTMLInputElement>('.house .tick input')!,
         );
-        await userEvent.click(
-            document.querySelector<HTMLInputElement>('.house .toggle input')!,
-        );
         flushSync();
 
-        await userEvent.click(button(t('project.action.save')));
+        await pressSave();
 
-        // Neither decision touches the disk when it is made. They are arguments to this call, which
-        // is the whole reason the panel says so and the reason this assertion is here.
-        await expect.poll(() => calls.saves.length).toBe(1);
-        expect(calls.saves[0]?.request.collect).toBe(true);
-        expect(calls.saves[0]?.request.removeAssets).toEqual([
-            'assets/left-over.png',
-        ]);
+        // The file really went, and the folder is the witness rather than the panel.
+        await expect
+            .poll(() => fake.picked.has('assets/left-over.png'))
+            .toBe(false);
 
         // And afterwards the panel has caught up with the disk: the file it deleted is not on offer
         // any more, and nothing is ticked.
@@ -564,14 +629,12 @@ describe('the housekeeping panel', () => {
     });
 
     test('follows the canvas, rather than what the folder was when it opened', async () => {
-        const { source } = scripted({
-            open: () => ({ ok: true, project: projectWithFiles() }),
-        });
-        mountShell(source);
+        const { fake } = mountShell();
+        await putTidyProject(fake);
 
-        await askFor('open', '/proj');
+        await pressOpenFolder();
         await expect.poll(nodeIds).toEqual(['n_1']);
-        await userEvent.click(button(t('house.action')));
+        await pressTidy();
         await expect
             .poll(() => text('.house'))
             .toContain(t('house.orphans', { count: 1 }));
@@ -589,122 +652,121 @@ describe('the housekeeping panel', () => {
 });
 
 describe('the recents list', () => {
-    beforeEach(() => {
-        // `localStorage` is real in this lane and shared by every test in the page, so a project
-        // opened by an earlier one would be on offer here. Empty it, and the module's view of it.
-        localStorage.removeItem('prompt-atlas.recent');
-        recents.items = [];
-    });
+    test('offers what this browser has been given, and opens it again', async () => {
+        const { fake } = mountShell();
 
-    test('offers what this browser has opened, and opens it again', async () => {
-        const { source, calls } = scripted({
-            open: (path) => ({
-                ok: true,
-                project: opened({ record: record({ name: path }) }),
-            }),
-        });
-        mountShell(source);
-
-        await askFor('new', 'my journal');
-        await expect.poll(() => calls.open).toEqual(['my journal']);
-
-        // The list is written when the open *worked*, not when it was asked for.
-        expect(recents.items.map((item) => item.path)).toEqual(['my journal']);
-
-        await userEvent.click(button(t('project.action.open')));
-        await expect.poll(() => text('.recents')).toContain('my journal');
-
-        // Clicking an entry is the same call the field makes. Not the same *code path* — the field
-        // submits a form and this does not — which is exactly why it is worth asserting.
-        await userEvent.click(button('my journal'));
-        await expect.poll(() => calls.open).toEqual(['my journal', 'my journal']);
-
-        // And forgetting one takes it off the list and out of the browser, which is the half a
-        // reload would see. The field is opened again first: picking an entry is a way of answering
-        // the question the field was asking, so it closes it.
-        await userEvent.click(button(t('project.action.open')));
-        await userEvent.click(
-            document.querySelector<HTMLButtonElement>('.recents .drop')!,
+        // A second folder with a project of its own, remembered before anything is opened — so
+        // "the entry was pressed" is something this test can *see*, as a different project, rather
+        // than something it infers from the same one twice.
+        fake.second.put(
+            'second.atlas.json',
+            JSON.stringify(
+                record({ nodes: [{ id: 'n_2', x: 5, y: 6, images: [] }] }),
+            ),
         );
-        await expect.poll(() => document.querySelector('.recents')).toBeNull();
-        expect(
-            JSON.parse(localStorage.getItem('prompt-atlas.recent') ?? '[]'),
-        ).toEqual([]);
+        await fake.fs.remember(fake.second);
+
+        await putProjectWith(fake);
+        await pressOpenFolder();
+        await expect.poll(nodeIds).toEqual(['n_1']);
+
+        // Written when the open *worked*, not when it was asked for: a folder that failed is not
+        // one to offer again.
+        await expect.poll(() => text('.recents')).toContain('picked');
+        expect(text('.recents')).toContain('second');
+
+        const entry = (name: string) =>
+            [
+                ...document.querySelectorAll<HTMLButtonElement>(
+                    '.recents .pick',
+                ),
+            ].find((candidate) => candidate.textContent?.trim() === name)!;
+
+        await userEvent.click(entry('second'));
+
+        // A handle comes back out of the browser's store without its grant, and a folder that has
+        // never been opened in this tab is a folder to ask about: the entry goes through the same
+        // question an open always does, which is why the list is buttons and not something that
+        // runs on load (§4).
+        await expect
+            .poll(() => text('.notice'))
+            .toContain(t('project.confirm.replace'));
+        await userEvent.click(button(t('project.confirm.yes')));
+
+        await expect.poll(nodeIds).toEqual(['n_2']);
+
+        // Forgetting one takes it off the list and out of the store, which is the half a reload
+        // would see.
+        const forget = (name: string) =>
+            [
+                ...document.querySelectorAll<HTMLElement>('.recents .recent'),
+            ]
+                .find(
+                    (row) =>
+                        row.querySelector('.pick')?.textContent?.trim() === name,
+                )!
+                .querySelector<HTMLButtonElement>('.drop')!;
+
+        await userEvent.click(forget('picked'));
+
+        await expect
+            .poll(() => document.querySelectorAll('.recents .recent').length)
+            .toBe(1);
+        expect((await fake.fs.recents()).map((item) => item.name)).toEqual([
+            'second',
+        ]);
     });
 
-    test('does not offer a path that failed', async () => {
-        const { source, calls } = scripted({
-            open: () => ({
-                ok: false,
-                code: 'NOT_A_PROJECT',
-                message: 'format is undefined',
-            }),
-        });
-        mountShell(source);
+    test('does not offer a folder that failed', async () => {
+        const { fake } = mountShell();
+        // A file that is not one of ours: the open refuses, and the list stays empty — which is the
+        // point, because a list of folders that do not open is worse than no list at all.
+        fake.picked.put(PROJECT_FILE, '{ "format": "something-else" }');
 
-        await askFor('open', '/elsewhere/notes.json');
+        await pressOpenFolder();
 
-        await expect.poll(() => calls.open).toEqual(['/elsewhere/notes.json']);
-        // A list of paths that do not open is worse than no list: it is the only thing this app
-        // offers as a way back to a project.
-        expect(recents.items).toEqual([]);
+        await expect
+            .poll(() => text('.notice'))
+            .toContain(t('project.error.notAProject'));
+        expect(document.querySelector('.recents')).toBeNull();
+        expect(await fake.fs.recents()).toEqual([]);
     });
 });
 
-describe('a project whose folder has gone', () => {
-    test('offers the folder the file is in, and opens that', async () => {
-        const { source, calls } = scripted({
-            open: (path) =>
-                path.endsWith('.atlas.json')
-                    ? {
-                          ok: false,
-                          code: 'ROOT_MISSING',
-                          message: `${path} puts its files in /old/place, and that is not a folder`,
-                      }
-                    : {
-                          ok: true,
-                          project: opened({
-                              record: record({ name: 'moved' }),
-                          }),
-                      },
-        });
-        mountShell(source);
+describe('a folder that cannot be read', () => {
+    test('says so, rather than opening something empty', async () => {
+        const { fake, fs, projects } = mountShell();
 
-        await askFor('open', '/new/place/moved.atlas.json');
-        await expect
-            .poll(() => findButton(t('project.action.folder')) !== undefined)
-            .toBe(true);
+        // What a remembered handle whose folder has gone does: the listing throws. §5.4 — the way
+        // out is the second door, and not a crash.
+        const broken = { ...fake.picked };
+        broken.files = async () => {
+            throw new DOMException('picked: not found', 'NotFoundError');
+        };
+        fs.pickFolder = async () => broken;
 
-        await userEvent.click(button(t('project.action.folder')));
+        await pressOpenFolder();
 
-        // The folder rather than the file, which is the whole offer: the server lets the folder
-        // someone *pointed at* decide where the project lives, rather than the record that says it
-        // lives somewhere that no longer exists.
-        await expect.poll(() => calls.open).toEqual([
-            '/new/place/moved.atlas.json',
-            '/new/place',
-        ]);
-        await expect.poll(() => text('.actions')).toContain('moved');
-    });
-
-    test('offers nothing when the path was only a name', async () => {
-        const { source } = scripted({
-            open: () => ({
-                ok: false,
-                code: 'ROOT_MISSING',
-                message: 'it puts its files somewhere that is not a folder',
-            }),
-        });
-        mountShell(source);
-
-        await askFor('open', 'myproj');
         await expect
             .poll(() => text('.notice'))
-            .toContain(t('project.error.rootMissing'));
+            .toContain(t('project.error.folderGone'));
+        expect(projects.project).toBeUndefined();
+        expect(nodeCount()).toBe(0);
+    });
 
-        // A name is resolved under the server's projects root, so the folder it is in is exactly the
-        // part this side cannot spell — and an offer that guessed would open, or start, a project
-        // somewhere the user never mentioned.
-        expect(findButton(t('project.action.folder'))).toBeUndefined();
+    test('says so when the browser will not give this page write access', async () => {
+        const { fake, projects } = mountShell();
+        // A grant the user declines: the folder is perfectly readable and the app still refuses it,
+        // because a project somebody can edit and not save is a trap (§4).
+        fake.setPermission('denied');
+        await putProjectWith(fake);
+
+        await pressOpenFolder();
+
+        await expect
+            .poll(() => text('.notice'))
+            .toContain(t('project.error.notAllowed'));
+        expect(projects.project).toBeUndefined();
+        expect(nodeCount()).toBe(0);
     });
 });

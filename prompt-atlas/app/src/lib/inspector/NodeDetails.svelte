@@ -274,7 +274,12 @@
     <span class="badge neutral"
         >{t("node.imageCount", { count: batch.images.length })}</span
     >
-    {#each batch.issues as issue (issue.code)}
+    <!--
+        Keyed by position, never by `issue.code`: two files of one batch can be gone, and two
+        `asset-missing` issues under one key threw `each_key_duplicate` — which takes the whole panel
+        down rather than one badge. The card learned this first (`GenerationNode`).
+    -->
+    {#each batch.issues as issue, index (index)}
         <span class="badge {issueTone(issue)}" title={issueDetail(issue)}
             >{issueLabel(issue)}</span
         >

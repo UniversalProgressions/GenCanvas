@@ -1,91 +1,103 @@
 import type { AtlasProjectRecord, ProjectViewport } from 'prompt-atlas-shared';
 import type { AtlasEdge, AtlasNode } from './canvas/types';
+import { PROJECT_BUDGET_MS, deadline, type Deadline } from './deadline';
 import {
-    PROJECT_BUDGET_MS,
-    UPLOAD_BUDGET_MS,
-    deadline,
-    type Deadline,
-} from './deadline';
+    openProject,
+    saveProject,
+    writeAsset,
+    type AssetReport,
+    type OpenProblem,
+    type ProjectFile,
+    type SaveProblem,
+} from './fsa/project';
+import type { FolderHandle, Fsa, RememberedFolder } from './fsa/surface';
 import type { MessageKey } from './i18n/messages';
-import { graphFromProject, withWritten } from './project';
-import type {
-    PendingUpload,
-    ProjectFailure,
-    ProjectFailureCode,
-    ProjectFile,
-    ProjectSource,
-} from './project-source';
+import { graphFromProject, withWritten, type PendingUpload } from './project';
 
 /**
- * One tab's project: which one is open, what is running, and what to tell the user.
+ * One tab's project: which folder is open, what is running, and what to tell the user.
  *
  * The shell renders this and nothing else about projects, which is why it exists: `App.svelte` owns a
  * canvas, a selection, a skipped-files panel and the layout, and a fifth thing of this size inside it
- * would be the file that has everything in it. Nothing here knows there is a canvas — `open` hands
- * back a graph for the shell to place — so the whole protocol is testable in the logic lane, against a
- * source that answers without a server, exactly as Door B's is.
+ * would be the file that has everything in it. Nothing here knows there is a canvas — `open` hands back
+ * a graph for the shell to place — so the whole protocol is testable in the logic lane against a folder
+ * that answers without a disk.
+ *
+ * **The seam moved down.** It used to be a `ProjectSource` the entry point injected, partly to keep the
+ * server's types out of the rest of the app. There is no server. What it is now is the File System
+ * Access surface (`fsa/surface.ts`), which is where a test *can* reach — the fake in `tests/fake-fs.ts`
+ * is a folder, and the real one is a browser's — and the project logic above it is plain functions
+ * (`fsa/project.ts`) that this module calls directly. One indirection fewer, and the same thing bought:
+ * this module and everything under it are testable without a disk.
  *
  * Every call goes through a `deadline`, and every deadline is released: a budget that was never spent
- * still holds a timer, and a timer nobody cleared is how a test process hangs.
+ * still holds a timer, and a timer nobody cleared is how a test process hangs. The budget is not
+ * decoration — there is no wire to abort any more (§5.4 of the design), so what `signal` bounds is
+ * the only thing left that can run long: the loop over a project's assets, and the writes a save
+ * makes before its record. Both check it between items, which is the one place a stop can land
+ * without leaving something half-done.
  */
 export interface OpenProject {
-    token: string;
-    /**
-     * The path this tab asked for. Kept so the tab can ask the same question again: reloading is
-     * `open` on this, and nothing else reconstructs it — `open` accepts a file, a folder, or a name,
-     * and the tab cannot derive one from the other.
-     */
-    path: string;
-    /** The record as the server last wrote or read it: the baseline the next save sends. */
+    /** The folder the user gave. Every read and every write goes through it. */
+    folder: FolderHandle;
+    /** Its name, which is what the record's `root` and `name` now mean (§4). */
+    name: string;
+    /** The project file's name inside it. */
+    file: string;
+    /** Whether the folder had one. False until the first save. */
+    existing: boolean;
+    /** The record as it was read, or as it was last written: the baseline the next save sends. */
     record: AtlasProjectRecord;
-    /**
-     * What was in `assets/` when the project was opened, kept live by the saves since.
-     *
-     * A listing rather than a count: the housekeeping panel's orphan question is "which of these
-     * files does the record not name", which the record alone cannot answer — it only ever names
-     * the files it wants. Stat only, so `open` can afford it, and compared by path, so a file
-     * renamed by hand is an orphan rather than an invisible half-problem.
-     */
+    /** What was in `assets/` when it was opened, kept live by the saves since. */
     files: ProjectFile[];
-    /** Another tab already had this folder open when this one opened it. */
-    alreadyOpen: boolean;
+    /** What became of every asset the record names, in its order. */
+    images: AssetReport[];
+    /** Half-finished saves found in the folder, by name. What the next open offers. */
+    leftovers: string[];
+    /** The project file's `lastModified` as this tab last saw it — the save's freshness check. */
+    stamp: number;
 }
 
 /** The part of a save the canvas does not decide. */
 export interface SaveOptions {
-    /**
-     * Write over a file that changed on disk, after the user was told and chose this tab's version.
-     */
+    /** Write over a file that changed on disk, after the user was told and chose this tab's version. */
     force?: boolean | undefined;
-    /** Copy every asset that lives outside the folder into it, and rewrite its path. */
-    collect?: boolean | undefined;
     /** Files to delete, named exactly as the panel showed them. */
     removeAssets?: string[] | undefined;
 }
 
 export interface Busy {
     kind: 'open' | 'save';
-    /** Uploads finished, over the total — which counts the write itself as the last one. */
+    /** Images finished, over the total — which counts the write itself as the last one. */
     done: number;
     total: number;
 }
 
 export interface Notice {
     key: MessageKey;
-    /** The server's own words, when it had any. */
+    /** Our own words for it, when there are any. */
     detail?: string | undefined;
 }
 
-/** An image the server would not take during the last save, and why. */
+/** An image that could not be written into the project, and why. */
 export interface RefusedUpload {
     name: string;
-    code: ProjectFailureCode;
+    code: FailureCode;
 }
 
+/** How long one operation may take. Two, because they are two things a user waits for. */
 export interface Budgets {
+    /** Opening a folder: the listing, the record, and every asset it names. */
     open: number;
-    upload: number;
+    /** A save: every image with no home, then the record, then the deletions. */
     save: number;
+}
+
+/** A graph, and where the viewport was looking: everything the shell needs to replace the canvas. */
+export interface Graph {
+    nodes: AtlasNode[];
+    edges: AtlasEdge[];
+    viewport: ProjectViewport;
 }
 
 export interface ProjectSession {
@@ -93,93 +105,97 @@ export interface ProjectSession {
     readonly busy: Busy | undefined;
     readonly notice: Notice | undefined;
     readonly refused: RefusedUpload[];
+    /** The folders this browser has been given before, newest first. */
+    readonly recent: RememberedFolder[];
+    /** Whether this browser has the API at all (§5.4). */
+    readonly supported: boolean;
 
     /**
-     * Open a file, a folder, or a name.
+     * Open a folder the user has just handed over — picked, or dropped.
      *
-     * Resolves to everything the shell needs to replace the canvas — the nodes, the edges, and where
-     * the viewport was looking — because the record is the only place that last one is written down.
+     * One entry rather than one per door, deliberately: how a folder arrived is the shell's business
+     * (it owns the picker's answer, the drop event, and the question "this replaces what is on
+     * screen"), and what the session does with one is the same either way.
      */
-    open(path: string): Promise<
-        | {
-              nodes: AtlasNode[];
-              edges: AtlasEdge[];
-              viewport: ProjectViewport;
-          }
-        | undefined
-    >;
+    open(folder: FolderHandle): Promise<Graph | undefined>;
 
     /**
-     * Upload everything that has no home yet, then write the record.
+     * Write everything that has no home yet, then the record.
      *
      * The record comes in from the caller rather than being built here, because building it needs the
      * canvas — the nodes, the edges, the viewport. What this adds is the part the canvas cannot know:
-     * where each uploaded image landed.
+     * where each written image landed.
      */
     save(
         record: AtlasProjectRecord,
-        pending: PendingUpload[],
+        pending?: PendingUpload[],
         options?: SaveOptions,
     ): Promise<boolean>;
 
-    /** Stop whatever is running. The call it is waiting on gets an aborted signal. */
+    /** Stop whatever is running. The work it is in the middle of is left where it is. */
     stop(): void;
 
     /** Forget the notice, and the refusals it was reporting. */
     dismiss(): void;
 
-    /** Give the token back, on the way out. */
+    /** Drop one of the remembered folders, for one that no longer opens. */
+    forget(name: string): Promise<void>;
+
+    /** Let go of the open project on the way out. */
     release(): void;
 }
 
 /**
+ * Everything that can go wrong, in one union.
+ *
+ * It is the union of what the layers below can refuse with, and it is closed on purpose: a code without
+ * a sentence is a compile error here, which is what a code arriving over a wire could never be.
+ */
+export type FailureCode =
+    | OpenProblem
+    | SaveProblem
+    | 'NOT_AN_IMAGE'
+    | 'HASH_MISMATCH'
+    /**
+     * The work was stopped — by the user, or by its deadline.
+     *
+     * One code for both, deliberately: the deadline cannot tell the two apart and the caller who set the
+     * budget can. `deadline.ts` remembers which, and the notice asks it.
+     */
+    | 'ABORTED';
+
+/**
  * What to say about a failure, in the user's language.
  *
- * A `Record` over the codes rather than a switch, for the reason the issue labels are: a code without
- * a key does not compile. `ABORTED` is not here because it is not a failure the server reported — it
- * is the thing the caller did, and the deadline says which of the two it was.
+ * A `Record` over the codes rather than a switch, for the reason the issue labels are: a code without a
+ * key does not compile.
  */
-const FAILURE_KEYS: Record<Exclude<ProjectFailureCode, 'ABORTED'>, MessageKey> = {
+const FAILURE_KEYS: Record<Exclude<FailureCode, 'ABORTED'>, MessageKey> = {
     NOT_A_PROJECT: 'project.error.notAProject',
     VERSION_TOO_NEW: 'project.error.versionTooNew',
     MALFORMED: 'project.error.malformed',
-    ROOT_MISSING: 'project.error.rootMissing',
+    NOT_ALLOWED: 'project.error.notAllowed',
+    FOLDER_GONE: 'project.error.folderGone',
     PATH_OUTSIDE_ROOT: 'project.error.pathOutsideRoot',
     PROJECT_CHANGED_ON_DISK: 'project.error.changedOnDisk',
+    WRITE_FAILED: 'project.error.writeFailed',
+    NOT_VERIFIED: 'project.error.notVerified',
+    TARGET_UNVERIFIED: 'project.error.targetUnverified',
     NOT_AN_IMAGE: 'project.error.notAnImage',
     HASH_MISMATCH: 'project.error.hashMismatch',
-    BODY_TOO_LARGE: 'project.error.bodyTooLarge',
-    PROJECT_NOT_OPEN: 'project.error.notOpen',
-    REQUEST_FAILED: 'project.error.requestFailed',
-    UNREACHABLE: 'project.error.unreachable',
 };
 
-/**
- * What to say about something the server refused, for a caller holding only its code.
- *
- * The session uses this for the notice; the shell needs it again for the images a save could not
- * upload, which are listed one per row. Exported rather than copied, so a code without a sentence
- * stays a compile error in one place instead of drifting in two.
- */
-export function projectFailureKey(code: ProjectFailureCode): MessageKey {
-    return code === 'ABORTED'
-        ? 'project.notice.stopped'
-        : FAILURE_KEYS[code];
+/** What to say about something refused, for a caller holding only its code. */
+export function failureKey(code: FailureCode): MessageKey {
+    return code === 'ABORTED' ? 'project.notice.stopped' : FAILURE_KEYS[code];
 }
 
 /**
  * The listing, a save later: what it deleted is gone, and what it wrote is there.
  *
- * This is what the save's `collected` and `removed` are for. Without it, every file a save wrote
- * would be *absent* from the folder as far as anything asking the listing afterwards could tell —
- * the panel would offer a file it had just written for deletion, and call the record's own new paths
- * missing. `added` is built by the caller, from values it is holding: the size of the bytes that were
- * uploaded, or the size the record already had for a file that was only copied.
- *
- * A save that failed after uploading has no entry here, and its files are genuinely unreferenced —
- * but nothing in this session knows about them, so they stay invisible until the next open. That is
- * the one place the listing is a snapshot rather than the truth, and it is the price of not reading
- * the folder again after every call.
+ * Without it, every file a save wrote would be *absent* from the folder as far as anything asking the
+ * listing afterwards could tell — the panel would offer a file it had just written for deletion, and
+ * call the record's own new paths missing.
  */
 function listingAfter(
     files: ProjectFile[],
@@ -191,15 +207,14 @@ function listingAfter(
     const known = new Set(kept.map((file) => file.path));
 
     // A file the listing already has is not added twice: the same bytes under the same name are one
-    // file, and the save's upload skipped writing it rather than writing it again.
+    // file, and the save's write skipped writing it rather than writing it again.
     return [...kept, ...added.filter((file) => !known.has(file.path))];
 }
 
 export function projectSession(
-    source: ProjectSource,
+    fs: Fsa,
     budgets: Budgets = {
         open: PROJECT_BUDGET_MS,
-        upload: UPLOAD_BUDGET_MS,
         save: PROJECT_BUDGET_MS,
     },
 ): ProjectSession {
@@ -207,14 +222,15 @@ export function projectSession(
     let busy = $state<Busy>();
     let notice = $state<Notice>();
     let refused = $state<RefusedUpload[]>([]);
+    let recent = $state<RememberedFolder[]>([]);
     let running: Deadline | undefined;
 
     /**
      * Start an operation, or decline to.
      *
-     * One at a time, deliberately. A second would have to share the token, the progress and the
-     * notice, and there is no story for what the user meant if they ask to open a project while a
-     * save is halfway through.
+     * One at a time, deliberately. A second would have to share the folder, the progress and the notice,
+     * and there is no story for what the user meant if they ask to open a project while a save is
+     * halfway through.
      */
     function begin(kind: Busy['kind'], total: number): Deadline | undefined {
         if (running !== undefined) return undefined;
@@ -233,20 +249,67 @@ export function projectSession(
         busy = undefined;
     }
 
-    function failed(run: Deadline, failure: ProjectFailure): void {
+    function failed(run: Deadline, code: FailureCode, message?: string): void {
         notice =
-            failure.code === 'ABORTED'
+            code === 'ABORTED'
                 ? {
                       key:
                           run.ended() === 'stopped'
                               ? 'project.notice.stopped'
                               : 'project.notice.timedOut',
                   }
-                : { key: FAILURE_KEYS[failure.code], detail: failure.message };
+                : { key: FAILURE_KEYS[code], detail: message };
     }
 
     function progressed(kind: Busy['kind'], done: number, total: number): void {
         busy = { kind, done, total };
+    }
+
+    /** The remembered folders, newest first. Storage can refuse, and an empty list is an answer. */
+    async function load(): Promise<void> {
+        recent = await fs.recents();
+    }
+
+    void load();
+
+    /** Take a folder that is now in hand, whichever door it came through. */
+    async function take(folder: FolderHandle): Promise<Graph | undefined> {
+        const run = begin('open', 1);
+        if (run === undefined) return undefined;
+
+        try {
+            const answer = await openProject(folder, run.signal);
+            if (!answer.ok) {
+                failed(run, answer.code, answer.message);
+                return undefined;
+            }
+
+            const opened = answer.opened;
+            project = {
+                folder,
+                name: folder.name,
+                file: opened.file,
+                existing: opened.existing,
+                record: opened.record,
+                files: opened.files,
+                images: opened.images,
+                leftovers: opened.leftovers,
+                stamp: opened.stamp,
+            };
+            progressed('open', 1, 1);
+
+            // Worth remembering, and worth asking again for next time: the store keeps the handle and
+            // never the grant (§4).
+            await fs.remember(folder);
+            await load();
+
+            return {
+                ...graphFromProject(opened.record, opened.images),
+                viewport: opened.record.viewport,
+            };
+        } finally {
+            finish(run);
+        }
     }
 
     return {
@@ -262,54 +325,16 @@ export function projectSession(
         get refused() {
             return refused;
         },
-
-        async open(path) {
-            const current = project;
-            const run = begin('open', 1);
-            if (run === undefined) return undefined;
-
-            try {
-                const answer = await source.open(path, run.signal);
-                if (!answer.ok) {
-                    failed(run, answer);
-                    return undefined;
-                }
-
-                // Whatever this tab was holding, it is not holding it any more: a token is only ever
-                // used by the tab it was handed to, so giving it back takes nothing from another
-                // tab. After the new one succeeds, never before — a reload that fails has to leave
-                // the tab holding what it had, and a token that is closed cannot be brought back.
-                //
-                // One consequence of that ordering, for a reopen of the *same* folder: the server
-                // saw our own session when it answered, so `alreadyOpen` comes back true even when
-                // no other tab is involved. A warning about a session that has just been given back
-                // is the kind `persistence.md` already calls one users learn to ignore.
-                if (current !== undefined) source.close(current.token);
-
-                project = {
-                    token: answer.project.token,
-                    path,
-                    record: answer.project.record,
-                    files: answer.project.files,
-                    alreadyOpen: answer.project.alreadyOpen,
-                };
-                progressed('open', 1, 1);
-
-                // The graph, not the canvas: placing it needs a viewport, and that is the shell's —
-                // but where to look is part of what a project remembers.
-                return {
-                    ...graphFromProject(
-                        answer.project.record,
-                        answer.project.images,
-                    ),
-                    viewport: answer.project.record.viewport,
-                };
-            } finally {
-                finish(run);
-            }
+        get recent() {
+            return recent;
+        },
+        get supported() {
+            return fs.supported();
         },
 
-        async save(record, pending, options) {
+        open: take,
+
+        async save(record, pending = [], options) {
             const current = project;
             if (current === undefined) return false;
 
@@ -324,22 +349,21 @@ export function projectSession(
                 const added: ProjectFile[] = [];
 
                 for (const upload of pending) {
-                    const written = await source.upload(
-                        current.token,
-                        upload,
-                        run.signal,
-                    );
+                    // Between images, never inside one: a stop is the user saying "not this many",
+                    // and an image written into a project whose record never follows is a file nobody
+                    // refers to — which is recoverable, where a half-written one is not.
+                    if (run.signal.aborted) {
+                        failed(run, 'ABORTED');
+                        return false;
+                    }
+
+                    const written = await writeImage(current.folder, upload);
 
                     if (!written.ok) {
-                        if (written.code === 'ABORTED') {
-                            failed(run, written);
-                            return false;
-                        }
-
-                        // One image the server will not take does not stop the save. The other
-                        // ninety-nine still have homes to record, and a save that threw away their
-                        // work because one was corrupt would be the batch behaving worse than the
-                        // single call it replaced.
+                        // One image that will not go in does not stop the save. The other ninety-nine
+                        // still have homes to record, and a save that threw away their work because one
+                        // was corrupt would be the batch behaving worse than the single call it
+                        // replaced.
                         refused = [
                             ...refused,
                             { name: upload.image.asset.name, code: written.code },
@@ -348,13 +372,13 @@ export function projectSession(
                         next = withWritten(next, {
                             hash: upload.image.asset.hash,
                             name: upload.image.asset.name,
-                            size: upload.file.size,
+                            size: written.size,
                             path: written.path,
                             mtime: written.mtime,
                         });
                         added.push({
                             path: written.path,
-                            size: upload.file.size,
+                            size: written.size,
                             mtime: written.mtime,
                         });
                     }
@@ -363,51 +387,40 @@ export function projectSession(
                     progressed('save', done, total);
                 }
 
-                const saved = await source.save(
-                    current.token,
-                    next,
+                const saved = await saveProject(
+                    current.folder,
+                    current.file,
                     {
-                        savedAt: current.record.savedAt,
+                        record: next,
+                        stamp: current.stamp,
                         force: options?.force,
-                        collect: options?.collect,
                         removeAssets: options?.removeAssets,
                     },
                     run.signal,
                 );
                 if (!saved.ok) {
-                    failed(run, saved);
+                    failed(run, saved.code, saved.message);
                     return false;
                 }
 
-                // A collected file ends up in the record like any other, and its size is the size
-                // the record already had: the bytes were copied, not changed.
-                for (const copy of saved.saved.collected) {
-                    const asset = next.assets.find(
-                        (candidate) => candidate.hash === copy.hash,
-                    );
-                    if (asset === undefined) continue;
-                    added.push({
-                        path: copy.path,
-                        size: asset.size,
-                        mtime: asset.mtime,
-                    });
-                }
-
-                // The record as written is the next save's baseline: its `savedAt` is the server's,
-                // and a collected path may have been rewritten.
                 project = {
-                    token: current.token,
-                    path: current.path,
-                    record: saved.saved.record,
-                    // And the listing is brought forward rather than left as it was, which is what
-                    // keeps the panel from offering to delete a file this save just wrote — or
-                    // calling the record's own new paths missing from the folder.
-                    files: listingAfter(
-                        current.files,
-                        added,
-                        saved.saved.removed,
-                    ),
-                    alreadyOpen: current.alreadyOpen,
+                    folder: current.folder,
+                    name: current.name,
+                    file: current.file,
+                    existing: true,
+                    record: saved.record,
+                    // Brought forward rather than left as it was, which is what keeps the panel from
+                    // offering to delete a file this save just wrote.
+                    files: listingAfter(current.files, added, saved.removed),
+                    images: current.images,
+                    // The temporary is out of the way now, whether it was renamed into place or the
+                    // write went straight to the target. A recoverable leftover is the next open's
+                    // business, and by then this listing is stale anyway.
+                    leftovers: current.leftovers,
+                    // The file's own timestamp as it stands now. Without this the next save would
+                    // compare against the timestamp from *before* this write and call its own work a
+                    // change made by somebody else.
+                    stamp: saved.stamp,
                 };
                 progressed('save', total, total);
 
@@ -426,10 +439,34 @@ export function projectSession(
             refused = [];
         },
 
+        async forget(name) {
+            await fs.forget(name);
+            await load();
+        },
+
         release() {
-            if (project === undefined) return;
-            source.close(project.token);
+            // Nothing to give back: a folder is not a lease, and the tab simply stops holding it. What
+            // the store keeps is the *handle*, which is what makes the next visit one click (§4).
             project = undefined;
         },
     };
+}
+
+/** Write one image into the project, or say why it would not go. */
+async function writeImage(
+    folder: FolderHandle,
+    upload: PendingUpload,
+): Promise<
+    | { ok: true; path: string; size: number; mtime: number }
+    | { ok: false; code: 'NOT_AN_IMAGE' | 'HASH_MISMATCH' | 'WRITE_FAILED' }
+> {
+    let bytes: Uint8Array<ArrayBuffer>;
+    try {
+        // Nothing has been written yet, so this is the first time these bytes are read.
+        bytes = new Uint8Array(await upload.file.arrayBuffer());
+    } catch {
+        return { ok: false, code: 'WRITE_FAILED' };
+    }
+
+    return writeAsset(folder, bytes, upload.image.asset.name, upload.image.asset.hash);
 }

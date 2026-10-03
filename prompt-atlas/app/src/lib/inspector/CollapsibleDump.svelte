@@ -32,8 +32,20 @@
      * opens, not to every change of the flag. The section is also the only thing that wants
      * the heavy members, so it is the only thing that pays for them.
      */
-    async function handleToggle() {
-        if (!open || phase !== "idle") return;
+    async function handleToggle(event: Event) {
+        /*
+         * The element's own `open`, never the bound state.
+         *
+         * Svelte's `bind:open` writes that state from the *same* `toggle` event, and its listener
+         * runs after this one — so reading it here sees what it was before the click, and the section
+         * never loads: it opens, `handleToggle` returns, and the panel says "nothing to show" for as
+         * long as it is open. Measured: the handler ran once with `open=false`, and the idle phase was
+         * what the section went on rendering.
+         */
+        const expanded = (event.currentTarget as HTMLElement & { open: boolean })
+            .open;
+
+        if (!expanded || phase !== "idle") return;
 
         phase = "loading";
         const result = await load();

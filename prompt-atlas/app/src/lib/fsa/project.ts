@@ -85,7 +85,9 @@ export type OpenProblem =
     /** The folder is there but this tab is not allowed to write in it (`NOT_ALLOWED` below). */
     | 'NOT_ALLOWED'
     /** A remembered handle whose folder has gone, or that cannot be listed at all. */
-    | 'FOLDER_GONE';
+    | 'FOLDER_GONE'
+    /** Stopped before the last asset, or the budget ran out reading them. */
+    | 'ABORTED';
 
 export interface OpenedProject {
     /** The project file's name inside the folder. */
@@ -115,6 +117,8 @@ export type SaveProblem =
     /** The file on disk is not the one this tab opened. */
     | 'PROJECT_CHANGED_ON_DISK'
     | 'NOT_ALLOWED'
+    /** Stopped before anything was written, so the target is exactly as it was. */
+    | 'ABORTED'
     /** The write itself failed — permission, quota, a folder the browser will not write to. */
     | 'WRITE_FAILED'
     /** The temporary went down and did not read back as a document. The target was not touched. */
@@ -147,6 +151,8 @@ export type SaveResult =
           removed: string[];
           /** Whether the document reached the target by a rename (§5.1). Said out loud, once. */
           atomic: boolean;
+          /** The project file's `lastModified` now, which is the next save's baseline. */
+          stamp: number;
       }
     | {
           ok: false;
@@ -162,8 +168,16 @@ export type SaveResult =
  * The order is the door's, and it is deliberate: **permission first**, then the listing, then the
  * record, then every asset. A tab that cannot write is told so before it has read anything, and a
  * folder whose project file will not parse costs one read rather than a hundred.
+ *
+ * The `signal` is checked **between assets and nowhere else**, because that loop is the only thing
+ * here that runs once per picture: it is what a budget of a few hundred files is spent on, and the
+ * only place a stop can act without leaving a half-read project behind. Everything before it is a
+ * handful of calls that either answer or throw.
  */
-export async function openProject(folder: FolderHandle): Promise<OpenResult> {
+export async function openProject(
+    folder: FolderHandle,
+    signal?: AbortSignal,
+): Promise<OpenResult> {
     if (!(await writable(folder))) {
         return {
             ok: false,
@@ -191,13 +205,18 @@ export async function openProject(folder: FolderHandle): Promise<OpenResult> {
         : { ok: true as const, record: fresh(folder.name) };
     if (!record.ok) return record;
 
+    const images = await readAssets(folder, record.record, signal);
+    if (images === undefined) {
+        return { ok: false, code: 'ABORTED', message: 'stopped before the assets were read' };
+    }
+
     return {
         ok: true,
         opened: {
             file,
             existing,
             record: record.record,
-            images: await readAssets(folder, record.record),
+            images,
             files: await listAssets(folder),
             stamp,
             // The recovery door from §5.1: a save that died between the temporary and the rename left
@@ -218,7 +237,15 @@ export async function saveProject(
     folder: FolderHandle,
     file: string,
     request: SaveRequest,
+    signal?: AbortSignal,
 ): Promise<SaveResult> {
+    // The one moment a stop may act on a save. A save is a single document written once, and a stop
+    // that landed between the temporary and the rename would be exactly the failure §5.1 exists to
+    // prevent — so the answer to "stop" is "this save never started" rather than "half of it did".
+    if (signal?.aborted === true) {
+        return { ok: false, code: 'ABORTED', message: 'stopped before anything was written' };
+    }
+
     const read = parseRecord(request.record);
     if (!read.ok) return read;
 
@@ -269,6 +296,10 @@ export async function saveProject(
         record: written,
         removed: await remove(folder, request.removeAssets ?? [], written),
         atomic: result.atomic,
+        // The target's own timestamp as it stands *after* the write. The session keeps it as the next
+        // save's baseline, and without it that save would compare against the timestamp from before
+        // this one and call its own work a change made by somebody else.
+        stamp: await stampOf(folder, file),
     };
 }
 
@@ -349,14 +380,22 @@ async function read(
     return { ok: true, record: { ...read.record, root: folderName, name: folderName } };
 }
 
-/** Every asset the record names, in its order. Sequential: the work is the disk. */
+/**
+ * Every asset the record names, in its order. Sequential: the work is the disk.
+ *
+ * `undefined` means the caller stopped it or the budget ran out — not that the project has no
+ * images, which is an empty array and a different answer. The check sits *before* each read rather
+ * than after, so the loop stops without starting work nobody is waiting for any more.
+ */
 async function readAssets(
     folder: FolderHandle,
     record: AtlasProjectRecord,
-): Promise<AssetReport[]> {
+    signal: AbortSignal | undefined,
+): Promise<AssetReport[] | undefined> {
     const reports: AssetReport[] = [];
 
     for (const asset of record.assets) {
+        if (signal?.aborted === true) return undefined;
         reports.push(await readAsset(folder, asset.hash, asset.path));
     }
 

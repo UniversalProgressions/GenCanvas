@@ -1,42 +1,39 @@
 import { describe, expect, test } from 'vitest';
 import {
     PROJECT_FORMAT,
+    PROJECT_SUFFIX,
     PROJECT_VERSION,
+    hashBytes,
     type AtlasImage,
     type AtlasProjectRecord,
 } from 'prompt-atlas-shared';
+import type { PendingUpload } from '../../src/lib/project';
 import { projectSession } from '../../src/lib/project-session.svelte';
-import type {
-    CollectedAsset,
-    OpenedProject,
-    PendingUpload,
-    ProjectFailure,
-    ProjectSaveRequest,
-    ProjectSource,
-} from '../../src/lib/project-source';
+import { fakeFs, type FakeFs } from '../fake-fs';
 
 /**
- * One tab's project, against a source that answers without a server.
+ * One tab's project, against a folder that answers without a disk.
  *
- * The injection `ProjectSource` exists for is what makes this possible, and it is why the session is a
- * module of its own: none of the behaviour worth testing here — the order of uploads and the write,
- * one refused image not costing the other ninety-nine, which of the two ways a call can end — is
- * visible through a rendered component.
- *
- * Budgets are injected as milliseconds for the same reason. A deadline of 110 seconds is a fact about
- * production and an untestable one; the code path behind it is the same at ten.
+ * The seam moved down to `Fsa`, so what this drives is a session over `tests/fake-fs.ts` rather than
+ * the old `ProjectSource` with its tokens. Everything worth testing here is the same as it was, and
+ * none of it is visible through a rendered component: the order of the writes, one refused image not
+ * costing the other ninety-nine, what a save keeps as its next baseline, and which of the two ways a
+ * call can end. Budgets are injected as milliseconds for the same reason as before — a deadline of
+ * 110 seconds is a fact about production and an untestable one.
  */
-const HASH = 'a'.repeat(64);
-const OTHER = 'b'.repeat(64);
 
-function record(
-    overrides: Partial<AtlasProjectRecord> = {},
-): AtlasProjectRecord {
+const FILE = `picked${PROJECT_SUFFIX}`;
+
+function encode(text: string): Uint8Array<ArrayBuffer> {
+    return new TextEncoder().encode(text) as Uint8Array<ArrayBuffer>;
+}
+
+function record(overrides: Partial<AtlasProjectRecord> = {}): AtlasProjectRecord {
     return {
         format: PROJECT_FORMAT,
         version: PROJECT_VERSION,
-        root: '/proj',
-        name: 'proj',
+        root: 'picked',
+        name: 'picked',
         savedAt: '2026-10-02T09:00:00.000Z',
         assets: [],
         nodes: [],
@@ -46,424 +43,233 @@ function record(
     };
 }
 
-function opened(overrides: Partial<OpenedProject> = {}): OpenedProject {
-    return {
-        token: 'token-1',
-        record: record(),
-        images: [],
-        files: [],
-        alreadyOpen: false,
-        ...overrides,
-    };
-}
-
-function image(hash: string): AtlasImage {
-    return {
-        id: `img-${hash.slice(0, 2)}`,
-        asset: { hash, name: `${hash.slice(0, 2)}.png`, size: 12 },
-        metadata: { status: 'parsed', container: 'png' },
-    };
-}
-
-function pending(hash: string): PendingUpload {
-    return {
-        image: image(hash),
-        file: new File([new Uint8Array([1])], `${hash.slice(0, 2)}.png`, {
-            type: 'image/png',
-        }),
-    };
-}
-
-/** Answers only once the call is aborted — the shape a stalled call has. */
-async function stall(signal?: AbortSignal): Promise<void> {
-    await new Promise<void>((resolve) => {
-        if (signal === undefined) return;
-        signal.addEventListener('abort', () => resolve());
-    });
-}
-
-interface Fake extends ProjectSource {
-    calls: string[];
-    /** Every save request as it was made, which is where the baseline and the flag are decided. */
-    requests: ProjectSaveRequest[];
-}
-
-type UploadResult = { ok: true; path: string; mtime: number } | ProjectFailure;
-
-function fake(options: {
-    open?: (path: string, signal?: AbortSignal) => Promise<
-        { ok: true; project: OpenedProject } | ProjectFailure
-    >;
-    /** A promise rather than an answer, so a test can hold one call open and look at the session. */
-    upload?: (hash: string) => UploadResult | Promise<UploadResult>;
-    /** What the server says it copied into the folder, and which paths it deleted. */
-    collected?: CollectedAsset[];
-    removed?: string[];
-} = {}): Fake {
-    const calls: string[] = [];
-    const requests: ProjectSaveRequest[] = [];
-
-    return {
-        calls,
-        requests,
-        async open(path, signal) {
-            calls.push(`open ${path}`);
-            if (options.open) return options.open(path, signal);
-            return { ok: true, project: opened() };
+/**
+ * An image as the canvas would hand one over: bytes in this tab, no home on disk yet.
+ *
+ * The hash is computed from the bytes rather than made up, because that is what the writer checks:
+ * the identity in the record was computed on this side, and the only thing that makes the two agree
+ * is reading the same bytes twice. A fixture with a decorative hash would be refused, correctly.
+ */
+async function upload(name: string, text: string): Promise<PendingUpload> {
+    const bytes = encode(text);
+    const image: AtlasImage = {
+        id: `img_${name}`,
+        asset: {
+            hash: await hashBytes(bytes),
+            name,
+            size: bytes.byteLength,
         },
-        async upload(token, upload) {
-            calls.push(`upload ${upload.image.asset.name}`);
-            if (options.upload) return options.upload(upload.image.asset.hash);
-            return { ok: true, path: `assets/${upload.image.asset.name}`, mtime: 7 };
-        },
-        async save(token, next, request) {
-            calls.push('save');
-            requests.push(request);
-            return {
-                ok: true,
-                saved: {
-                    record: { ...next, savedAt: 'later' },
-                    collected: options.collected ?? [],
-                    removed: options.removed ?? [],
-                },
-            };
-        },
-        close(token) {
-            calls.push(`close ${token}`);
-        },
+        metadata: { status: 'no-metadata', container: 'png' },
+        params: undefined,
+        seed: undefined,
     };
+
+    return { image, file: new File([bytes], name) };
 }
 
-const STEADY = { open: 1_000, upload: 1_000, save: 1_000 };
+function session(fake: FakeFs) {
+    return projectSession(fake.fs, { open: 5_000, save: 5_000 });
+}
 
-describe('the project session', () => {
-    test('opening remembers the project and answers with a graph to place', async () => {
-        const source = fake({
-            open: async () => ({
-                ok: true,
-                project: opened({
-                    record: record({
-                        assets: [
-                            { hash: HASH, name: 'a.png', size: 12, path: 'assets/a.png' },
-                        ],
-                        nodes: [{ id: 'n_1', x: 5, y: 6, images: [HASH] }],
-                    }),
-                    images: [{ hash: HASH, state: 'unchanged' }],
-                }),
-            }),
-        });
-        const session = projectSession(source, STEADY);
+describe('opening', () => {
+    test('a folder with no project file is a new project, and the graph is empty', async () => {
+        const fake = fakeFs();
+        const projects = session(fake);
 
-        const graph = await session.open('/proj/proj.atlas.json');
+        const graph = await projects.open(fake.picked);
 
-        expect(session.project?.token).toBe('token-1');
-        expect(session.notice).toBeUndefined();
-        // Nothing is running any more, and the timer behind it is not still counting.
-        expect(session.busy).toBeUndefined();
-        expect(graph?.nodes).toHaveLength(1);
-        expect(graph?.nodes[0]?.position).toEqual({ x: 5, y: 6 });
-        expect(graph?.edges).toEqual([]);
-        // Where to look is part of what a project remembers, so it comes back with the graph.
-        expect(graph?.viewport).toEqual({ x: 0, y: 0, zoom: 1 });
+        expect(graph).toEqual({ nodes: [], edges: [], viewport: { x: 0, y: 0, zoom: 1 } });
+        expect(projects.project?.existing).toBe(false);
+        expect(projects.project?.name).toBe('picked');
+        expect(projects.project?.file).toBe(FILE);
     });
 
-    test('an open that is refused says why, and opens nothing', async () => {
-        const source = fake({
-            open: async () => ({
-                ok: false,
-                code: 'NOT_A_PROJECT',
-                message: 'format is undefined',
-            }),
-        });
-        const session = projectSession(source, STEADY);
+    test('a refusal is a notice, and no project is left open', async () => {
+        const fake = fakeFs();
+        fake.picked.put(FILE, '{ "format": "something-else" }');
+        const projects = session(fake);
 
-        expect(await session.open('/elsewhere/notes.json')).toBeUndefined();
+        const graph = await projects.open(fake.picked);
 
-        expect(session.project).toBeUndefined();
-        expect(session.notice).toEqual({
-            key: 'project.error.notAProject',
-            detail: 'format is undefined',
-        });
+        expect(graph).toBeUndefined();
+        expect(projects.project).toBeUndefined();
+        expect(projects.notice?.key).toBe('project.error.notAProject');
     });
 
-    test('saving uploads what has no home first, then writes once', async () => {
-        const source = fake();
-        const session = projectSession(source, STEADY);
-        await session.open('/proj');
+    test('the folder is remembered when the open works, and the list comes back', async () => {
+        const fake = fakeFs();
+        const projects = session(fake);
 
-        const draft = record({
-            nodes: [{ id: 'n_1', x: 0, y: 0, images: [HASH, OTHER] }],
-        });
+        await projects.open(fake.picked);
+        // The session loads the list once at construction and again after a successful open, so this
+        // is a `tick` away rather than synchronous.
+        await Promise.resolve();
 
-        expect(await session.save(draft, [pending(HASH), pending(OTHER)])).toBe(true);
+        expect(projects.recent.map((item) => item.name)).toEqual(['picked']);
 
-        // Order matters: the record names where each image landed, so the writes come first.
-        expect(source.calls).toEqual([
-            'open /proj',
-            'upload aa.png',
-            'upload bb.png',
-            'save',
+        await projects.forget('picked');
+        expect(projects.recent).toEqual([]);
+    });
+});
+
+describe('saving', () => {
+    test('the images go in first, then the record that names them', async () => {
+        const fake = fakeFs();
+        const projects = session(fake);
+        await projects.open(fake.picked);
+
+        const saved = await projects.save(record(), [
+            await upload('render-0001.png', 'some bytes'),
         ]);
-        // And the baseline is what the server wrote, not what was sent to it.
-        expect(session.project?.record.savedAt).toBe('later');
+
+        expect(saved).toBe(true);
+        const written = JSON.parse(fake.picked.text(FILE) ?? '{}') as AtlasProjectRecord;
+        expect(written.assets).toHaveLength(1);
+        // The name on disk is the stored name, and the path is where the record says it is.
+        expect(written.assets[0]?.path).toMatch(/^assets\/render-0001-[0-9a-f]{8}\.png$/);
+        expect(fake.picked.has(written.assets[0]?.path ?? '')).toBe(true);
+        // And the listing the panel reads is brought forward, so it does not offer to delete the file
+        // this save just wrote.
+        expect(projects.project?.files.map((file) => file.path)).toEqual([
+            written.assets[0]?.path,
+        ]);
     });
 
-    test('a save says what it is doing, and how far it has got', async () => {
+    test('one image that will not go in does not cost the other one its home', async () => {
+        const fake = fakeFs();
+        const projects = session(fake);
+        await projects.open(fake.picked);
+
+        const good = await upload('render-0001.png', 'the good one');
+        // A name that is not an image: refused before anything is written, and reported alone.
+        const bad = await upload('notes.txt', 'not a picture');
+
+        const saved = await projects.save(record(), [bad, good]);
+
+        expect(saved).toBe(true);
+        expect(projects.refused.map((refusal) => refusal.name)).toEqual(['notes.txt']);
+        expect(projects.refused[0]?.code).toBe('NOT_AN_IMAGE');
+
+        const written = JSON.parse(fake.picked.text(FILE) ?? '{}') as AtlasProjectRecord;
+        expect(written.assets.map((asset) => asset.name)).toEqual(['render-0001.png']);
+    });
+
+    test('a file that changed on disk is refused, and written over only when forced', async () => {
+        const fake = fakeFs();
+        // A project that has been saved before: a folder with no file in it has no baseline to
+        // disagree with, which is why the conflict needs one to exist first.
+        fake.picked.put(FILE, `${JSON.stringify(record(), null, 2)}\n`);
+        const projects = session(fake);
+        await projects.open(fake.picked);
+
+        fake.touch(FILE);
+
+        expect(await projects.save(record())).toBe(false);
+        expect(projects.notice?.key).toBe('project.error.changedOnDisk');
+
+        expect(await projects.save(record(), [], { force: true })).toBe(true);
+    });
+
+    test('a save that did not finish says so, and leaves the project file alone', async () => {
+        const fake = fakeFs();
+        const projects = session(fake);
+        await projects.open(fake.picked);
+        // The store that says yes and keeps less: the failure no `try`/`catch` sees (§5.1).
+        fake.truncateWrites(20);
+
+        expect(await projects.save(record())).toBe(false);
+        expect(projects.notice?.key).toBe('project.error.notVerified');
+        expect(fake.picked.has(FILE)).toBe(false);
+    });
+
+    test('the next save compares against the file this one wrote', async () => {
+        const fake = fakeFs();
+        const projects = session(fake);
+        await projects.open(fake.picked);
+
+        expect(await projects.save(record())).toBe(true);
+        // The baseline has to move with the write. If it did not, this second save would compare
+        // against the timestamp from *before* the first one and call its own work somebody else's.
+        expect(await projects.save(record())).toBe(true);
+        expect(projects.notice).toBeUndefined();
+    });
+
+    test('a stop lands between images, and leaves the record unwritten', async () => {
+        const fake = fakeFs();
+        const projects = session(fake);
+        await projects.open(fake.picked);
+
+        const first = await upload('render-0001.png', 'the first');
+        const second = await upload('render-0002.png', 'the second');
+
+        // Hold the first image's write so the stop lands while it is in flight. Where the loop checks
+        // is *between* images: inside one would leave a file half-written, and after the last one
+        // there would be nothing left to stop.
         let release: () => void = () => {};
         const held = new Promise<void>((resolve) => {
             release = resolve;
         });
-        const source = fake({
-            upload: async () => {
-                await held;
-                return { ok: true, path: 'assets/aa.png', mtime: 7 };
-            },
-        });
-        const session = projectSession(source, STEADY);
-        await session.open('/proj');
-
-        const saving = session.save(record(), [pending(HASH), pending(OTHER)]);
-
-        // Two uploads, and the write itself counted as the last one: the bar has to reach the end
-        // it promises, and a total that forgot the write would sit at 39/40 through the long part.
-        expect(session.busy).toEqual({ kind: 'save', done: 0, total: 3 });
-
-        release();
-        expect(await saving).toBe(true);
-        expect(session.busy).toBeUndefined();
-    });
-
-    test('one image the server will not take does not take the save with it', async () => {
-        const source = fake({
-            upload: (hash) =>
-                hash === OTHER
-                    ? {
-                          ok: false,
-                          code: 'HASH_MISMATCH',
-                          message: 'bb.png: HASH_MISMATCH',
-                      }
-                    : { ok: true, path: 'assets/aa.png', mtime: 7 },
-        });
-        const session = projectSession(source, STEADY);
-        await session.open('/proj');
-
-        expect(await session.save(record(), [pending(HASH), pending(OTHER)])).toBe(true);
-
-        expect(source.calls).toContain('save');
-        expect(session.refused).toEqual([
-            { name: 'bb.png', code: 'HASH_MISMATCH' },
-        ]);
-        // The one that landed is in the record; the one that did not is not pretending to be.
-        const written = session.project?.record.assets ?? [];
-        expect(written.map((asset) => asset.path)).toEqual(['assets/aa.png']);
-    });
-
-    test('stopping a call says it was stopped, not that the backend is missing', async () => {
-        const source = fake({
-            open: async (_path, signal) => {
-                await stall(signal);
-                return { ok: false, code: 'ABORTED', message: 'stopped' };
-            },
-        });
-        const session = projectSession(source, STEADY);
-
-        const opening = session.open('/slow');
-        session.stop();
-
-        expect(await opening).toBeUndefined();
-        expect(session.notice).toEqual({ key: 'project.notice.stopped' });
-    });
-
-    test('a budget running out is a different sentence from being stopped', async () => {
-        const source = fake({
-            open: async (_path, signal) => {
-                await stall(signal);
-                return { ok: false, code: 'ABORTED', message: 'stopped' };
-            },
-        });
-        const session = projectSession(source, { ...STEADY, open: 10 });
-
-        expect(await session.open('/slow')).toBeUndefined();
-
-        // Nobody asked for this one, and the notice has to say so.
-        expect(session.notice).toEqual({ key: 'project.notice.timedOut' });
-    });
-
-    test('a second operation is declined while one is running', async () => {
-        const source = fake({
-            open: async (_path, signal) => {
-                await stall(signal);
-                return { ok: false, code: 'ABORTED', message: 'stopped' };
-            },
-        });
-        const session = projectSession(source, STEADY);
-
-        const first = session.open('/slow');
-        const second = await session.open('/other');
-
-        expect(second).toBeUndefined();
-        // Declined, not queued: the second call never reached the source at all.
-        expect(source.calls).toEqual(['open /slow']);
-
-        session.stop();
-        await first;
-    });
-
-    test('a save writes over a changed file only when it is told to', async () => {
-        const source = fake();
-        const session = projectSession(source, STEADY);
-        await session.open('/proj');
-
-        await session.save(record(), []);
-        await session.save(record(), [], { force: true });
-
-        expect(source.requests.map((request) => request.force)).toEqual([
-            undefined,
-            true,
-        ]);
-        // The baseline is the version this tab read, either way: forcing says "write over whatever
-        // is there", not "this is what is there".
-        expect(source.requests.map((request) => request.savedAt)).toEqual([
-            '2026-10-02T09:00:00.000Z',
-            'later',
-        ]);
-    });
-
-    test('a save carries what the panel asked for', async () => {
-        const source = fake();
-        const session = projectSession(source, STEADY);
-        await session.open('/proj');
-
-        await session.save(record(), [], {
-            collect: true,
-            removeAssets: ['assets/left-over.png'],
-        });
-        await session.save(record(), []);
-
-        // The list is the exact paths the panel showed, and the flag is the toggle beside them —
-        // neither is inferred on this side, which is why both are simply passed on.
-        expect(source.requests[0]?.collect).toBe(true);
-        expect(source.requests[0]?.removeAssets).toEqual([
-            'assets/left-over.png',
-        ]);
-        expect(source.requests[1]?.collect).toBeUndefined();
-        expect(source.requests[1]?.removeAssets).toBeUndefined();
-    });
-
-    test('the listing learns what a save wrote, and forgets what it deleted', async () => {
-        const source = fake({
-            open: async () => ({
-                ok: true,
-                project: opened({
-                    files: [{ path: 'assets/old.png', size: 3, mtime: 1 }],
-                }),
-            }),
-            removed: ['assets/old.png'],
-        });
-        const session = projectSession(source, STEADY);
-        await session.open('/proj');
-
-        await session.save(record(), [pending(HASH)]);
-
-        // Both halves matter, and each is a bug on its own: without the deletion the panel keeps
-        // offering a file that is gone, and without the upload it offers the file the save just
-        // wrote — and calls the record's own new path missing from the folder.
-        expect(session.project?.files).toEqual([
-            { path: 'assets/aa.png', size: 1, mtime: 7 },
-        ]);
-    });
-
-    test('a collected file joins the listing under the name the record gave it', async () => {
-        const source = fake({
-            collected: [
-                {
-                    hash: HASH,
-                    from: '/renders/a.png',
-                    path: 'assets/a-aaaaaaaa.png',
+        const createFolder = fake.picked.createFolder.bind(fake.picked);
+        fake.picked.createFolder = async (name) => {
+            const inner = await createFolder(name);
+            return {
+                ...inner,
+                async createFile(leaf: string) {
+                    await held;
+                    return inner.createFile(leaf);
                 },
-            ],
-        });
-        const session = projectSession(source, STEADY);
-        await session.open('/proj');
+            };
+        };
 
-        await session.save(
-            record({
-                assets: [
-                    {
-                        hash: HASH,
-                        name: 'a.png',
-                        size: 12,
-                        path: '/renders/a.png',
-                        mtime: 5,
-                    },
-                ],
-            }),
-            [],
-        );
+        const saving = projects.save(record(), [first, second]);
+        projects.stop();
+        release();
 
-        // The size and the time come from the record, which is where they already were: the bytes
-        // were copied, not changed, so there is nothing to stat and nothing to guess.
-        expect(session.project?.files).toEqual([
-            { path: 'assets/a-aaaaaaaa.png', size: 12, mtime: 5 },
-        ]);
+        expect(await saving).toBe(false);
+        expect(projects.notice?.key).toBe('project.notice.stopped');
+        // Exactly one image went in, which is the thing the loop check decides: without it the save
+        // would write every image and *then* be refused by the record's own check, and the count here
+        // would be two. The one that did land stays where it is and nothing names it — a file nobody
+        // refers to is the recoverable half of stopping a save.
+        const assets = await fake.picked.folder('assets');
+        expect((await assets?.files()) ?? []).toHaveLength(1);
+        expect(fake.picked.has(FILE)).toBe(false);
+    });
+});
+
+describe('the tab', () => {
+    test('dismiss clears the notice', async () => {
+        const fake = fakeFs();
+        fake.setPermission('denied');
+        const projects = session(fake);
+
+        await projects.open(fake.picked);
+        expect(projects.notice?.key).toBe('project.error.notAllowed');
+
+        projects.dismiss();
+        expect(projects.notice).toBeUndefined();
     });
 
-    test('opening again gives the token it was holding back', async () => {
-        const source = fake();
-        const session = projectSession(source, STEADY);
-        await session.open('/proj');
+    test('release lets the folder go, and keeps what was remembered', async () => {
+        const fake = fakeFs();
+        const projects = session(fake);
+        await projects.open(fake.picked);
 
-        await session.open('/proj');
+        projects.release();
 
-        // A reload, or the same folder named another way: either way this tab is no longer
-        // addressing the first session, and a token nobody will use again is one that turns into a
-        // warning about a tab that does not exist. What it is *not* is another tab's token.
-        expect(source.calls).toEqual([
-            'open /proj',
-            'open /proj',
-            'close token-1',
-        ]);
-        expect(session.project?.path).toBe('/proj');
+        expect(projects.project).toBeUndefined();
+        // The handle stays in the store: releasing a folder is not forgetting it (§4).
+        expect((await fake.fs.recents()).map((item) => item.name)).toEqual(['picked']);
     });
 
-    test('a reload that fails leaves the tab holding what it had', async () => {
-        let first = true;
-        const source = fake({
-            open: async () => {
-                if (first) {
-                    first = false;
-                    return { ok: true, project: opened() };
-                }
-                return {
-                    ok: false,
-                    code: 'MALFORMED',
-                    message: 'nodes[0].images[2]',
-                };
-            },
-        });
-        const session = projectSession(source, STEADY);
-        await session.open('/proj');
+    test('a second call while one is running is declined rather than queued', async () => {
+        const fake = fakeFs();
+        const projects = session(fake);
 
-        expect(await session.open('/proj')).toBeUndefined();
+        const first = projects.open(fake.picked);
+        const second = projects.open(fake.picked);
 
-        // Nothing succeeded, so nothing was given back, and the tab still has a project it can
-        // save: the ordering — open, *then* close — is what buys that.
-        expect(source.calls).toEqual(['open /proj', 'open /proj']);
-        expect(session.project?.token).toBe('token-1');
-        expect(session.notice).toEqual({
-            key: 'project.error.malformed',
-            detail: 'nodes[0].images[2]',
-        });
-    });
-
-    test('giving the token back is what the way out does', async () => {
-        const source = fake();
-        const session = projectSession(source, STEADY);
-        await session.open('/proj');
-
-        session.release();
-
-        expect(source.calls).toEqual(['open /proj', 'close token-1']);
-        expect(session.project).toBeUndefined();
+        expect(await first).toBeDefined();
+        expect(await second).toBeUndefined();
     });
 });

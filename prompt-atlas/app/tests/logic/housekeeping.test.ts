@@ -6,7 +6,7 @@ import {
     type AtlasProjectRecord,
 } from 'prompt-atlas-shared';
 import { housekeeping } from '../../src/lib/housekeeping';
-import type { ProjectFile } from '../../src/lib/project-source';
+import type { ProjectFile } from '../../src/lib/fsa/project';
 
 /**
  * The four questions, against a record and a listing built by hand.

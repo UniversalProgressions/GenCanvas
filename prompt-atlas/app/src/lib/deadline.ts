@@ -4,19 +4,18 @@
  * Two ways a call ends without an answer, and they are different sentences to a user: the budget ran
  * out, or they stopped it. Only one signal reaches the call, because that is all a fetch takes, so
  * which of the two fired is remembered here — next to the number that decided it, and in the hands of
- * whoever set the budget. The source that received the signal can only say "aborted", and that is all
- * it should try to say.
+ * whoever set the budget. The work that received the signal can only say "aborted", and that is all it
+ * should try to say.
  *
- * The budgets are derived rather than guessed. The tool's idle timeout is 120 seconds — the worst case
- * the design allows is a 5000-file scan at 10.6 ms/image, about 53 s, and the measured behaviour of
- * the runtime's own default is in `docs/api-wiring.md`. A client deadline has to sit **below** that
- * ceiling: past it the runtime closes the connection first, and what the app sees is a `503`, which is
- * the same answer a dead server gives. Letting the client's own deadline win means the message the user
- * reads is true.
+ * **The reason for the number changed with the cutover, and the number did not.** It used to be a
+ * ceiling below the server's own idle timeout — past that the runtime closed the connection and the
+ * app saw a `503`, which reads exactly like a dead server (`docs/api-wiring.md`). There is no wire and
+ * no idle timeout now. What the budget bounds instead is the one thing left that can run long: the
+ * loop over a project's assets, and the writes a save makes before its record. The measurement behind
+ * it is the same one — a 5000-file scan at 10.6 ms/image is about 53 s, so 110 s is twice the worst
+ * case the design allows.
  */
 export const PROJECT_BUDGET_MS = 110_000;
-export const UPLOAD_BUDGET_MS = 60_000;
-export const SCAN_BUDGET_MS = 110_000;
 
 export type DeadlineEnd = 'stopped' | 'timed-out';
 

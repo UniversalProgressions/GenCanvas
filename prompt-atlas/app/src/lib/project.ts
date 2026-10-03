@@ -8,7 +8,7 @@ import {
     type ParsedMetadata,
     type ProjectViewport,
 } from 'prompt-atlas-shared';
-import { localFile, markUnavailable, ownLocal, setCoverHash } from './canvas/assets';
+import { localFile, markUnavailable, ownLocal } from './canvas/assets';
 import {
     EDGE_TYPE_DERIVED,
     NODE_TYPE_GENERATION,
@@ -16,7 +16,19 @@ import {
     type AtlasNode,
 } from './canvas/types';
 import { lightMetadata } from './light-metadata';
-import type { OpenedImage, PendingUpload } from './project-source';
+import type { AssetReport } from './fsa/project';
+
+/**
+ * An image whose bytes are still only in the browser, and the bytes themselves.
+ *
+ * Here rather than beside the session, because this is where one is *made*: `pendingUploads` is the
+ * only thing that decides what a save has to write, and the session only carries them. A type that
+ * lives where it is produced cannot drift from the code that produces it.
+ */
+export interface PendingUpload {
+    image: AtlasImage;
+    file: File;
+}
 
 /**
  * The canvas and a project file, in both directions.
@@ -121,7 +133,7 @@ export function withWritten(
 /** A record's nodes and edges, as the canvas holds them. */
 export function graphFromProject(
     record: AtlasProjectRecord,
-    images: OpenedImage[],
+    images: AssetReport[],
 ): { nodes: AtlasNode[]; edges: AtlasEdge[] } {
     const recorded = new Map(record.assets.map((asset) => [asset.hash, asset]));
     const opened = new Map(images.map((image) => [image.hash, image]));
@@ -146,15 +158,9 @@ export function graphFromProject(
 
             if (state?.file !== undefined) {
                 // The bytes are in this tab: an object URL serves them, and the browser reads behind it
-                // when something actually shows the picture. No hash to redirect either — this file
-                // *is* the file as it is now, changed or not, which is why the branch below is only
-                // for the other kind of answer.
+                // when something actually shows the picture. There is no hash to redirect either —
+                // this file *is* the file as it is now, changed or not.
                 ownLocal(image, state.file);
-            } else if (state?.digest !== undefined && state.digest.hash !== hash) {
-                // A changed file is served under *its own* hash, because nothing lives under the
-                // recorded one any more. Kept as a side table rather than a field on the image, so
-                // the shared model stays writable to a project file.
-                setCoverHash(image, state.digest.hash);
             }
 
             if (state?.state === 'missing') {
@@ -256,7 +262,7 @@ function batchFrom(
 
 function imageFromProject(
     asset: AtlasAsset,
-    opened: OpenedImage | undefined,
+    opened: AssetReport | undefined,
 ): AtlasImage {
     const digest = opened?.digest;
     const metadata: ParsedMetadata =

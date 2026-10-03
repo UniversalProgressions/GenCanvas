@@ -2,7 +2,7 @@
     import type { AtlasProjectRecord, SkippedFile } from "prompt-atlas-shared";
     import AtlasCanvas from "./lib/canvas/AtlasCanvas.svelte";
     import { releaseBatches } from "./lib/canvas/assets";
-    import { seenHashes } from "./lib/canvas/ingest";
+    import { ingestFolder, seenHashes } from "./lib/canvas/ingest";
     import { SKIPPED_REASON_KEYS } from "./lib/canvas/issues";
     import type {
         AtlasEdge,
@@ -10,48 +10,56 @@
         AtlasSelection,
     } from "./lib/canvas/types";
     import type {
-        DirectoryImportCode,
-        DirectoryImportFailure,
-        DirectorySource,
-    } from "./lib/directory-source";
+        FolderHandle,
+        Fsa,
+        RememberedFolder,
+    } from "./lib/fsa/surface";
+
+    /**
+     * The ways the import door can refuse to run at all.
+     *
+     * Local now, and it used to be a module's worth of them: with the folder picked by a person
+     * rather than a path typed into a field, the ways a scan could be refused over a wire are gone,
+     * and what is left is "the folder could not be read" — plus the codes the panel already had
+     * sentences for, which is why this is a union rather than one member.
+     */
+    type DirectoryImportCode =
+        | "DIR_UNREADABLE"
+        | "DIR_TOO_LARGE"
+        | "REQUEST_FAILED"
+        | "UNREACHABLE"
+        | "ABORTED";
+
+    interface DirectoryImportFailure {
+        ok: false;
+        code: DirectoryImportCode;
+        message: string;
+    }
     import { housekeeping } from "./lib/housekeeping";
     import CompareWindow from "./lib/compare/CompareWindow.svelte";
     import { i18n, setLocale, t } from "./lib/i18n/index.svelte";
     import type { MessageKey } from "./lib/i18n/messages";
     import { formatBytes } from "./lib/inspector/format";
-    import { folderOf } from "./lib/paths";
     import { pendingUploads, recordFromGraph } from "./lib/project";
     import {
-        projectFailureKey,
+        failureKey,
         type ProjectSession,
     } from "./lib/project-session.svelte";
-    import {
-        forget,
-        recents,
-        remember,
-        type Recent,
-    } from "./lib/recents.svelte";
     import Inspector from "./lib/inspector/Inspector.svelte";
 
     interface Props {
         /**
-         * How to ask for a directory. Injected by the entry point rather than imported, for
-         * the reason in `directory-source.ts`: this component renders the outcome and is not
-         * allowed to know there is a server. A test can therefore hand it one that answers
-         * without a server at all.
+         * The browser's File System Access surface. Injected by the entry point rather than imported,
+         * and the rule is the one `main.ts` states: this component renders the outcome of a folder
+         * being picked or dropped, and the single module that touches `showDirectoryPicker` is
+         * `lib/fsa/browser.ts`. A test can therefore hand it a folder with no disk behind it.
          */
-        importDirectory: DirectorySource;
-        /**
-         * This tab's project: which one is open, what is running, what to tell the user.
-         *
-         * Injected for the same reason, and it is the same rule: `project-session.svelte.ts` is
-         * compiled on this side of the guard, so it may be named here — the client that talks to the
-         * server may not, and the entry point is what joins them.
-         */
+        fs: Fsa;
+        /** This tab's project: which folder is open, what is running, what to tell the user. */
         projects: ProjectSession;
     }
 
-    let { importDirectory, projects }: Props = $props();
+    let { fs, projects }: Props = $props();
 
     /**
      * `$state.raw` for the graph arrays: Svelte Flow syncs bound arrays by
@@ -72,7 +80,6 @@
      * it is a pure function about the graph this file already owns.
      */
     let canvas = $state<ReturnType<typeof AtlasCanvas>>();
-    let dirPath = $state("");
     let importing = $state(false);
     let importError = $state<DirectoryImportFailure | null>(null);
 
@@ -84,29 +91,39 @@
         ABORTED: "import.error.aborted",
     };
 
-    async function handleImport(event: SubmitEvent) {
-        event.preventDefault();
-        const dir = dirPath.trim();
-        if (dir === "" || importing) return;
+    /**
+     * Import a folder: pick one, then read every image in it that the atlas does not already hold.
+     *
+     * A second folder rather than the project's own, which is the point of the door — "my renders are
+     * in the ComfyUI output folder" — and what it reads is **written into the project's `assets/`** on
+     * the next save rather than linked, because a link is an absolute path and FSA cannot reach one
+     * (§5.2). The walk and the parsing are `ingestFolder`'s; what is here is the picking.
+     */
+    async function importFolder() {
+        if (importing) return;
 
         importing = true;
         importError = null;
         try {
-            const result = await importDirectory(
-                dir,
+            const folder = await fs.pickFolder();
+            if (folder === "cancelled") return;
+
+            const result = await ingestFolder(
+                folder,
                 seenHashes(nodes.map((node) => node.data.batch)),
             );
 
-            if (!result.ok) {
-                importError = result;
-                return;
-            }
-
-            // This component renders the canvas, so the reference is set long before a user
-            // can submit the form; the optional chain is there for the type, not for a case
-            // that happens — a silent no-op here is what the browser test would catch.
+            // This component renders the canvas, so the reference is set long before a user can press
+            // the button; the optional chain is there for the type, not for a case that happens — a
+            // silent no-op here is what the browser test would catch.
             canvas?.addBatches(result.batches);
             if (result.skipped.length > 0) handleSkipped(result.skipped);
+        } catch (error) {
+            importError = {
+                ok: false,
+                code: "DIR_UNREADABLE",
+                message: String(error),
+            };
         } finally {
             importing = false;
         }
@@ -202,40 +219,15 @@
     /**
      * The project half.
      *
-     * Three entries and one field, because "new" and "open" are the same call: a relative path is a
-     * name under the server's projects root (`docs/api-wiring.md`), an absolute one is a path. They
-     * differ only in what the field means to the person typing in it, so the field says which one it
-     * is and the call does not care.
+     * Two doors in and one entry behind them: a folder from the picker and a folder from a drop are
+     * the same thing, and `projects.open` cannot tell them apart (§4). What is left in the shell is
+     * the part the session has no view of — the question "this replaces what is on screen", and the
+     * canvas that has to be rebuilt afterwards.
      */
-    let asking = $state<"new" | "open" | undefined>();
-    let field = $state("");
-    /** A path the user asked for, waiting on the answer to "this replaces what is on screen". */
-    let confirming = $state<string>();
-    /**
-     * The path the last open was about.
-     *
-     * Kept for the one offer that needs it back: `ROOT_MISSING` is a refusal, so there is no project
-     * left to ask where the files are, and the folder the file is in is the answer.
-     */
-    let triedPath = $state<string>();
+    /** A folder the user asked for, waiting on the answer to "this replaces what is on screen". */
+    let confirming = $state<FolderHandle>();
 
     const projectBusy = $derived(projects.busy !== undefined);
-
-    function ask(kind: "new" | "open") {
-        asking = asking === kind ? undefined : kind;
-        field = "";
-    }
-
-    function handleProject(event: SubmitEvent) {
-        event.preventDefault();
-
-        const wanted = field.trim();
-        if (wanted === "" || asking === undefined) return;
-
-        asking = undefined;
-        field = "";
-        void openInto(wanted);
-    }
 
     /**
      * Ask before replacing a canvas that has something on it.
@@ -244,75 +236,88 @@
      * nobody has written down yet, and replacing it silently is the one thing here that loses work
      * with no way back.
      */
-    async function openInto(path: string) {
+    async function openInto(folder: FolderHandle) {
         if (nodes.length > 0) {
-            confirming = path;
+            confirming = folder;
             return;
         }
 
-        await replaceWith(path);
+        await replaceWith(folder);
     }
 
     /**
      * Open first, clear second.
      *
      * The other order would empty the canvas before finding out whether the project can be read at
-     * all, so a path typed wrong would cost the atlas that was already there.
+     * all, so a folder that cannot be opened would cost the atlas that was already there.
      */
-    async function replaceWith(path: string) {
-        confirming = undefined;
-        triedPath = path;
+    /**
+     * Pick a project folder, and open it through `openInto` so a canvas with work on it asks first.
+     *
+     * The picking is here rather than in the session because the *confirmation* is here: the question
+     * is about this canvas, and the session knows nothing about it.
+     */
+    async function openPicked() {
+        if (projectBusy) return;
 
-        const graph = await projects.open(path);
+        const picked = await fs.pickFolder();
+        if (picked === "cancelled") return;
+
+        await openInto(picked);
+    }
+
+    /**
+     * A folder dropped on the page (§4) — the second door, and the one that needs no dialog.
+     *
+     * The items are read **in the handler**, because that is the only moment the drag interface makes
+     * them readable: anything slower than this and there is nothing left to take a handle from. It is
+     * the same shape of mistake as calling the picker after the slow work (§6), in a second place.
+     */
+    async function dropFolder(event: DragEvent) {
+        event.preventDefault();
+
+        const items = event.dataTransfer?.items;
+        if (items === undefined || items.length === 0) return;
+
+        const dropped = await fs.acceptDrop([...items]);
+        if (dropped === "cancelled") return;
+
+        await openInto(dropped);
+    }
+
+    async function replaceWith(folder: FolderHandle) {
+        confirming = undefined;
+
+        const graph = await projects.open(folder);
         if (graph === undefined) return;
 
         clear();
         canvas?.showProject(graph);
-        // Nothing ticked and nothing asked of a project that is no longer open: the two decisions in
-        // the panel belong to the project they were made about, and so does which image of which node
-        // was on screen — node ids are the file's, and another project's could collide with them.
-        collecting = false;
+        // Nothing ticked for a project that is no longer open: the decision in the panel belongs to
+        // the project it was made about, and so does which image of which node was on screen — node
+        // ids are the file's, and another project's could collide with them.
         removing = [];
         indices = {};
         // And so does the window: it is about two nodes of the graph that is going away, and a slot
         // left pointing at a node id that is no longer in the graph has no image to show.
         compare = undefined;
-        // Written down now that it worked rather than when it was asked for — a path that failed is
-        // not one to offer again. This is what a reload reopens from; there is nowhere else.
-        remember(path, projects.project?.record.name ?? path);
+        // The folder is written down by the session, and written down when the open *works* rather
+        // than when it was asked for: a folder that failed is not one to offer again, and there is
+        // nowhere else a reload could reopen from (§4).
     }
 
     /**
      * Open one from the list.
      *
-     * The same route the field takes, because it is the same thing: a path that worked once. It
-     * goes through `openInto` for the same reason the field does — a list is not a licence to
-     * replace a canvas without asking.
-     */
-    function pick(item: Recent) {
-        asking = undefined;
-        field = "";
-        void openInto(item.path);
-    }
-
-    /** The folder the failed open's path is in, when there is one to point at. */
-    const folder = $derived(
-        projects.notice?.key === "project.error.rootMissing"
-            ? folderOf(triedPath ?? "")
-            : undefined,
-    );
-
-    /**
-     * The way out of `ROOT_MISSING`.
+     * The same route a pick takes, because it is the same thing: a folder that worked once. It goes
+     * through `openInto` for the same reason a pick does — a list is not a licence to replace a
+     * canvas without asking.
      *
-     * Not this app's invention: the server takes the folder a project sits in as its location when
-     * the folder is what was pointed at, rather than believing the record — which is what makes a
-     * moved project openable at all. It goes through `openInto` because it opens a project, and an
-     * open can replace a canvas.
+     * The handle comes back out of IndexedDB without its grant, so this can ask again; that is why
+     * the list's entries are buttons rather than something that happens on load (§4).
      */
-    function useFolder() {
-        if (folder === undefined) return;
-        void openInto(folder);
+    function openRecent(item: RememberedFolder) {
+        void openInto(item.handle);
     }
 
     /**
@@ -322,7 +327,6 @@
      * which is what the panel says and why ticking a file changes nothing on its own.
      */
     let tidying = $state(false);
-    let collecting = $state(false);
     /** Orphan paths the user ticked, exactly as the panel showed them. */
     let removing = $state<string[]>([]);
 
@@ -412,7 +416,6 @@
 
         const saved = await projects.save(record, pendingUploads(nodes), {
             force,
-            collect: collecting,
             removeAssets: remove,
         });
 
@@ -441,9 +444,9 @@
      * after the user has said so — and only if the file can be read at all.
      */
     function reload() {
-        const path = projects.project?.path;
-        if (path === undefined) return;
-        void openInto(path);
+        const open = projects.project;
+        if (open === undefined) return;
+        void openInto(open.folder);
     }
 
     /**
@@ -460,7 +463,12 @@
     });
 </script>
 
-<div class="app">
+<div
+    class="app"
+    role="application"
+    ondragover={(event) => event.preventDefault()}
+    ondrop={dropFolder}
+>
     <header>
         <div class="brand">
             <h1>Prompt Atlas</h1>
@@ -468,36 +476,32 @@
         </div>
 
         <!--
-            Door B. The other door is the drop zone the canvas owns; this one asks the
-            server to read a directory that is already on the disk, which is the shape of
-            "my renders are in the ComfyUI output folder and I do not want a second copy".
-            A form rather than a button, so Enter submits.
+            Import. The other door is the drop zone the canvas owns, for files; this one is for a
+            folder that is already on the disk, which is the shape of "my renders are in the ComfyUI
+            output folder and I do not want a second copy" — what it reads is copied into the project
+            on the next save, so the second copy is made once rather than linked forever (§5.2).
         -->
-        <form class="import" onsubmit={handleImport}>
-            <input
-                type="text"
-                bind:value={dirPath}
-                placeholder={t("import.placeholder")}
-                aria-label={t("import.label")}
-                spellcheck="false"
-                autocomplete="off"
-            />
-            <button type="submit" disabled={importing || dirPath.trim() === ""}>
-                {importing ? t("import.working") : t("import.button")}
-            </button>
-        </form>
-
         <div class="project">
-            {#each [{ kind: "new", key: "project.action.new" }, { kind: "open", key: "project.action.open" }] as entry (entry.kind)}
-                <button
-                    class="entry"
-                    class:active={asking === entry.kind}
-                    disabled={projectBusy}
-                    onclick={() => ask(entry.kind as "new" | "open")}
-                >
-                    {t(entry.key as MessageKey)}
-                </button>
-            {/each}
+            <!--
+                One door for the project, and it is a folder rather than a name or a path: FSA hands
+                out no parent for a file handle, so a project opened from a file would have the record
+                and no way to reach the `assets/` beside it (§5.3). An empty folder is a new project —
+                the picker's own "New folder" button is where one comes from (§4).
+            -->
+            <button
+                class="entry"
+                onclick={() => void openPicked()}
+                disabled={projectBusy || !projects.supported}
+            >
+                {t("project.action.openFolder")}
+            </button>
+            <button
+                class="entry"
+                onclick={() => void importFolder()}
+                disabled={projectBusy || importing}
+            >
+                {importing ? t("import.working") : t("project.action.import")}
+            </button>
             <button
                 class="entry"
                 onclick={handleSave}
@@ -516,13 +520,20 @@
         </div>
 
         <div class="actions">
+            {#if !projects.supported}
+                <!--
+                    Chromium only for now (§5.4), and said before anything is attempted rather than
+                    after a button that does nothing. Worth a sentence rather than an error because it
+                    is not a fault with the tool: the API is simply not in this browser yet.
+                -->
+                <span class="warn">{t("project.unsupported")}</span>
+            {/if}
+
             {#if projects.project}
                 <span class="count"
                     >{t("project.current", {
-                        name: projects.project.record.name,
-                    })}{#if projects.project.alreadyOpen}
-                        <span class="warn">· {t("project.alreadyOpen")}</span
-                        >{/if}</span
+                        name: projects.project.name,
+                    })}</span
                 >
             {/if}
 
@@ -554,66 +565,35 @@
         </div>
     </header>
 
-    {#if asking}
-        <form class="field" onsubmit={handleProject}>
-            <input
-                type="text"
-                bind:value={field}
-                placeholder={t(
-                    asking === "new"
-                        ? "project.field.name"
-                        : "project.field.path",
-                )}
-                aria-label={t(
-                    asking === "new"
-                        ? "project.field.name"
-                        : "project.field.path",
-                )}
-                spellcheck="false"
-                autocomplete="off"
-            />
-            <button type="submit" disabled={field.trim() === ""}
-                >{t("project.field.go")}</button
-            >
-        </form>
-
+    {#if projects.recent.length > 0}
         <div class="recently">
-            {#if asking === "new"}
-                <!--
-                    The field takes a name or a path, and which one it is is what the two entries
-                    differ by — so "save elsewhere" is not a second action but the same one with an
-                    absolute path. The app cannot say where a name lands, because that is the
-                    server's projects root and deliberately not something the app knows.
-                -->
-                <p class="hint">{t("project.field.newHint")}</p>
-            {/if}
-
-            {#if recents.items.length > 0}
-                <!--
-                    What this browser has opened before. The list lives here rather than on the
-                    server, and the reason it can exist at all is that a project has a path — a
-                    dropped image does not.
-                -->
-                <div class="recents">
-                    <span class="label">{t("recent.title")}</span>
-                    {#each recents.items as item (item.path)}
-                        <span class="recent">
-                            <button
-                                type="button"
-                                class="pick"
-                                title={item.path}
-                                onclick={() => pick(item)}>{item.name}</button
-                            >
-                            <button
-                                type="button"
-                                class="drop"
-                                aria-label={t("recent.forget")}
-                                onclick={() => forget(item.path)}>×</button
-                            >
-                        </span>
-                    {/each}
-                </div>
-            {/if}
+            <!--
+                What this browser has been given before. The list lives in IndexedDB rather than on a
+                server, and the reason it can exist at all is that a `FileSystemHandle` is
+                structured-cloneable (§4). Opening one asks again for permission, because a grant
+                does not survive the session — which is why these are buttons and not something that
+                happens on load.
+            -->
+            <div class="recents">
+                <span class="label">{t("recent.title")}</span>
+                {#each projects.recent as item (item.name)}
+                    <span class="recent">
+                        <button
+                            type="button"
+                            class="pick"
+                            title={item.name}
+                            onclick={() => openRecent(item)}>{item.name}</button
+                        >
+                        <button
+                            type="button"
+                            class="drop"
+                            aria-label={t("recent.forget")}
+                            onclick={() => void projects.forget(item.name)}
+                            >×</button
+                        >
+                    </span>
+                {/each}
+            </div>
         </div>
     {/if}
 
@@ -625,7 +605,7 @@
         -->
         <div class="notice" role="alert">
             <strong>{t("project.confirm.replace")}</strong>
-            <span class="detail">{confirming}</span>
+            <span class="detail">{confirming.name}</span>
             <button
                 onclick={() => {
                     const path = confirming;
@@ -666,30 +646,7 @@
             {#if projects.notice.detail}
                 <span class="detail">{projects.notice.detail}</span>
             {/if}
-            {#if projects.notice.key === "project.error.rootMissing"}
-                <!--
-                    A project file whose recorded folder has gone. The open is refused rather than
-                    half-done — nothing relative can be resolved — and the way out is to point at
-                    the folder the file is in: the server lets the folder that was pointed at
-                    decide where the project lives.
-
-                    Not offered when the path was a bare name: that is resolved under the server's
-                    projects root, so the folder it is in is the one part this side cannot spell.
-                -->
-                <span class="ways">
-                    {#if folder !== undefined}
-                        <button class="action" onclick={useFolder}
-                            >{t("project.action.folder")}</button
-                        >
-                    {/if}
-                    <button
-                        onclick={() => projects.dismiss()}
-                        aria-label={t("notice.dismiss")}
-                    >
-                        ×
-                    </button>
-                </span>
-            {:else if projects.notice.key === "project.error.changedOnDisk"}
+            {#if projects.notice.key === "project.error.changedOnDisk"}
                 <!--
                     The two answers to a file that changed under this tab, and the app cannot tell
                     which one is right: the change may be another tab's save, an edit in a text
@@ -734,8 +691,7 @@
                         <span class="name" title={refusal.name}
                             >{refusal.name}</span
                         >
-                        <span class="reason"
-                            >{t(projectFailureKey(refusal.code))}</span
+                        <span class="reason">{t(failureKey(refusal.code))}</span
                         >
                     </li>
                 {/each}
@@ -849,10 +805,6 @@
             <section>
                 <h4>{t("house.outside", { count: house.outside.length })}</h4>
                 {#if house.outside.length > 0}
-                    <label class="toggle">
-                        <input type="checkbox" bind:checked={collecting} />
-                        {t("house.collect")}
-                    </label>
                     <ul>
                         {#each house.outside as asset (asset.hash)}
                             <li>
@@ -1062,44 +1014,9 @@
         cursor: not-allowed;
     }
 
-    .field {
-        display: flex;
-        gap: 8px;
-        padding: 8px 16px;
-        background: var(--surface);
-        border-bottom: 1px solid var(--border);
-        flex: none;
-    }
-
-    .field input {
-        flex: 1;
-        padding: 5px 9px;
-        font-size: 13px;
-        font-family: inherit;
-        color: var(--text);
-        background: var(--surface-2);
-        border: 1px solid var(--border);
-        border-radius: 7px;
-    }
-
-    .field button {
-        padding: 5px 12px;
-        font-size: 12px;
-        background: var(--surface-2);
-        border: 1px solid var(--border);
-        border-radius: 7px;
-        cursor: pointer;
-    }
-
-    .field button:disabled {
-        opacity: 0.45;
-        cursor: not-allowed;
-    }
-
     /*
-     * Under the field: what it means, and what has worked before. Neither is part of the form, which
-     * is why they are outside it — a button in a form is a submit button unless it says otherwise,
-     * and these have to open a project rather than submit the path that happens to be typed.
+     * What has worked before. Not part of a form, which is why it is its own strip — a button in a
+     * form is a submit button unless it says otherwise, and these have to open a project.
      */
     .recently {
         flex: none;
@@ -1110,11 +1027,6 @@
         background: var(--surface);
         border-bottom: 1px solid var(--border);
         font-size: 12px;
-    }
-
-    .recently .hint {
-        margin: 0;
-        color: var(--text-dim);
     }
 
     .recents {
@@ -1263,58 +1175,6 @@
     .reason {
         flex: none;
         color: var(--text-dim);
-    }
-
-    /*
-     * Door B's field. Flexible but capped: a long path should be readable, and the
-     * header should still have room for the count and the buttons at its right.
-     */
-    .import {
-        display: flex;
-        flex: 1 1 auto;
-        gap: 6px;
-        min-width: 0;
-        max-width: 520px;
-    }
-
-    .import input {
-        flex: 1 1 auto;
-        min-width: 0;
-        padding: 5px 8px;
-        font: inherit;
-        font-size: 13px;
-        font-family: var(--mono);
-        color: inherit;
-        background: var(--surface-2);
-        border: 1px solid var(--border);
-        border-radius: 6px;
-    }
-
-    .import input::placeholder {
-        font-family: var(--sans);
-        color: var(--text-dim);
-    }
-
-    .import button {
-        flex: none;
-        padding: 5px 12px;
-        font: inherit;
-        font-size: 13px;
-        color: var(--text);
-        background: var(--surface-2);
-        border: 1px solid var(--border);
-        border-radius: 6px;
-        cursor: pointer;
-    }
-
-    .import button:hover:not(:disabled) {
-        border-color: var(--accent);
-        color: var(--accent);
-    }
-
-    .import button:disabled {
-        color: var(--text-dim);
-        cursor: default;
     }
 
     /*
@@ -1467,18 +1327,10 @@
         padding: 2px 10px;
     }
 
-    .house .toggle,
     .house .tick {
         display: flex;
         align-items: center;
         gap: 6px;
-    }
-
-    .house .toggle {
-        padding: 2px 10px 4px;
-    }
-
-    .house .tick {
         min-width: 0;
     }
 

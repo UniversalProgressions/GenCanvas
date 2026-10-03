@@ -16,7 +16,7 @@ import {
     pendingUploads,
     recordFromGraph,
 } from '../../src/lib/project';
-import type { OpenedImage } from '../../src/lib/project-source';
+import type { AssetReport } from '../../src/lib/fsa/project';
 
 /**
  * The two conversions between the canvas and a project file.
@@ -78,7 +78,7 @@ function asset(hash: string, path?: string): AtlasAsset {
     return { hash, name: `${hash.slice(0, 4)}.png`, size: 10, path, mtime: 7 };
 }
 
-function digested(hash: string): NonNullable<OpenedImage['digest']> {
+function digested(hash: string): NonNullable<AssetReport['digest']> {
     return { hash, size: 10, mtime: 7, status: 'parsed', container: 'png' };
 }
 

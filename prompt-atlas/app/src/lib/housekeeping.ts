@@ -1,5 +1,5 @@
 import type { AtlasAsset, AtlasProjectRecord } from 'prompt-atlas-shared';
-import type { ProjectFile } from './project-source';
+import type { ProjectFile } from './fsa/project';
 
 /**
  * The four questions about a project's files, answered from what the app already has.

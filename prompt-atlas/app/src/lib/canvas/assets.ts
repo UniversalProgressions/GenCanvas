@@ -1,46 +1,29 @@
 import type { AtlasBatch, AtlasImage } from "prompt-atlas-shared";
-import { API_PREFIX } from "../api/prefix";
 
 /**
  * The browser's own handles on an image: the object URL that renders it, and the
  * `File` it came from while the bytes still have no home on disk.
  *
  * Deliberately not on `AtlasImage`. That type describes what is on disk, and a
- * project opened from a file has a path and *no bytes in the browser at all* — so
- * the browser's half is kept here, keyed by image id, with one lifecycle instead of
- * a URL and a `File` leaking into a model that has to be serialisable.
+ * project opened from a folder has a path and a `File` that is a *claim* on the bytes
+ * rather than the bytes themselves — so the browser's half is kept here, keyed by image
+ * id, with one lifecycle instead of a URL and a `File` leaking into a model that has to
+ * be serialisable.
  *
- * An image with no entry is one the backend can serve, and its URL is derived from
- * the asset hash instead.
+ * An image with no entry is one nothing can be shown for, and `isUnavailable` is the
+ * question every render asks first. There used to be a second kind of entry here — a
+ * hash to redirect a cover at, for a file that had changed under the record — and it is
+ * gone with the route that served it: the bytes are in hand now, so the file *is* the
+ * file as it is, changed or not.
  */
 interface LocalImage {
     /** `URL.createObjectURL` handle. Owning it means revoking it. */
     url: string;
-    /** The dropped file, kept so a save can upload bytes that have no home yet. */
+    /** The file behind it, kept so a save can write bytes that have no home yet. */
     file: File;
 }
 
 const locals = new Map<string, LocalImage>();
-
-/**
- * The hash to fetch an image's bytes under, when it is not the asset's own.
- *
- * A project opened from disk reports two hashes per image: the one the record carries, which is
- * the image's identity and what its nodes refer to, and the one the file has *now*. They differ
- * when the file changed since the project was written — and then nothing is served under the
- * recorded hash any more, so the cover has to be asked for by the new one.
- *
- * A second table rather than a field on `AtlasAsset`, for the rule this module already exists
- * for: the shared model holds only what can be written to a project file, and a browser's
- * choice of URL cannot be.
- */
-const covers = new Map<string, string>();
-
-/** Point this image's cover at a hash other than its asset's. The asset's own removes the entry. */
-export function setCoverHash(image: AtlasImage, hash: string): void {
-    if (hash === image.asset.hash) covers.delete(image.id);
-    else covers.set(image.id, hash);
-}
 
 /** Take ownership of the bytes of a freshly ingested image. */
 export function ownLocal(image: AtlasImage, file: File): void {
@@ -50,16 +33,16 @@ export function ownLocal(image: AtlasImage, file: File): void {
 /**
  * What to point an `<img>` at.
  *
- * A dropped image is rendered from a blob URL. Anything else is served by the
- * backend under the asset's hash, which is also what lets a cover stream in lazily
- * without the app ever holding the bytes. (That route arrives with the backend;
- * today every image in the atlas is a local one.)
+ * An object URL, always: the bytes are this tab's, whether they were dropped on it or read from a
+ * folder the user gave it. The URL is made in one pass over a listing and the browser reads behind it
+ * when a picture is actually shown (§4), which is what the server's `GET /asset/<hash>` used to buy.
+ *
+ * Empty for an image nothing can be shown for — the caller is expected to have asked
+ * `isUnavailable` first, and an empty `src` draws nothing rather than the browser's broken-image
+ * glyph.
  */
 export function displayUrl(image: AtlasImage): string {
-    return (
-        locals.get(image.id)?.url ??
-        `${API_PREFIX}/asset/${covers.get(image.id) ?? image.asset.hash}`
-    );
+    return locals.get(image.id)?.url ?? "";
 }
 
 /**
@@ -105,7 +88,6 @@ export function isUnavailable(image: AtlasImage): boolean {
 export function releaseBatches(batches: AtlasBatch[]): void {
     for (const batch of batches) {
         for (const image of batch.images) {
-            covers.delete(image.id);
             unavailable.delete(image.id);
 
             const local = locals.get(image.id);

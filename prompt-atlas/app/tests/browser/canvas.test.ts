@@ -1,23 +1,36 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import { userEvent } from 'vitest/browser';
-import type { AtlasBatch, AtlasImage } from 'prompt-atlas-shared';
+import {
+  PROJECT_FORMAT,
+  PROJECT_VERSION,
+  type AtlasBatch,
+  type AtlasImage,
+  type AtlasProjectRecord,
+} from 'prompt-atlas-shared';
 import App from '../../src/App.svelte';
 import AtlasCanvas from '../../src/lib/canvas/AtlasCanvas.svelte';
-import { displayUrl, markUnavailable, ownLocal } from '../../src/lib/canvas/assets';
-import NodeDetails from '../../src/lib/inspector/NodeDetails.svelte';
-import { API_PREFIX } from '../../src/lib/api/prefix';
-import type { DirectorySource } from '../../src/lib/directory-source';
-import {
-  projectSession,
-  type ProjectSession,
-} from '../../src/lib/project-session.svelte';
+import { markUnavailable, ownLocal } from '../../src/lib/canvas/assets';
 import {
   EDGE_TYPE_DERIVED,
   NODE_TYPE_GENERATION,
   type AtlasEdge,
   type AtlasNode,
 } from '../../src/lib/canvas/types';
+import NodeDetails from '../../src/lib/inspector/NodeDetails.svelte';
+import { t } from '../../src/lib/i18n/index.svelte';
+import { projectSession } from '../../src/lib/project-session.svelte';
+import { fakeFs, type FakeFs } from '../fake-fs';
+import {
+  cards,
+  nodeCount,
+  pixelPngBytes,
+  pressImport,
+  pressOpenFolder,
+  PROJECT_FILE,
+  putPictures,
+  text,
+} from './harness';
 
 /**
  * The lane that can see layout.
@@ -26,25 +39,10 @@ import {
  * Flow store — so these tests mount the whole canvas and inject nodes as props
  * instead of synthesising drag/drop. Everything here needs a real layout engine
  * and real hit testing, which is exactly what the bugs in this app needed.
+ *
+ * A test that wants *nodes* from the app's own pipeline has to go through it: the batches are built
+ * from real files now, so the fixture is a folder with pictures in it rather than an injected batch.
  */
-
-/** A 1x1 PNG, as bytes: a real image the parser can recognise as a container. */
-const PIXEL_PNG_BASE64 =
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
-
-/**
- * `Uint8Array<ArrayBuffer>` rather than a bare `Uint8Array` on purpose: the
- * default type argument is `ArrayBufferLike`, which `File` refuses because it
- * could be a `SharedArrayBuffer`.
- */
-function pixelPngBytes(extra = 0): Uint8Array<ArrayBuffer> {
-  const binary = atob(PIXEL_PNG_BASE64);
-  const bytes = new Uint8Array(binary.length + extra);
-  for (let index = 0; index < binary.length; index += 1) {
-    bytes[index] = binary.charCodeAt(index);
-  }
-  return bytes;
-}
 
 function makeImage(batchId: string, index: number): AtlasImage {
   const name = `${batchId}-${index}.png`;
@@ -69,33 +67,6 @@ function makeBatch(id: string, imageCount: number): AtlasBatch {
       makeImage(id, index),
     ),
     issues: [],
-  };
-}
-
-/** A 64-character hex hash: the identity the API serves an asset's bytes under. */
-function hashOf(index: number): string {
-  return index.toString(16).padStart(64, '0');
-}
-
-/**
- * One image as the server describes it: a location on disk, and no bytes in the browser.
- *
- * That absence is the whole difference between the two doors — there is no entry in
- * `assets.ts` for it, so `displayUrl()` falls through to the route.
- */
-function makeScannedImage(index: number): AtlasImage {
-  return {
-    id: `scanned-${index}`,
-    asset: {
-      hash: hashOf(index),
-      name: `render-${index}.png`,
-      size: 4096,
-      path: `/renders/render-${index}.png`,
-      mtime: 1_700_000_000_000,
-    },
-    // The light metadata a digest carries: status, container and software, and no `raw` —
-    // the member only an expanded inspector section ever asks for.
-    metadata: { status: 'parsed', container: 'png', software: 'comfyui' },
   };
 }
 
@@ -160,58 +131,54 @@ function mountCanvas(nodes: AtlasNode[], edges: AtlasEdge[] = []): void {
  * The whole app, which is the only way to reach the inspector: it owns the
  * selection, and the canvas deliberately does not.
  *
- * It takes a way to import a directory because the app takes one. That injection is what
- * lets this lane test Door B with no server behind it — and it is also what keeps the app
- * out of the program that imports the server's types.
+ * One `FakeFs` for both props, and returned: the app and its session have to be looking at the same
+ * folder, and a test that wants a node has to put a picture in that folder *before* pressing a
+ * button. Handing each half its own fake — which is what an earlier version of this helper did —
+ * gives a session that opens a folder the app cannot see.
  */
-/**
- * A session whose source never answers, one per mount.
- *
- * Built from the real module rather than stubbed: what these tests need is the shell's project half
- * sitting still, and a hand-written `ProjectSession` would be a second description of it.
- */
-function idleProjects(): ProjectSession {
-  return projectSession({
-    async open() {
-      return { ok: false as const, code: 'UNREACHABLE' as const, message: 'no server in this lane' };
-    },
-    async upload() {
-      return { ok: false as const, code: 'UNREACHABLE' as const, message: 'no server in this lane' };
-    },
-    async save() {
-      return { ok: false as const, code: 'UNREACHABLE' as const, message: 'no server in this lane' };
-    },
-    close() {},
-  });
-}
-
-function mountApp(importDirectory: DirectorySource = noImport): void {
+function mountApp(): { fake: FakeFs } {
   window.scrollTo(0, 0);
 
   host = document.createElement('div');
   host.style.width = '1200px';
   host.style.height = '800px';
   document.body.append(host);
+
+  const fake = fakeFs();
   mounted = mount(App, {
     target: host,
-    props: { importDirectory, projects: idleProjects() },
+    props: { fs: fake.fs, projects: projectSession(fake.fs) },
   });
   flushSync();
+
+  return { fake };
 }
 
-/** The default source: answers, and never reaches a server. */
-const noImport: DirectorySource = async () => ({
-  ok: false,
-  code: 'UNREACHABLE',
-  message: '',
-});
+/**
+ * A project file in the picked folder: one node holding these assets, none of which is there.
+ *
+ * The hashes are made up rather than computed, because what these tests are about is an asset whose
+ * bytes nobody can reach — and a hash that matched a file in the folder would be a different test.
+ */
+function putProject(fake: FakeFs, hashes: string[]): void {
+  const record: AtlasProjectRecord = {
+    format: PROJECT_FORMAT,
+    version: PROJECT_VERSION,
+    root: 'picked',
+    name: 'picked',
+    savedAt: '2026-10-02T09:00:00.000Z',
+    assets: hashes.map((hash, index) => ({
+      hash,
+      name: `render-${index + 1}.png`,
+      size: 1024,
+      path: `assets/render-${index + 1}.png`,
+    })),
+    nodes: [{ id: 'n_1', x: 5, y: 6, images: hashes }],
+    edges: [],
+    viewport: { x: 0, y: 0, zoom: 1 },
+  };
 
-/** Type a path into the header and submit it, the way a user would. */
-async function submitPath(path: string): Promise<void> {
-  const field = document.querySelector<HTMLInputElement>('.import input')!;
-  await userEvent.fill(field, path);
-  document.querySelector<HTMLFormElement>('.import')!.requestSubmit();
-  flushSync();
+  fake.picked.put(PROJECT_FILE, JSON.stringify(record));
 }
 
 /**
@@ -250,13 +217,6 @@ async function dropImages(count = 1, tag = 0): Promise<void> {
     .poll(() => document.querySelectorAll('.svelte-flow__node').length)
     .toBe(count);
   await settle();
-}
-
-/** The cards on the canvas, in DOM order. */
-function cards(): HTMLElement[] {
-  return [
-    ...document.querySelectorAll<HTMLElement>('.svelte-flow__node'),
-  ];
 }
 
 /** A handle inside a card. The cards carry generated ids, so they are found by position. */
@@ -407,26 +367,24 @@ describe('the sidebar filmstrip', () => {
   /**
    * The app with one imported batch of `count` images, and its sidebar open.
    *
-   * Door B rather than a drop, because a batch of several images is what this needs and a drop of
-   * identical bytes is one image: the images are scanned ones, so their bytes are on the server's
-   * side and this lane has no server — which matters for nothing here, since what these tests
-   * measure is a box and two keys.
+   * A folder of real pictures rather than an injected batch: the pipeline builds its batches from
+   * files now, and images that agree on nothing but their status are one node — so `count` padded
+   * pixels, which the parser can read as containers and no more, arrive as one batch of `count`.
+   *
+   * The names come back in the order the filmstrip will show them, so an assertion can say what it
+   * expects instead of asking the app what it did.
    */
-  async function openSidebarWith(count: number): Promise<AtlasBatch> {
-    const batch: AtlasBatch = {
-      id: 'sidebar',
-      software: 'comfyui',
-      images: Array.from({ length: count }, (_, index) =>
-        makeScannedImage(index + 1),
-      ),
-      issues: [],
-    };
-    mountApp(async () => ({ ok: true, batches: [batch], skipped: [] }));
+  async function openSidebarWith(count: number): Promise<string[]> {
+    const { fake } = mountApp();
+    const names = Array.from(
+      { length: count },
+      (_, index) => `render-${String(index + 1).padStart(4, '0')}.png`,
+    );
+    putPictures(fake, names);
 
-    await submitPath('/renders');
-    await expect
-      .poll(() => document.querySelectorAll('.svelte-flow__node').length)
-      .toBe(1);
+    await pressImport();
+    await expect.poll(nodeCount).toBe(1);
+
     await userEvent.click(
       document.querySelector<HTMLElement>('.svelte-flow__node .card')!,
     );
@@ -434,7 +392,7 @@ describe('the sidebar filmstrip', () => {
       .poll(() => Boolean(document.querySelector('.inspector')))
       .toBe(true);
 
-    return batch;
+    return names;
   }
 
   test('shows the active image at the panel width, and does not crop it', () => {
@@ -459,7 +417,7 @@ describe('the sidebar filmstrip', () => {
   });
 
   test('the arrows step through the batch, and do not move the node', async () => {
-    const batch = await openSidebarWith(3);
+    const names = await openSidebarWith(3);
     const transform = () =>
       document.querySelector<HTMLElement>('.svelte-flow__node')!.style
         .transform;
@@ -469,12 +427,12 @@ describe('the sidebar filmstrip', () => {
         ?.textContent?.trim() ?? '';
 
     const before = transform();
-    expect(shown()).toBe(batch.images[0]!.asset.name);
+    expect(shown()).toBe(names[0]!);
 
     await userEvent.click(document.querySelector<HTMLElement>('.inspector .main')!);
     await userEvent.keyboard('{ArrowRight}');
 
-    await expect.poll(shown).toBe(batch.images[1]!.asset.name);
+    await expect.poll(shown).toBe(names[1]!);
 
     // The library binds the arrows to its own selection element, not to the window, so momentum from
     // pressing them should stop at this div. Asserted because "should" is how a canvas starts moving
@@ -499,43 +457,46 @@ describe('the sidebar filmstrip', () => {
     // The whole path, through the real control: walk to the second image, pin it, and the card on the
     // canvas changes. `covers.md` §8's first row — the mutation it has to catch is a card that still
     // reads `batch.images[0]`, which is what it did until this existed.
-    const batch = await openSidebarWith(3);
+    const names = await openSidebarWith(3);
+
     /*
-     * What the cover names, rather than its `src`: these are scanned images and this lane has no
-     * server, so the bytes are a route that 404s and `AssetView` replaces the picture with the
-     * placeholder — which carries the same name in its `title`. Either answer proves the same claim,
-     * and this one cannot be defeated by the fixture's own success at fetching.
-     *
-     * `startsWith` because the placeholder's title is the name plus why it is not a picture.
+     * Compared by URL, because one image has one object URL: what the card is showing and what the
+     * sidebar is showing are the same bytes exactly when those two strings are equal. Reading the
+     * name instead would work only for a placeholder, and these pictures are real.
      */
-    const coverName = () =>
-      document
-        .querySelector('.svelte-flow__node .cover [title]')
-        ?.getAttribute('title') ?? '';
+    const coverUrl = () =>
+      document.querySelector<HTMLImageElement>('.svelte-flow__node .cover img')
+        ?.src ?? '';
+    const shownUrl = () =>
+      document.querySelector<HTMLImageElement>('.inspector .main img')?.src ??
+      '';
     const shown = () =>
       document.querySelector('.inspector .file .name')?.textContent?.trim() ?? '';
+    const thumbs = () => [
+      ...document.querySelectorAll<HTMLElement>('.inspector .thumb'),
+    ];
 
-    /** Whether the cover is showing the image with this name. `startsWith` for the placeholder's tail. */
-    const coverIs = (name: string) => coverName().startsWith(name);
-
-    expect(
-      coverIs(batch.images[0]!.asset.name),
-      `the cover shows ${coverName()}`,
-    ).toBe(true);
-    expect(coverIs(batch.images[1]!.asset.name)).toBe(false);
+    // The implicit cover is the first image, and the panel already says so: this is the state the
+    // pin is measured against, and without it the assertion after the click could pass on a card
+    // that never changed.
+    expect(shown()).toBe(names[0]!);
+    await expect.poll(() => coverUrl() === shownUrl()).toBe(true);
+    expect(thumbs()[0]!.classList.contains('cover')).toBe(true);
 
     await userEvent.click(
       document.querySelector<HTMLElement>('.inspector .main')!,
     );
     await userEvent.keyboard('{ArrowRight}');
-    await expect.poll(shown).toBe(batch.images[1]!.asset.name);
+    await expect.poll(shown).toBe(names[1]!);
+    // Somewhere else now, and the card has not moved with it.
+    expect(coverUrl()).not.toBe(shownUrl());
 
     await userEvent.click(document.querySelector<HTMLElement>('.inspector .pin')!);
     flushSync();
 
-    await expect
-      .poll(() => coverIs(batch.images[1]!.asset.name))
-      .toBe(true);
+    await expect.poll(() => coverUrl() === shownUrl()).toBe(true);
+    await expect.poll(() => thumbs()[1]!.classList.contains('cover')).toBe(true);
+    expect(thumbs()[0]!.classList.contains('cover')).toBe(false);
 
     // And the control now says so instead of offering to pin what is already true. A button that
     // still said "use this image as the cover" would be claiming the pin had not happened.
@@ -545,34 +506,25 @@ describe('the sidebar filmstrip', () => {
 
     // The batch itself is untouched: a pin chooses among the images a node has, it does not reorder
     // them, which is what the filmstrip would show.
-    expect(
-      document.querySelectorAll('.inspector .thumb'),
-    ).toHaveLength(3);
+    expect(thumbs()).toHaveLength(3);
   });
 
   test('remembers which image of which node you were looking at', async () => {
-    const first: AtlasBatch = {
-      id: 'first',
-      software: 'comfyui',
-      images: [makeScannedImage(1), makeScannedImage(2), makeScannedImage(3)],
-      issues: [],
-    };
-    const second: AtlasBatch = {
-      id: 'second',
-      software: 'comfyui',
-      images: [makeScannedImage(11), makeScannedImage(12)],
-      issues: [],
-    };
-    mountApp(async () => ({ ok: true, batches: [first, second], skipped: [] }));
+    const { fake } = mountApp();
 
-    await submitPath('/renders');
-    await expect
-      .poll(() => document.querySelectorAll('.svelte-flow__node').length)
-      .toBe(2);
+    const first = ['first-0001.png', 'first-0002.png', 'first-0003.png'];
+    putPictures(fake, first);
+    await pressImport();
+    await expect.poll(nodeCount).toBe(1);
 
-    const cards = [
-      ...document.querySelectorAll<HTMLElement>('.svelte-flow__node .card'),
-    ];
+    // A second import of bytes the first one never saw. Everything already in the atlas is refused
+    // as a duplicate, so only the new pictures make a node — which is the door deciding that rather
+    // than a fixture, and the reason this lane can have two batches without inventing either.
+    const second = ['second-0001.png', 'second-0002.png'];
+    putPictures(fake, second);
+    await pressImport();
+    await expect.poll(nodeCount).toBe(2);
+
     const shown = () =>
       document.querySelector('.inspector .file .name')?.textContent?.trim() ??
       '';
@@ -583,25 +535,25 @@ describe('the sidebar filmstrip', () => {
 
     // The first node, walked to its third image. The first assertion is also how this test knows
     // which card is which batch.
-    await userEvent.click(cards[0]!);
-    await expect.poll(shown).toBe(first.images[0]!.asset.name);
+    await userEvent.click(cards()[0]!.querySelector('.card')!);
+    await expect.poll(shown).toBe(first[0]!);
     await focusPicture();
     await userEvent.keyboard('{ArrowRight}{ArrowRight}');
-    await expect.poll(shown).toBe(first.images[2]!.asset.name);
+    await expect.poll(shown).toBe(first[2]!);
 
     // The second node is its own place: nothing has been looked at there, so it starts at its first.
-    await userEvent.click(cards[1]!);
-    await expect.poll(shown).toBe(second.images[0]!.asset.name);
+    await userEvent.click(cards()[1]!.querySelector('.card')!);
+    await expect.poll(shown).toBe(second[0]!);
     await focusPicture();
     await userEvent.keyboard('{ArrowRight}');
-    await expect.poll(shown).toBe(second.images[1]!.asset.name);
+    await expect.poll(shown).toBe(second[1]!);
 
     // And going back finds what was left there — the whole point, because `Inspector` remounts this
     // panel on every selection and the index used to die with it.
-    await userEvent.click(cards[0]!);
-    await expect.poll(shown).toBe(first.images[2]!.asset.name);
-    await userEvent.click(cards[1]!);
-    await expect.poll(shown).toBe(second.images[1]!.asset.name);
+    await userEvent.click(cards()[0]!.querySelector('.card')!);
+    await expect.poll(shown).toBe(first[2]!);
+    await userEvent.click(cards()[1]!.querySelector('.card')!);
+    await expect.poll(shown).toBe(second[1]!);
   });
 
   test('a thumbnail nobody can fetch is a placeholder, and only that one', () => {
@@ -628,75 +580,64 @@ describe('the sidebar filmstrip', () => {
 describe('importing a directory', () => {
   test('places batches handed to it from outside, with no drop', async () => {
     mountCanvas([]);
-    // The canvas exposes this because placing a node needs the viewport, and the app that
-    // asked the server has no viewport to speak of.
+    // The canvas exposes this because placing a node needs the viewport, and the app that reads a
+    // folder has no viewport of its own to speak of.
     mounted!.addBatches([makeBatch('imported', 2)]);
     flushSync();
 
     expect(cards()).toHaveLength(1);
   });
 
-  test('imports what the server reports, with the cover served rather than owned', async () => {
-    const batch: AtlasBatch = {
-      id: 'scanned',
-      software: 'comfyui',
-      images: [makeScannedImage(1), makeScannedImage(2)],
-      issues: [],
-    };
-    mountApp(async () => ({ ok: true, batches: [batch], skipped: [] }));
+  test('reads the pictures a folder holds, as bytes this tab has', async () => {
+    const { fake } = mountApp();
+    putPictures(fake, ['render-0001.png']);
 
-    await submitPath('/renders');
-    await expect
-      .poll(() => document.querySelectorAll('.svelte-flow__node').length)
-      .toBe(1);
+    await pressImport();
+    await expect.poll(nodeCount).toBe(1);
 
-    // The difference between the doors: a dropped image is rendered from a blob the browser holds,
-    // and a scanned one from a URL the server answers. Nothing here has bytes, so the URL is the
-    // route — and this lane has no backend at all, so what ends up on screen is the placeholder
-    // rather than a broken glyph. Both halves of that are worth asserting: the route is the app's
-    // doing, the placeholder is what a person sees when the route has nothing behind it.
-    const image = batch.images[0]!;
-    expect(displayUrl(image)).toBe(`${API_PREFIX}/asset/${image.asset.hash}`);
-    await expect
-      .poll(() => document.querySelector('.card .cover .placeholder'))
-      .not.toBeNull();
+    // The two doors are one pipeline now: `ingestFolder` walks the folder and hands the files to
+    // `ingestFiles`, so an imported picture is a blob exactly as a dropped one is. What the old
+    // version of this test asserted — an image whose bytes nobody had — is only reachable by opening
+    // a project whose file has gone, which is `project-ui`'s business rather than this door's.
+    const cover = document.querySelector<HTMLImageElement>('.card .cover img');
+    expect(cover).not.toBeNull();
+    expect(cover!.src).toMatch(/^blob:/);
+    await expect.poll(() => cover!.naturalWidth).toBeGreaterThan(0);
   });
 
-  test('says why when the directory cannot be read, and adds nothing', async () => {
-    mountApp(async () => ({
-      ok: false,
-      code: 'DIR_UNREADABLE',
-      message: 'Cannot read /elsewhere: ENOENT',
-    }));
+  test('says why when the folder cannot be read, and adds nothing', async () => {
+    const { fake } = mountApp();
 
-    await submitPath('/elsewhere');
+    // What a folder that has gone since its handle was handed over does: the listing throws. The
+    // picker's own answer is the only place this can be aimed, which is why the fake's is replaced
+    // rather than the folder's contents.
+    const broken = { ...fake.picked };
+    broken.files = async () => {
+      throw new Error('Cannot read /elsewhere: ENOENT');
+    };
+    fake.fs.pickFolder = async () => broken;
 
-    // The server's own words, shown beside the translated line — so this cannot pass on an
-    // empty notice, and it cannot pass on a message the app invented.
+    await pressImport();
+
+    // Its own words, shown beside the translated line — so this cannot pass on an empty notice, and
+    // it cannot pass on a message the app invented.
     await expect
       .poll(() => document.querySelector('.notice')?.textContent ?? '')
       .toContain('Cannot read /elsewhere: ENOENT');
-    expect(document.querySelectorAll('.svelte-flow__node')).toHaveLength(0);
+    expect(nodeCount()).toBe(0);
   });
 });
 
-describe('the heavy members, when the bytes are elsewhere', () => {
+describe('the heavy members, when the bytes are not here', () => {
   test('offers both sections, and says so when it cannot read them', async () => {
-    // Where every scanned image starts: a digest, and no bytes in the browser. There is no
-    // server behind this lane either, so the path that runs is the honest failure — the one
-    // that has to be distinguishable from "there is nothing to show".
-    const batch: AtlasBatch = {
-      id: 'scanned',
-      software: 'comfyui',
-      images: [makeScannedImage(1)],
-      issues: [],
-    };
-    mountApp(async () => ({ ok: true, batches: [batch], skipped: [] }));
+    // What an asset the folder does not hold looks like: the record names it, nothing was read for
+    // it, and there is nothing left to fetch it from. That has to be distinguishable from "there is
+    // nothing to show" — a file that has gone is not a file with no metadata.
+    const { fake } = mountApp();
+    putProject(fake, ['a'.repeat(64)]);
 
-    await submitPath('/renders');
-    await expect
-      .poll(() => document.querySelectorAll('.svelte-flow__node').length)
-      .toBe(1);
+    await pressOpenFolder();
+    await expect.poll(nodeCount).toBe(1);
 
     await userEvent.click(
       document.querySelector<HTMLElement>('.svelte-flow__node .card')!,
@@ -705,15 +646,16 @@ describe('the heavy members, when the bytes are elsewhere', () => {
       .poll(() => document.querySelectorAll('.inspector .dump').length)
       .toBe(2);
 
-    document.querySelector<HTMLElement>('.inspector .dump summary')!.click();
+    await userEvent.click(
+      document.querySelector<HTMLElement>('.inspector .dump summary')!,
+    );
 
-    // Reading waits for the section to open, and then has to fetch bytes this browser never
-    // held. It gets nothing, and that is what it has to say.
+    // Reading waits for the section to open and then has no bytes to read. The sentence is the one
+    // for that, not the one for a file with nothing in it — which is the whole difference this test
+    // exists for.
     await expect
-      .poll(
-        () => document.querySelector('.inspector .dump .note')?.textContent ?? '',
-      )
-      .not.toBe('');
+      .poll(() => text('.inspector .dump .note'))
+      .toBe(t('inspector.dumpUnavailable'));
     expect(document.querySelector('.inspector .dump pre')).toBeNull();
   });
 
@@ -734,18 +676,11 @@ describe('the heavy members, when the bytes are elsewhere', () => {
     expect(document.querySelectorAll('.inspector .dump')).toHaveLength(0);
   });
   test('start fresh when the inspector moves to another image', async () => {
-    const batch: AtlasBatch = {
-      id: 'scanned',
-      software: 'comfyui',
-      images: [makeScannedImage(1), makeScannedImage(2)],
-      issues: [],
-    };
-    mountApp(async () => ({ ok: true, batches: [batch], skipped: [] }));
+    const { fake } = mountApp();
+    putProject(fake, ['a'.repeat(64), 'b'.repeat(64)]);
 
-    await submitPath('/renders');
-    await expect
-      .poll(() => document.querySelectorAll('.svelte-flow__node').length)
-      .toBe(1);
+    await pressOpenFolder();
+    await expect.poll(nodeCount).toBe(1);
     await userEvent.click(
       document.querySelector<HTMLElement>('.svelte-flow__node .card')!,
     );

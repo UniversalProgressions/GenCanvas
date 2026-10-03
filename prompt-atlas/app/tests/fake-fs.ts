@@ -45,8 +45,13 @@ interface MemDir {
 
 /** A folder, plus the handles a test needs on the scene it is setting. */
 export interface MemoryFolder extends FolderHandle {
-    /** Write a file without going through the app's own path. Slashes create the folders above it. */
-    put(path: string, text: string): void;
+    /**
+     * Write a file without going through the app's own path. Slashes create the folders above it.
+     *
+     * Text or bytes: a project file is JSON, and a render is a PNG — and a fixture that could only
+     * hold text could only ever test one of the two.
+     */
+    put(path: string, content: string | Uint8Array<ArrayBuffer>): void;
     /** The text of a file, or `undefined` when there is no such file. */
     text(path: string): string | undefined;
     /** Whether a file is there at all — for "no temporary was left behind". */
@@ -78,7 +83,7 @@ export interface FakeFs {
     /** Make `request()` answer `denied` — the user declining to renew a grant. */
     refuseRequests(refused?: boolean): void;
     /** Bump a file's `lastModified`, and replace its bytes, as another tab or an editor would. */
-    touch(path: string, text?: string): void;
+    touch(path: string, content?: string | Uint8Array<ArrayBuffer>): void;
     /** How many times the picker was asked. One prompt, not two (§4). */
     picks(): number;
     /** How many files were moved into place by a rename — the atomic path, counted. */
@@ -196,10 +201,10 @@ export function fakeFs(options: { move?: boolean } = {}): FakeFs {
                 return [...dir.dirs.keys()].sort();
             },
 
-            put(path, text) {
+            put(path, content) {
                 const { at, name } = walk(dir, path, true);
                 const entry: MemFile = {
-                    bytes: encode(text),
+                    bytes: bytesOf(content),
                     lastModified: (clock.now += 1),
                 };
                 at.files.set(name, entry);
@@ -395,11 +400,11 @@ export function fakeFs(options: { move?: boolean } = {}): FakeFs {
         refuseRequests(refused = true) {
             refuse = refused;
         },
-        touch(path, text) {
+        touch(path, content) {
             const found = find(root, path);
             if (found === undefined) return;
 
-            if (text !== undefined) found.bytes = encode(text);
+            if (content !== undefined) found.bytes = bytesOf(content);
             found.lastModified = clock.now += 1;
         },
         picks: () => picks,
@@ -420,6 +425,16 @@ function notAllowed(name: string): DOMException {
 
 function encode(text: string): Uint8Array<ArrayBuffer> {
     return new TextEncoder().encode(text) as Uint8Array<ArrayBuffer>;
+}
+
+/**
+ * What a fixture handed us, as bytes. A copy either way, so a test cannot edit the tree by writing
+ * into the array it passed in — the same rule `read()` keeps on the way out.
+ */
+function bytesOf(content: string | Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
+    return typeof content === 'string'
+        ? encode(content)
+        : (new Uint8Array(content) as Uint8Array<ArrayBuffer>);
 }
 
 function decode(bytes: Uint8Array<ArrayBuffer>): string {

@@ -16,27 +16,51 @@ are in "Things to remember" below.
 
 ## Where things stand
 
-Two halves that have not met.
+**The app runs on the File System Access API and needs no server.** `app/src/lib/fsa/` is the whole of
+where the tool's bytes live now: `surface.ts` (the contract: handles, not globals), `browser.ts` (the
+only module that touches `showDirectoryPicker`), `store.ts` (handles in IndexedDB, so a reload need not
+mean picking the folder again), `write.ts` (§5.1: temporary, read back, rename where `move()` exists,
+plain write where it does not) and `project.ts` (find the project file in a folder, read every asset it
+names, write an image, save the record, delete only what the panel confirmed). `tests/fake-fs.ts` is a
+folder over an in-memory tree that can lie — keep less than it was given and report success, fail
+part-way, refuse permission, move a file's `lastModified`, and hold a write until the test says so.
+`fsa.test.ts` holds twelve assertions about the surface and the writer and `fsa-project.test.ts` twenty
+about the project layer, two of them checked by breaking the code rather than by reading it.
 
-**The FSA layer exists, is tested, and nothing imports it yet.** `app/src/lib/fsa/` — `surface.ts` (the
-contract: handles, not globals), `browser.ts` (the only module that touches `showDirectoryPicker`),
-`store.ts` (handles in IndexedDB, so a reload need not mean picking the folder again), `write.ts` (§5.1:
-temporary, read back, rename where `move()` exists, plain write where it does not). `tests/fake-fs.ts`
-is a folder over an in-memory tree that can lie — keep less than it was given and report success, fail
-part-way, refuse permission, move a file's `lastModified`. Twelve assertions in
-`tests/logic/fsa.test.ts`, two of which were checked by breaking the code rather than by reading it.
+**The format has moved.** `parseRecord` is `shared/src/atlas/record.ts`; `ASSETS_DIR` and `storedName`
+are `shared/src/atlas/stored-name.ts`; `describeBytes` is `shared/src/atlas/digest.ts`. The first test
+left a `bun test` lane and arrived in the app's Vitest lane on the way (`819ffd1`).
 
-**The format has started moving.** `parseRecord` is `shared/src/atlas/record.ts`; `ASSETS_DIR` and
-`storedName` are `shared/src/atlas/stored-name.ts`; `describeBytes` is `shared/src/atlas/digest.ts`. The
-first test left a `bun test` lane and arrived in the app's Vitest lane on the way (`819ffd1`).
+**The server is still in the tree and nothing imports it.** `app/src/lib/api/**` is gone,
+`@elysiajs/eden` and `prompt-atlas-server` are out of `package.json`, and `paths.elysia` and
+`tsconfig.guard.json` went with the reason that asked for them. Stage 4 deletes `server/` itself.
 
-**The app is still the server-backed one.** Nothing is wired to FSA yet, so on this branch the app
-needs its server to open anything, and **the save button is grey with no project open**. That is the
-state stage 3 ends.
-
-513 tests green in four lanes — `shared` 205, `server` 58, app logic 185, app browser 65 — and
+501 tests green in four lanes — `shared` 205, `server` 58, app logic 170, app browser 68 — and
 `bun run check` exit 0. Run both from the root; the `run` matters, because bare `bun test` cannot run
 the app's lanes.
+
+## What stage 3 found on the way through
+
+Three defects that only a test which presses the buttons could see, all of them older than the cutover
+and none of them about the transport. Each is fixed, and each has a test that was checked by putting the
+defect back:
+
+- **The inspector's two heavy sections never loaded.** `CollapsibleDump` read the bound `open` state in
+  its `ontoggle`, and Svelte writes that state from the *same* `toggle` event *after* the handler runs —
+  so the handler always saw `open === false`, returned, and the panel said "nothing to show" for as long
+  as the section stayed open. It reads the element's own `open` now. The old assertion was that the note
+  was non-empty, which the idle phase satisfies; it names the sentence now.
+- **A node with two files gone took the sidebar down.** `NodeDetails` keyed its badge list by
+  `issue.code`, so two `asset-missing` issues under one key threw `each_key_duplicate` — and that is the
+  whole inspector, not one badge. The card had already been fixed for this (`GenerationNode` keys by
+  position); the sidebar had not.
+- **The Stop button did nothing.** `deadline.ts` has always handed out a signal, and after the cutover
+  nothing read it: the fetch that used to be the only long call was gone, and the loops that replaced
+  it never checked — so a stop was ignored while the work carried on, and the budget could not bound
+  anything. Both operations check between items now, between assets for an open and between images for a
+  save, which is also the only place a stop can land without leaving something half-written. `Budgets`
+  lost the `upload` number nothing read, and `deadline.ts`'s rationale is about local work rather than
+  about a ceiling below the server's idle timeout.
 
 ## The cutover, in six stages
 
@@ -46,8 +70,9 @@ but never a state where a gate fails.
 - [x] **1. The format leaves the server** — `819ffd1`. `parseRecord`, the stored-name rule and the
       byte-digest were living inside a package that is about to be deleted. They are neither server
       logic nor app logic; they are the format, and both sides need them.
-- [ ] **2. The FSA project layer** — `app/src/lib/fsa/project.ts`, on top of `shared`'s domain and
-      `FolderHandle`, tested against `tests/fake-fs.ts`:
+- [x] **2. The FSA project layer** — `4d814d8`, with the import door and an opened asset's `File`
+      following in `4752ed1` and `427cf8c`. `app/src/lib/fsa/project.ts`, on top of `shared`'s domain
+      and `FolderHandle`, tested against `tests/fake-fs.ts`:
       - **find the project file in a folder**: the rule the server already had (`fromFolder`) — the one
         named after the folder, or the only candidate, or a refusal when there are several and none is
         named after it. A folder with **none** is a **new** project (§4);
@@ -60,7 +85,8 @@ but never a state where a gate fails.
       - **save the record** through `writeDocument` (§5.1), and nothing else may write it;
       - **collect and remove**: copy a linked file in, and delete only inside `assets/`, only paths the
         record does not still name.
-- [ ] **3. Rewire the app.** This is the step that makes the tool usable, and the biggest one:
+- [x] **3. Rewire the app** — one commit, together with the two browser test files it could not be
+      finished without. This is the step that makes the tool usable, and the biggest one:
       `project-source.ts` → `open(folder)` with no `token` and no `alreadyOpen`; `project-session.svelte.ts`
       loses the token it was built around; `recents.svelte.ts` (paths in `localStorage`) → `fsa/store.ts`
       (handles in IndexedDB); `paths.ts` and `ROOT_MISSING`'s "point at the folder" go; `canvas/assets.ts`
@@ -109,13 +135,9 @@ the picked handle is what reads them.
 ## Known, and waiting for the problem
 
 The two that are open are **not a backlog**: neither can produce a wrong result today. Each says what
-would ask for it. Two of the three die in stage 4, which is why they are named here rather than quietly
+would ask for it. One of them dies in stage 4, which is why it is named here rather than quietly
 forgotten.
 
-- [ ] **The `elysia` alias points into another package's `node_modules`.** *Dies in stage 4*: there is
-      no Elysia in the app once Eden goes, and no second TypeScript in the workspace behind it. The
-      finding stays worth reading (`docs/api-wiring.md` trap 3) because it is about composing apps and
-      servers, which the toolbox will do again.
 - [ ] **The error surface is not exhaustive.** Eden types the statuses a route *declares*, and an
       undeclared 500 falls back to `EdenFetchError<number, unknown>`. *Dies in stage 4* with Eden. What
       replaces it is smaller and stricter: refusal codes come from this app's own code, so they can be
@@ -129,6 +151,12 @@ forgotten.
 
 Closed, and kept because each is a measurement someone would otherwise repeat:
 
+- **The `elysia` alias pointed into another package's `node_modules`.** Closed 2026-10-03 by stage 3
+  rather than stage 4: the path existed to keep one Elysia in the app's program, and Eden is what put an
+  Elysia there at all. With Eden out of `package.json` it had nothing left to point at, and the app has
+  no second TypeScript behind it any more either. The finding stays worth reading
+  (`docs/api-wiring.md` trap 3) because it is about composing apps and servers, which the toolbox will
+  do again.
 - **A property that keeps a foreign page out of the API was accidental.** Nothing answered a CORS
   preflight and a non-JSON body was refused before any handler ran, held in place by two assertions in
   `server/tests/upload.test.ts`. *Also dies in stage 4* — a tool with no server has no API to keep
@@ -142,8 +170,10 @@ Closed, and kept because each is a measurement someone would otherwise repeat:
   **503** — indistinguishable from a refused connection, so the app would have said "the backend is not
   running" about a server that was running fine. *Dies in stage 4.*
 - **The client had no deadline and no way to stop.** `app/src/lib/deadline.ts` holds the budgets.
-  *Survives*, and gets simpler: with no wire there is nothing to stop, but the budgets still bound work
-  that reads a thousand files, and the sweep is still what keeps a long open from looking like a hang.
+  *Survives*, and it is the only thing keeping a long open or a long save honest now: with no wire there
+  is no fetch to abort, and the loop over a project's assets is the work the budget bounds. **Corrected
+  2026-10-03**: stage 3 found that nothing read the signal at all, so a stop was ignored and a budget
+  bounded nothing — see "What stage 3 found on the way through".
 - **The route prefix showed up in the client chain.** Fixed by making the tool's routes prefix-free and
   keeping `/api/atlas` in one constant. *Dies in stage 4* — the constant is the first thing deleted.
 
@@ -159,6 +189,12 @@ it typechecks `vite.config.ts` and nothing else.
 
 ## Things to remember
 
+- **`bind:open` is a write, and it happens after `ontoggle` runs.** A handler on a `<details>` that
+  reads the bound state sees what it was *before* the click — which is how the inspector's two heavy
+  sections came to never load anything. Read the element's own `open`.
+- **A list keyed by an issue code collides.** Two files of one batch can be gone, so two
+  `asset-missing` issues under one key throw `each_key_duplicate` and take the whole surface with them
+  — the card learned this first and the sidebar had not.
 - **A file picker cannot open a project.** FSA hands out no parent for a file handle, so a project
   opened from `foo.atlas.json` would have the record and no way to reach the `assets/` beside it. The
   **folder** is the unit, and one `showDirectoryPicker` is the only picker (`local-files.md` §5.3).

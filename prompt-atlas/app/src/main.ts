@@ -3,27 +3,28 @@ import { mount } from 'svelte'
 import '@xyflow/svelte/dist/style.css'
 import './app.css'
 import App from './App.svelte'
-import { importDirectory } from './lib/api/directory'
-import { projectSource } from './lib/api/project'
+import { fsa } from './lib/fsa/browser'
 import { projectSession } from './lib/project-session.svelte'
 
 /**
  * The composition root: the one place that knows both halves exist.
  *
- * It hands the app a way to import a directory rather than letting the app reach for one.
- * The indirection is not decoration — it is what keeps `App.svelte`, and the canvas and
- * inspector under it, out of the program that imports the server's types, which is what
- * `tsconfig.guard.json` is built on. It also means a test can mount the app with a directory
- * that has no server behind it.
+ * It hands the app the browser's File System Access surface rather than letting the app reach for
+ * `showDirectoryPicker` — which is what keeps `App.svelte`, and the canvas and inspector under it,
+ * out of the module that touches a global, and what lets a test mount the app with a folder that has
+ * no disk behind it.
  *
- * The project session is built here for the same reason and by the same rule: the shell renders it,
- * the client that talks to the server is handed to it, and only this file knows that both exist.
+ * One `fsa()` for both, deliberately. The session and the import door are two callers of one surface,
+ * and the remembered folders they read and write are the same list: two instances would be two stores
+ * pretending to be one.
  */
+const fs = fsa()
+
 const app = mount(App, {
   target: document.getElementById('app')!,
   props: {
-    importDirectory,
-    projects: projectSession(projectSource),
+    fs,
+    projects: projectSession(fs),
   },
 })
 

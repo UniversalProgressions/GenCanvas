@@ -7,12 +7,11 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "check": "svelte-check --tsconfig ./tsconfig.app.json && svelte-check --tsconfig ./tsconfig.guard.json && tsc -p tsconfig.node.json && vite build --outDir node_modules/.tmp/build",
+    "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json && vite build --outDir node_modules/.tmp/build",
     "test": "vitest run",
     "test:browser": "vitest run --config vitest.browser.config.ts"
   },
   "dependencies": {
-    "@elysiajs/eden": "^1.4.9",
     "@xyflow/svelte": "^1.7.0",
     "prompt-atlas-shared": "workspace:*"
   },
@@ -22,7 +21,6 @@
     "@types/node": "^24.13.3",
     "@vitest/browser-playwright": "^5.0.3",
     "playwright": "^1.63.0",
-    "prompt-atlas-server": "workspace:*",
     "svelte": "^5.57.0",
     "svelte-check": "^4.7.6",
     "typescript": "~6.0.2",
