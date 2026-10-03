@@ -333,6 +333,18 @@ disk hasn't changed. If the file on disk is modified, the `File` object becomes 
 stale `File` fails by itself — but a failure cannot say *why* in a sentence, and `lastModified` can. Both
 are cheap; the comparison is what the user gets told.
 
+**And a browser without the API is told so at load.** *Added 2026-10-03, at the user's insistence: "if
+the browser does not support FSA, say so as soon as the page opens".* The decision below has been the same
+since the cutover; what changed is where it is said. It used to be a small amber sentence in the header's
+count row — found by whoever happened to read that row — and it is now **the first thing on the page**: a
+bar above the header that names the missing API and the browser to open instead (desktop Chrome), and it is
+**not dismissible**, because it is a fact about where the page is running rather than a message about
+something that happened. **Both folder entries are closed with it**, which is one more than before: the
+import door stayed enabled and, pressed, did nothing at all (`pickFolder` answers `cancelled` when there
+is no picker to show), which is the worst of the three available answers to "you cannot do this here".
+The warning is not a substitute for the API check either — the entries are closed by `supported()`, so a
+browser that has the picker and refuses it for another reason is still a browser that gets to try.
+
 ## 6. The browser-only surface, behind an interface
 
 **FSA cannot be driven end to end in a test.** Chromium's pickers are native: Playwright cannot click
@@ -378,6 +390,37 @@ their work — and the plan should take it.
 > the failure and the record stays in the tab. `docs/fsa-checklist.md` §2 and `TODO.md` carry it now, and
 > `TODO.md` is where the symptom that would bring it forward is written — this note is so that a reader
 > of this paragraph does not take "should" for "does".
+
+**A refused write asks for the permission and finishes the save — the fallback above is dropped.**
+*Added 2026-10-03, at the user's insistence, and it is a better answer than the one it replaces rather
+than a postponement of it.* The argument, in the user's own terms: **a download of the record is not much
+use, because the pictures are half of what a project is and they are not in the JSON** — and a person
+whose save was refused is exactly the person who may no longer be able to say where those pictures came
+from. So the answer to "the browser will not let this page write" is **to ask again and finish the
+work**, not to hand over a file the user then has to look after. Three parts, and each is a place the
+earlier plan had nothing to say:
+
+- **the ask happens at the click, before any of the work.** The grant does not survive a session (§4), so
+  a save into a remembered folder begins without one — and `requestPermission` needs the user gesture the
+  click just made, which hashing a hundred images spends. This is the same trap §6 records for the picker,
+  in a third place, and asking first is what turns "ninety-nine pictures were refused" into one prompt and
+  a save that finishes. When the grant is already there the API answers without a dialog, so an ordinary
+  save pays nothing for it;
+- **a refusal that arrives *after* that check is asked about once and retried once** — on both paths to the
+  disk, the record (`writeDocument`, driven by `saveProject`) and a picture (`writeAsset`). The browser's
+  `NotAllowedError` is now the write's own `NOT_ALLOWED` rather than a flavour of `WRITE_FAILED`, because a
+  caller that can act on a refusal has to be able to tell it from a disk that said no for its own reasons.
+  A retry reuses the **same temporary token**, so a refused save does not leave one leftover per attempt
+  (§5.1);
+- **a grant the user will not give is one sentence, not one per picture.** The check fails before the loop,
+  so the answer to "this tab may not write" is a single notice about the folder, with nothing attempted
+  and nothing left behind — where the old order would have reported every picture in the save as one that
+  could not be written.
+
+What it does **not** do, said out loud because the paragraph above promised it: if the user declines, the
+work still lives only in the tab. There is no second rescue, and the design's position is now that this is
+correct rather than missing: a project whose pictures cannot be written is a project whose JSON is not the
+thing worth saving.
 
 **Library, considered and declined:** the reference points at `browser-fs-access`, which falls back to
 input elements and downloads elsewhere. Declined for §6's reason — the seam here has to own the handle
@@ -470,6 +513,8 @@ Neither is deleted, and neither is silently rewritten:
 | The two folder entries are named for their **outcome** rather than for the gesture: 「打开项目…」 and 「导入图片…」 | Confirmed 2026-10-03 — both picked a folder, so both labels ended in 文件夹 and read as one action; the doors themselves stay two (§5.2). Merging them was the alternative, and it would have had to ask a question about **every folder with no project file in it**, which is every import |
 | All tests move to Vitest | Confirmed 2026-10-03 — **and they move with the code, not before it**: a package that is going to fold into the app is not worth converting where it stands (§7) |
 | Atomicity is kept **where `move()` exists**, with verify-then-write as the fallback | Confirmed 2026-10-03 — measured: `move(dirHandle, name)` renamed a real file in the user's Chromium, while the reference says it is flag-gated outside OPFS. So the app detects rather than assumes |
+| **A refused write asks for the permission and finishes the save** | Confirmed 2026-10-03 — it replaces the JSON download §6 had planned, on the user's argument that a record without its pictures is not worth handing over (§6). The ask is placed at the click, because a prompt needs the gesture the click makes |
+| **A browser with no File System Access API is told so above the header, and neither folder entry is offered** | Confirmed 2026-10-03 — the sentence existed since the cutover and lived in the header's count row; it is now the first thing on the page, and the import door is closed with the open door (§5.4) |
 | The FSA layer sits behind one interface, with a fake for tests and a manual checklist for the real thing | Proposed 2026-10-03 |
 | **The folder is the unit**, and one `showDirectoryPicker` is the only picker | Confirmed 2026-10-03 — a file picker cannot reach the `assets/` beside the file, so opening by file is not a narrower version of opening by folder; it is not an open project. §5.3 |
 | Remembered folders are keyed by name | Confirmed 2026-10-03, in `store.ts` — see §10 |

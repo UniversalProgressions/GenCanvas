@@ -2,6 +2,7 @@ import type { AtlasProjectRecord, ProjectViewport } from '../domain';
 import type { AtlasEdge, AtlasNode } from './canvas/types';
 import { PROJECT_BUDGET_MS, deadline, type Deadline } from './deadline';
 import {
+    ensureWritable,
     openProject,
     projectPresence,
     saveProject,
@@ -373,6 +374,19 @@ export function projectSession(
                 /** The files this save writes, which the listing has to be told about. */
                 const added: ProjectFile[] = [];
 
+                // **The permission is asked for here, at the click, before any of the work.**
+                // (2026-10-03, at the user's suggestion.) A grant does not survive a session (§4), and a
+                // tab that comes back to a remembered folder is a tab whose first write would otherwise
+                // be refused once per picture; worse, the ask itself needs the user gesture the click
+                // just made, and hashing a hundred images spends it (the same trap §6 records for the
+                // picker). Asking first turns "ninety-nine pictures were refused" into one prompt and a
+                // save that finishes — and when the grant is already there the API answers without a
+                // dialog, so this costs an ordinary save nothing.
+                if (!(await ensureWritable(current.folder))) {
+                    failed(run, 'NOT_ALLOWED');
+                    return false;
+                }
+
                 for (const upload of pending) {
                     // Between images, never inside one: a stop is the user saying "not this many",
                     // and an image written into a project whose record never follows is a file nobody
@@ -483,7 +497,12 @@ async function writeImage(
     upload: PendingUpload,
 ): Promise<
     | { ok: true; path: string; size: number; mtime: number }
-    | { ok: false; code: 'NOT_AN_IMAGE' | 'HASH_MISMATCH' | 'WRITE_FAILED' }
+    | {
+          ok: false;
+          /** `NOT_ALLOWED` included: a picture the browser would not write for permission is a
+           * refusal the report names, and one `writeAsset` has already asked about once. */
+          code: 'NOT_AN_IMAGE' | 'HASH_MISMATCH' | 'NOT_ALLOWED' | 'WRITE_FAILED';
+      }
 > {
     let bytes: Uint8Array<ArrayBuffer>;
     try {

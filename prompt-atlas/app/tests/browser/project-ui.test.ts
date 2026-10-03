@@ -361,18 +361,38 @@ describe('the project entries', () => {
         ]);
     });
 
-    test('a browser without the API says so, rather than failing when pressed', async () => {
+    test('a browser without the API says so at load, and offers nothing that needs it', async () => {
         mountShell({ supported: () => false });
 
-        await expect
-            .poll(() => text('.actions'))
-            .toContain(t('project.unsupported'));
-        // Disabled rather than absent: the entry is where a user looks for it, and a button that did
-        // nothing would read as a fault in the tool rather than as a fact about the browser.
+        // The sentence is the first thing on the page, above the header, and it stays there: a warning
+        // that arrives after somebody has started working is a warning they have already spent time
+        // ignoring (2026-10-03, at the user's insistence).
+        const bar = document.querySelector('.notice.unsupported');
+        expect(bar?.textContent?.trim()).toBe(t('project.unsupported'));
+        // Asserted by its parts, because naming them is the whole job of the sentence: what is
+        // missing, and what to open instead. "Not supported" alone sends a user looking for a
+        // setting that does not exist.
+        expect(t('project.unsupported')).toContain('File System Access API');
+        expect(t('project.unsupported')).toContain('Chrome');
+        // Above the header, and therefore the first thing on the page: asserted by position rather
+        // than trusted to the ordering of the markup, since the whole point of the move was *where*
+        // the sentence sits.
+        const header = document.querySelector('header')!;
         expect(
-            document.querySelector<HTMLButtonElement>('.project button')!
-                .disabled,
+            (bar!.compareDocumentPosition(header) &
+                Node.DOCUMENT_POSITION_FOLLOWING) !==
+                0,
         ).toBe(true);
+
+        // Disabled rather than absent: the entry is where a user looks for it, and a button that did
+        // nothing would read as a fault in the tool rather than as a fact about the browser. **Both**
+        // folder entries — the import door used to stay enabled and do nothing at all when pressed,
+        // which is worse than either answer.
+        const entries = [
+            ...document.querySelectorAll<HTMLButtonElement>('.project button'),
+        ];
+        expect(entries[0]?.disabled).toBe(true);
+        expect(entries[1]?.disabled).toBe(true);
     });
 });
 

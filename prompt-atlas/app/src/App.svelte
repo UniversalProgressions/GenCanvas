@@ -559,6 +559,22 @@
     ondragover={(event) => event.preventDefault()}
     ondrop={dropFolder}
 >
+    {#if !projects.supported}
+        <!--
+            Chromium only (§5.4), and said **before anything is attempted** rather than after a button
+            that does nothing — the first thing on the page, above the header (2026-10-03, at the user's
+            insistence: a warning that arrives after somebody has started working is a warning they have
+            already wasted their time ignoring). It names the missing API and the browser to use instead,
+            and it is not dismissible: it is a fact about where the page is running rather than a message
+            about something that happened, and a page that cannot save anything has no use for a "got it"
+            button. Amber rather than red for the reason the header's old sentence was: this is not a
+            fault in the tool, it is a door that is not in this browser.
+        -->
+        <div class="notice unsupported" role="alert">
+            <strong>{t("project.unsupported")}</strong>
+        </div>
+    {/if}
+
     <header>
         <div class="brand">
             <h1>Prompt Atlas</h1>
@@ -593,7 +609,7 @@
             <button
                 class="entry"
                 onclick={() => void importFolder()}
-                disabled={projectBusy || importing}
+                disabled={projectBusy || importing || !projects.supported}
             >
                 {importing ? t("import.working") : t("project.action.import")}
             </button>
@@ -622,15 +638,6 @@
         </div>
 
         <div class="actions">
-            {#if !projects.supported}
-                <!--
-                    Chromium only for now (§5.4), and said before anything is attempted rather than
-                    after a button that does nothing. Worth a sentence rather than an error because it
-                    is not a fault with the tool: the API is simply not in this browser yet.
-                -->
-                <span class="warn">{t("project.unsupported")}</span>
-            {/if}
-
             {#if projects.project}
                 <span class="count"
                     >{t("project.current", {
@@ -1390,8 +1397,17 @@
         margin-left: 0;
     }
 
-    .warn {
+    /*
+     * The bar for a browser with no File System Access API: the notice's shape in the warning's colour,
+     * because the difference matters — a red bar here would read as a failure of this app rather than as
+     * an absent API. Above the header, so it is the first thing read.
+     *
+     * This is where the old `.warn` rule went: it coloured a sentence in the header that said the same
+     * thing, and the sentence is now the bar.
+     */
+    .notice.unsupported {
         color: var(--warn);
+        background: var(--warn-soft);
     }
 
     /*

@@ -62,7 +62,17 @@ export function temporaryNames(
 }
 
 export type WriteProblem =
-    /** The disk refused the write: permission, quota, or a folder the browser will not write to. */
+    /**
+     * The browser refused the write for permission — the one failure asking again can fix.
+     *
+     * Its own code rather than a flavour of `WRITE_FAILED` (2026-10-03, at the user's suggestion): a
+     * quota error and a grant that was not renewed arrive as the same kind of exception, and the
+     * caller that wants to *ask and retry* has to be able to tell them apart. `NotAllowedError` is
+     * what `createWritable()` throws when the permission is not granted, and `SecurityError` is what
+     * the same refusal looks like from the picker's side.
+     */
+    | 'NOT_ALLOWED'
+    /** The disk refused the write: quota, or a folder the browser will not write to. */
     | 'WRITE_FAILED'
     /** The temporary went down but did not read back as the document. The target was not touched. */
     | 'NOT_VERIFIED'
@@ -101,7 +111,7 @@ export async function writeDocument(
     target: string,
     bytes: Uint8Array<ArrayBuffer>,
     verify: (bytes: Uint8Array<ArrayBuffer>) => boolean,
-    token: string = crypto.randomUUID().slice(0, TOKEN_LENGTH),
+    token: string = temporaryToken(),
 ): Promise<WriteResult> {
     const temporary = temporaryFor(target, token);
 
@@ -110,7 +120,7 @@ export async function writeDocument(
         const handle = await folder.createFile(temporary);
         await handle.write(bytes);
     } catch (error) {
-        return failure('WRITE_FAILED', String(error), await present(folder, temporary));
+        return failure('WRITE_FAILED', String(error), await present(folder, temporary), error);
     }
 
     // 2. Read it back. A file this writer cannot read is not a file to publish, and the target is
@@ -142,7 +152,7 @@ export async function writeDocument(
             await handle.write(bytes);
         }
     } catch (error) {
-        return failure('WRITE_FAILED', String(error), await present(folder, temporary));
+        return failure('WRITE_FAILED', String(error), await present(folder, temporary), error);
     }
 
     // 4. The target's own read-back, in both paths, before anything is cleaned up. After a rename
@@ -190,6 +200,40 @@ function failure(
     code: WriteProblem,
     message: string,
     leftover: string | undefined,
+    error?: unknown,
 ): WriteResult {
-    return { ok: false, atomic: false, code, message, leftover };
+    return {
+        ok: false,
+        // Nothing reached the target on any path that comes through here, which is the one fact
+        // `atomic` carries on a failure: the target is the version it was.
+        atomic: false,
+        // A write the browser refused for permission is that, and not "the write failed": the caller
+        // that can ask again needs the difference, and a caller that cannot still gets a sentence.
+        code: refusedForPermission(error) ? 'NOT_ALLOWED' : code,
+        message,
+        leftover,
+    };
+}
+
+/**
+ * Whether the browser refused for permission rather than for any other reason.
+ *
+ * Exported because `project.ts` writes an image through the surface directly rather than through
+ * this module, and it asks the same question: the two paths down to the disk should not disagree
+ * about which failures are worth a prompt.
+ */
+export function refusedForPermission(error: unknown): boolean {
+    if (!(error instanceof DOMException)) return false;
+    return error.name === 'NotAllowedError' || error.name === 'SecurityError';
+}
+
+/**
+ * The random part of a temporary's name — one per write, and **one per retried write**.
+ *
+ * Named rather than inlined because the retry needs it: a save that was refused for permission is
+ * written again from the top, and a second token would leave the first attempt's temporary in the
+ * folder beside a copy of itself.
+ */
+export function temporaryToken(): string {
+    return crypto.randomUUID().slice(0, TOKEN_LENGTH);
 }

@@ -526,6 +526,46 @@ describe('writing an image into the folder', () => {
         expect(await fake.picked.folder(ASSETS_DIR)).toBeUndefined();
     });
 
+    test('a write refused for permission is asked about, and written after that', async () => {
+        const fake = fakeFs();
+        const bytes = encode('the picture');
+        const hash = await hashBytes(bytes);
+        // Refused once, while `permission()` still says `granted`: the refusal that arrives *after* the
+        // check. Asking again is the only thing that can help there, and it is what the user asked for
+        // on 2026-10-03 — the alternative was reporting a picture as unwritable when a prompt would
+        // have saved it.
+        fake.refuseWrites(1);
+
+        const written = await writeAsset(
+            fake.picked,
+            bytes,
+            'render-0001.png',
+            hash,
+        );
+
+        expect(written.ok).toBe(true);
+        if (!written.ok) return;
+        // The whole trip, not just the flag: the bytes are where the retry put them.
+        expect(fake.picked.text(written.path)).toBe('the picture');
+    });
+
+    test('a refusal that survives the second attempt is named as a permission refusal', async () => {
+        const fake = fakeFs();
+        const bytes = encode('the picture');
+        // Two refusals and one retry: what comes back is a permission refusal — named as one, so the
+        // report says which of the two things went wrong — rather than an endless ask.
+        fake.refuseWrites(2);
+
+        const written = await writeAsset(
+            fake.picked,
+            bytes,
+            'render-0001.png',
+            await hashBytes(bytes),
+        );
+
+        expect(written).toEqual({ ok: false, code: 'NOT_ALLOWED' });
+    });
+
     test('cannot be talked out of the folder by its name', async () => {
         const fake = fakeFs();
         const bytes = encode('the picture');

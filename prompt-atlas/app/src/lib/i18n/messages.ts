@@ -19,7 +19,7 @@ const zh = {
   'project.error.changedOnDisk': '磁盘上的文件已经不是这个标签页读到的那份',
   'project.error.notAnImage': '这不是图片，没有写进项目',
   'project.error.hashMismatch': '这些字节和它们带来的哈希对不上',
-  'project.error.notAllowed': '浏览器不肯给这个页面写权限，所以这个文件夹打不开',
+  'project.error.notAllowed': '浏览器没给这个页面对这个文件夹的写权限 —— 允许之后再试一次',
   'project.error.folderGone': '这个文件夹已经不在了，或者打不开',
   'project.error.writeFailed': '往磁盘写的时候失败了',
   'project.error.notVerified': '写下去的内容读不回来，项目文件没有动过',
@@ -45,7 +45,7 @@ const zh = {
   'project.action.openProject': '打开项目…',
   'project.action.import': '导入图片…',
   'project.unsupported':
-    '这个浏览器没有 File System Access API —— 目前只有 Chromium 系能用',
+    '这个浏览器不支持 File System Access API，所以这个应用在这里用不了 —— 请改用桌面版 Chrome 打开这个页面',
   'house.action': '整理…',
   'house.title': '文件整理',
   'house.hint': '下面都是打算 —— 保存的时候才会写到磁盘',
@@ -174,7 +174,7 @@ const en: Record<MessageKey, string> = {
   'project.error.hashMismatch':
     'Those bytes do not match the hash they came with',
   'project.error.notAllowed':
-    'The browser will not give this page write access, so this folder cannot be opened',
+    'The browser will not give this page write access to that folder — allow it and try again',
   'project.error.folderGone': 'That folder is gone, or cannot be read',
   'project.error.writeFailed': 'Writing to the disk failed',
   'project.error.notVerified':
@@ -183,7 +183,7 @@ const en: Record<MessageKey, string> = {
   'project.action.openProject': 'Open a project…',
   'project.action.import': 'Import pictures…',
   'project.unsupported':
-    'This browser has no File System Access API — for now it is Chromium only',
+    'This browser has no File System Access API, so this app cannot run here — open this page in desktop Chrome',
   'project.notice.stopped': 'Stopped',
   'project.notice.timedOut': 'Gave up waiting',
   'project.notice.hasProject':

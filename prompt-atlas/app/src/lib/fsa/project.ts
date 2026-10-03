@@ -12,7 +12,7 @@ import {
     type ProjectProblem,
 } from '../../domain';
 import type { FileHandle, FolderHandle } from './surface';
-import { temporaryNames, writeDocument } from './write';
+import { temporaryNames, temporaryToken, writeDocument, refusedForPermission } from './write';
 
 /**
  * A project as a folder: opening it, and writing it back.
@@ -125,7 +125,7 @@ export type OpenResult =
  * agree — `locateIn` — is the one function both call.
  *
  * It also does **not** ask whether this tab may write, which is the first thing `openProject` does:
- * `writable()` calls `requestPermission`, and a request is a prompt. A question about what a folder
+ * `ensureWritable()` calls `requestPermission`, and a request is a prompt. A question about what a folder
  * *holds* must not make a dialog appear, so this is a listing and nothing else. A folder it cannot
  * list answers `FOLDER_GONE`, and the open that follows is where a missing grant is reported.
  */
@@ -219,7 +219,7 @@ export async function openProject(
     folder: FolderHandle,
     signal?: AbortSignal,
 ): Promise<OpenResult> {
-    if (!(await writable(folder))) {
+    if (!(await ensureWritable(folder))) {
         return {
             ok: false,
             code: 'NOT_ALLOWED',
@@ -290,7 +290,7 @@ export async function saveProject(
     const read = parseRecord(request.record);
     if (!read.ok) return read;
 
-    if (!(await writable(folder))) {
+    if (!(await ensureWritable(folder))) {
         return {
             ok: false,
             code: 'NOT_ALLOWED',
@@ -322,7 +322,20 @@ export async function saveProject(
     };
 
     const bytes = new TextEncoder().encode(`${JSON.stringify(written, null, 2)}\n`);
-    const result = await writeDocument(folder, file, bytes, readsAsRecord);
+
+    // **A refused write is asked about and tried again** (2026-10-03, at the user's suggestion: "ask
+    // for the permission, and then finish the save"). Asking again is only worth anything because the
+    // refusal happened *after* the check above said yes — a grant revoked between the two, a folder the
+    // browser has decided not to write to. One prompt, one retry, and then the failure is the failure.
+    //
+    // One token for both attempts, deliberately: the second attempt writes the same temporary by
+    // name, where a fresh token would leave the first attempt's temporary beside a copy of itself.
+    const token = temporaryToken();
+    let result = await writeDocument(folder, file, bytes, readsAsRecord, token);
+    if (!result.ok && result.code === 'NOT_ALLOWED' && (await askedForWrite(folder))) {
+        result = await writeDocument(folder, file, bytes, readsAsRecord, token);
+    }
+
     if (!result.ok) {
         return {
             ok: false,
@@ -526,7 +539,15 @@ export async function writeAsset(
     claimedHash: string,
 ): Promise<
     | { ok: true; path: string; size: number; mtime: number }
-    | { ok: false; code: 'NOT_AN_IMAGE' | 'HASH_MISMATCH' | 'WRITE_FAILED' }
+    | {
+          ok: false;
+          /**
+           * `NOT_ALLOWED` is separate from `WRITE_FAILED` so that a permission refusal can be
+           * *answered* — see the retry below — and so that the report the panel shows names the
+           * permission rather than the disk.
+           */
+          code: 'NOT_AN_IMAGE' | 'HASH_MISMATCH' | 'NOT_ALLOWED' | 'WRITE_FAILED';
+      }
 > {
     const fileName = baseName(name);
     if (!isImageFileName(fileName)) return { ok: false, code: 'NOT_AN_IMAGE' };
@@ -537,23 +558,41 @@ export async function writeAsset(
     const stored = storedName(fileName, digest.hash);
     const relative = `${ASSETS_DIR}/${stored}`;
 
-    try {
-        const assets = await folder.createFolder(ASSETS_DIR);
+    async function once(): Promise<
+        | { ok: true; path: string; size: number; mtime: number }
+        | { ok: false; code: 'NOT_ALLOWED' | 'WRITE_FAILED' }
+    > {
+        try {
+            const assets = await folder.createFolder(ASSETS_DIR);
 
-        // The same asset arriving twice — a save retried after a failure — is not a reason to write it
-        // again, and the name is the same string both times. `createFile` on a name that is already
-        // there hands back the file that is there rather than truncating it, so the check has to be a
-        // look before the create rather than a test of what came back.
-        const existing = await assets.file(stored);
-        if (existing === undefined) await (await assets.createFile(stored)).write(bytes);
+            // The same asset arriving twice — a save retried after a failure — is not a reason to write it
+            // again, and the name is the same string both times. `createFile` on a name that is already
+            // there hands back the file that is there rather than truncating it, so the check has to be a
+            // look before the create rather than a test of what came back.
+            const existing = await assets.file(stored);
+            if (existing === undefined) await (await assets.createFile(stored)).write(bytes);
 
-        const written = await (await assets.file(stored))?.info();
-        if (written === undefined) return { ok: false, code: 'WRITE_FAILED' };
+            const written = await (await assets.file(stored))?.info();
+            if (written === undefined) return { ok: false, code: 'WRITE_FAILED' };
 
-        return { ok: true, path: relative, size: written.size, mtime: written.lastModified };
-    } catch {
-        return { ok: false, code: 'WRITE_FAILED' };
+            return { ok: true, path: relative, size: written.size, mtime: written.lastModified };
+        } catch (error) {
+            return {
+                ok: false,
+                code: refusedForPermission(error) ? 'NOT_ALLOWED' : 'WRITE_FAILED',
+            };
+        }
     }
+
+    // The same answer the record gets, for the same reason: a picture the browser refused for
+    // permission is a picture to ask about rather than to report as unwritable. One ask, one retry,
+    // and then it is a refusal the panel names.
+    let written = await once();
+    if (!written.ok && written.code === 'NOT_ALLOWED' && (await askedForWrite(folder))) {
+        written = await once();
+    }
+
+    return written;
 }
 
 /**
@@ -631,9 +670,30 @@ async function stampOf(folder: FolderHandle, file: string): Promise<number> {
 }
 
 /** Whether this tab may write in the folder, asking if the grant is only a question. */
-async function writable(folder: FolderHandle): Promise<boolean> {
+export async function ensureWritable(folder: FolderHandle): Promise<boolean> {
     if ((await folder.permission()) === 'granted') return true;
-    return (await folder.request()) === 'granted';
+    return askedForWrite(folder);
+}
+
+/**
+ * Ask for write access, whatever the folder says the grant is.
+ *
+ * The retry's step, and separate from `ensureWritable`'s check on purpose: a browser that refuses a
+ * write is refusing *even though* `permission()` said `granted`, so asking again has to be an ask
+ * rather than another look at the same answer. Asking when the grant is already there is not a
+ * second prompt — the API answers `granted` without one — which is why this is safe to call on a
+ * failure that turns out to be about something else entirely.
+ *
+ * A `request()` that throws is an answer too: with no user gesture left, Chromium refuses to ask, and
+ * "we could not ask" and "the user said no" lead to the same place — the save reports what it could
+ * not do rather than crashing on the way.
+ */
+async function askedForWrite(folder: FolderHandle): Promise<boolean> {
+    try {
+        return (await folder.request()) === 'granted';
+    } catch {
+        return false;
+    }
 }
 
 /**

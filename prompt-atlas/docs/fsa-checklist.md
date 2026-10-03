@@ -156,6 +156,13 @@ The rest, now that the wiring has landed:
   §1's table reproduced outside the probe page — the handles in IndexedDB (`stored`/`remembered`)
   doing in the app what they did in the probe. What the same session did *not* exercise is §4's
   second and third entries: a moved folder, and the re-ask for permission on a remembered handle.
+- **A browser that has no File System Access API — owed, and cheap to run.** Firefox and Safari have
+  none of it (§5.4), and a private window of a Chromium is close enough to try the shape. What to look
+  for: **the bar above the header before anything is pressed**, naming the missing API and Chrome, and
+  **no folder entry that looks pressable** — open *and* import are both disabled, which is one more than
+  before 2026-10-03, when import stayed pressable and, pressed, did nothing at all. The browser lane
+  asserts the bar and both buttons against a stubbed `supported()`; what a real browser adds is whether
+  the sentence is the one a person reads first.
 - **The download fallback — not a measurement, and not code either.** *Found 2026-10-03, while
   answering "is any of this still worth running".* There is nothing here to measure: `src/` has no
   download path at all, so with a refused write the record stays in the tab and **there is no way to
@@ -189,3 +196,12 @@ says it was not atomic.
 - **Two tabs, one folder.** §5.4's honest limit: the second tab is not *detected*. What notices is
   the `lastModified` comparison on save, and the message says the file changed rather than blaming
   the tab.
+- **A save in a tab whose grant has gone — owed, since 2026-10-03.** A grant does not survive a session
+  (§4), so this is the ordinary state of a tab that came back to a remembered folder; it can also be
+  revoked from the browser's own panel while the tab is open. What the app must do is **ask once at the
+  click and finish the save**, and what it must not do is report one refused picture per picture — the
+  old order, where the images are written before the record and each one came back as a picture that
+  could not be written. Both halves are asserted in the logic lane (`project-session.test.ts`: the ask
+  before the work, and the retry after a refusal), and nobody has watched it in a browser. **The question
+  a run would answer: whether Chrome still shows the prompt when the click that started the save is a
+  moment behind it** — which is the gesture problem this document keeps meeting in new places.

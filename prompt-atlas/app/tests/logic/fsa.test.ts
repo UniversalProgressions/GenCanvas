@@ -156,7 +156,11 @@ describe('a save that does not', () => {
         const result = await save(fake);
 
         expect(result.ok).toBe(false);
-        expect(result.code).toBe('WRITE_FAILED');
+        // `NOT_ALLOWED` rather than `WRITE_FAILED` since 2026-10-03: a refusal the caller can answer
+        // has to be distinguishable from a disk that said no for its own reasons, because the caller
+        // is what asks the user for the permission and tries again (`project.ts`). The sentence the
+        // user reads is the same shape either way, and the detail says which.
+        expect(result.code).toBe('NOT_ALLOWED');
         expect(result.leftover).toBeUndefined();
         expect(fake.picked.text(TARGET)).toBe(OLD);
         expect(fake.picked.names()).toEqual([TARGET]);

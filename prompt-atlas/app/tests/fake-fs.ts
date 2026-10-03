@@ -82,12 +82,29 @@ export interface FakeFs {
     setPermission(state: 'granted' | 'prompt' | 'denied'): void;
     /** Make `request()` answer `denied` — the user declining to renew a grant. */
     refuseRequests(refused?: boolean): void;
+    /**
+     * Refuse the next this many writes for permission, while `permission()` still says `granted`.
+     *
+     * The grant that lapses *between* the check and the write. It is the one case the app cannot see
+     * coming — by the time the write throws, the check that would have caught it has already said yes —
+     * and the case where asking again is what saves the save, so the fake has to be able to produce it.
+     * A count rather than a flag because the interesting assertion is that the retry happened *once*.
+     */
+    refuseWrites(count?: number): void;
     /** Bump a file's `lastModified`, and replace its bytes, as another tab or an editor would. */
     touch(path: string, content?: string | Uint8Array<ArrayBuffer>): void;
     /** How many times the picker was asked. One prompt, not two (§4). */
     picks(): number;
     /** How many files were moved into place by a rename — the atomic path, counted. */
     renames(): number;
+    /**
+     * How many times write permission was *asked for* — the prompt count, as far as a folder can know.
+     *
+     * Here because "one prompt" is a claim a save makes (§4) and a file cannot be read to check: a
+     * save of thirty pictures that asks once per picture is thirty dialogs, and the difference is
+     * invisible in the result — both end with everything written.
+     */
+    requests(): number;
     /**
      * How many files were opened and read right through.
      *
@@ -133,11 +150,28 @@ export function fakeFs(options: { move?: boolean } = {}): FakeFs {
     let failure: { keep: number | undefined } | undefined;
     let permission: 'granted' | 'prompt' | 'denied' = 'granted';
     let refuse = false;
+    /** Writes to refuse for permission one at a time, by the counter `refuseWrites()` sets. */
+    let refusedWrites = 0;
     let picks = 0;
     let renames = 0;
+    let requests = 0;
     let reads = 0;
     let blobs = 0;
     const remembered: RememberedFolder[] = [];
+
+    /**
+     * The permission check every write makes before it writes.
+     *
+     * One place, so that the one-shot refusal below cannot be honoured by some writes and not others:
+     * a fake that refuses a `createFile` but lets the `write` through is a fake that models nothing.
+     */
+    function writableOrThrow(name: string): void {
+        if (refusedWrites > 0) {
+            refusedWrites -= 1;
+            throw notAllowed(name);
+        }
+        if (permission !== 'granted') throw notAllowed(name);
+    }
 
     /** A handle over one directory, given the name it answers to. */
     function open(dir: MemDir, name: string): MemoryFolder {
@@ -149,6 +183,7 @@ export function fakeFs(options: { move?: boolean } = {}): FakeFs {
             },
 
             async request() {
+                requests += 1;
                 if (refuse || permission === 'denied') return 'denied';
                 permission = 'granted';
                 return 'granted';
@@ -163,7 +198,7 @@ export function fakeFs(options: { move?: boolean } = {}): FakeFs {
             },
 
             async createFile(name) {
-                if (permission !== 'granted') throw notAllowed(name);
+                writableOrThrow(name);
 
                 const found = dir.files.get(name) ?? {
                     bytes: new Uint8Array(0) as Uint8Array<ArrayBuffer>,
@@ -181,14 +216,14 @@ export function fakeFs(options: { move?: boolean } = {}): FakeFs {
             },
 
             async createFolder(name) {
-                if (permission !== 'granted') throw notAllowed(name);
+                writableOrThrow(name);
                 const found = dir.dirs.get(name) ?? directory(name);
                 dir.dirs.set(name, found);
                 return open(found, name);
             },
 
             async remove(name) {
-                if (permission !== 'granted') throw notAllowed(name);
+                writableOrThrow(name);
                 dir.files.delete(name);
                 dir.dirs.delete(name);
             },
@@ -266,7 +301,7 @@ export function fakeFs(options: { move?: boolean } = {}): FakeFs {
             },
 
             async write(bytes) {
-                if (permission !== 'granted') throw notAllowed(name);
+                writableOrThrow(name);
 
                 if (failure !== undefined) {
                     // What the disk took before it gave up. Nothing at all when `keep` is not given,
@@ -293,7 +328,7 @@ export function fakeFs(options: { move?: boolean } = {}): FakeFs {
 
         if (options.move === true) {
             handle.move = async (into, target) => {
-                if (permission !== 'granted') throw notAllowed(name);
+                writableOrThrow(name);
 
                 const from = held.get(entry);
                 const to = parents.get(into);
@@ -402,6 +437,9 @@ export function fakeFs(options: { move?: boolean } = {}): FakeFs {
         refuseRequests(refused = true) {
             refuse = refused;
         },
+        refuseWrites(count = 1) {
+            refusedWrites = count;
+        },
         touch(path, content) {
             const found = find(root, path);
             if (found === undefined) return;
@@ -411,6 +449,7 @@ export function fakeFs(options: { move?: boolean } = {}): FakeFs {
         },
         picks: () => picks,
         renames: () => renames,
+        requests: () => requests,
         reads: () => reads,
         blobs: () => blobs,
     };

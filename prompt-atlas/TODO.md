@@ -233,10 +233,14 @@ but never a state where a gate fails.
       appearing on the first save, §3's `move()` with the **version line** it was owed, and the whole
       **drop door** — a folder on the canvas opens it with no bogus skip row, pictures still land on the
       canvas, and a lone `*.atlas.json` gets its sentence.
-      What is left is not a measurement: the **download fallback** is code that was planned and never
-      written (the third entry in the audit section above), and §4's three items — a private window, a
-      folder that moved, two tabs on one folder — have answers in the code and have never been
-      exercised. Neither decides anything today.
+      What is left is not a measurement: §4's three original items — a private window, a folder that
+      moved, two tabs on one folder — have answers in the code and have never been exercised, and the
+      same is now true of the two entries 2026-10-03 added: **a save in a tab whose grant has gone**
+      (ask once, then finish) and **a browser with no FSA at all** (the bar at load, both folder entries
+      closed). Neither decides anything today.
+      **The download fallback is no longer owed**: the user replaced it with the permission ask on
+      2026-10-03 — `local-files.md` §6 says why, and the reason is the one that made the old plan weak,
+      that a record without its pictures is not worth handing over.
 
 Then §8 of the design, which is not part of this: a service worker and a manifest, so the tool opens
 without a network and can be installed.

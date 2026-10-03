@@ -154,6 +154,71 @@ describe('saving', () => {
         expect(written.assets.map((asset) => asset.name)).toEqual(['render-0001.png']);
     });
 
+    test('a grant that has lapsed is asked for at the click, and the save finishes', async () => {
+        const fake = fakeFs();
+        const projects = session(fake);
+        await projects.open(fake.picked);
+
+        // The grant does not survive a session (§4), so a tab that comes back to a remembered folder
+        // is a tab whose next save starts without one. What must not happen is what happened before
+        // 2026-10-03: the work going image by image into a folder that refuses every write, each one
+        // reported as a picture that could not be written, and the record written afterwards.
+        fake.setPermission('prompt');
+
+        const saved = await projects.save(record(), [
+            await upload('render-0001.png', 'some bytes'),
+            await upload('render-0002.png', 'some other bytes'),
+        ]);
+
+        expect(saved).toBe(true);
+        expect(projects.refused).toEqual([]);
+        // **One ask for the whole save.** Not an attribution of which of the two places asks — the
+        // test below is about what the up-front ask buys — but a claim about the number of dialogs a
+        // save of two pictures produces, which is invisible in the result: a prompt per picture ends
+        // with the same folder written the same way.
+        expect(fake.requests()).toBe(1);
+        const written = JSON.parse(fake.picked.text(FILE) ?? '{}') as AtlasProjectRecord;
+        expect(written.assets).toHaveLength(2);
+        for (const asset of written.assets) {
+            expect(fake.picked.has(asset.path ?? '')).toBe(true);
+        }
+    });
+
+    test('a write refused for permission is asked about once, and written after that', async () => {
+        const fake = fakeFs();
+        const projects = session(fake);
+        await projects.open(fake.picked);
+
+        // The refusal that arrives **after** the check: `permission()` still says `granted` and the
+        // write throws anyway. This is the case the retry exists for, and the only one where asking
+        // again is not the same question twice.
+        fake.refuseWrites(1);
+
+        expect(await projects.save(record())).toBe(true);
+        expect(projects.notice).toBeUndefined();
+        expect(fake.picked.has(FILE)).toBe(true);
+    });
+
+    test('a grant the user declines is one permission notice, and nothing is attempted', async () => {
+        const fake = fakeFs();
+        const projects = session(fake);
+        await projects.open(fake.picked);
+
+        fake.setPermission('prompt');
+        fake.refuseRequests();
+
+        const saved = await projects.save(record(), [
+            await upload('render-0001.png', 'some bytes'),
+        ]);
+
+        expect(saved).toBe(false);
+        expect(projects.notice?.key).toBe('project.error.notAllowed');
+        // Not one refusal per picture: the answer to "this tab may not write" is not ninety-nine
+        // reports about ninety-nine pictures, and the folder is untouched — no asset, no temporary.
+        expect(projects.refused).toEqual([]);
+        expect(fake.picked.names()).toEqual([]);
+    });
+
     test('a file that changed on disk is refused, and written over only when forced', async () => {
         const fake = fakeFs();
         // A project that has been saved before: a folder with no file in it has no baseline to
@@ -205,12 +270,23 @@ describe('saving', () => {
         // Hold the first image's write so the stop lands while it is in flight. Where the loop checks
         // is *between* images: inside one would leave a file half-written, and after the last one
         // there would be nothing left to stop.
+        //
+        // **The stop is signalled from inside the first image rather than fired at the call**
+        // (2026-10-03): a save now asks for write permission before its loop, so a `stop()` issued the
+        // instant `save()` returns lands in that check instead — and the save ends before it has
+        // written anything, which is a different test than this one. The signal keeps the moment being
+        // tested the same as it was.
         let release: () => void = () => {};
         const held = new Promise<void>((resolve) => {
             release = resolve;
         });
+        let started: () => void = () => {};
+        const insideTheFirstImage = new Promise<void>((resolve) => {
+            started = resolve;
+        });
         const createFolder = fake.picked.createFolder.bind(fake.picked);
         fake.picked.createFolder = async (name) => {
+            started();
             const inner = await createFolder(name);
             return {
                 ...inner,
@@ -222,6 +298,7 @@ describe('saving', () => {
         };
 
         const saving = projects.save(record(), [first, second]);
+        await insideTheFirstImage;
         projects.stop();
         release();
 
