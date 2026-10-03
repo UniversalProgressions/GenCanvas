@@ -114,14 +114,17 @@ use. That function needs no edge, which is what lets the window work for **any**
 - several edges between the same pair → the summary alone. Which edge's note to show is not a question
   with an obvious answer yet, and this is the one place the window would have to guess (§10).
 
-## 7. What is missing, and what is a prerequisite
+## 7. What came first: the placeholder
 
-**There is no placeholder for an image whose bytes cannot be fetched.** The card renders
-`<img src={displayUrl(...)}>` and lets the browser draw its broken-image glyph; `persistence.md` calls
-that a "placeholder cover" and the word is doing more work than the code is. At 44 px that is
-survivable and the issue badge carries the meaning; at the size of this window it is not. So a real
-placeholder — a surface, an icon, the issue's own sentence — is a **prerequisite** of this feature,
-and it belongs to the sidebar and the card too.
+**Built 2026-10-03** (`c9fda73`, `e8bc339`). `AssetView` renders an image, or — when nobody can fetch
+its bytes — a surface with an outlined glyph, filling the same box the picture would have. It is told
+by two things: the mark `open`'s own report leaves behind for an asset it called `missing`, and an
+`<img>` that fails to load what it was pointed at. The two call sites are the card's cover and the
+sidebar's filmstrip, and both are asserted in the browser lane.
+
+This document used to say the browser's broken-image glyph was playing the part of a "placeholder".
+At 44 px, with an issue badge beside it, that was survivable. At the size of the window below it would
+not have been, and that is the whole reason this was a prerequisite rather than a detail.
 
 **Before this: the single image, in the sidebar.** Independent of everything above, the sidebar's
 active image can be shown at the panel's own width (≈316 px, `contain`, not `cover`), with the

@@ -201,6 +201,24 @@ after it moved down by one.
       **absent** for a bare name, because the folder a name is in is the projects root, which the app
       cannot spell. A guessed offer would open, or start, a project the user never mentioned.
 
+## Next: looking at the images
+
+Designed in `prompt-atlas/docs/comparison.md`, in three steps, smallest first. This is what comes after
+the persistence mainline: the atlas can be saved and reopened, and the next thing it cannot do is let
+you *look* at what it saved.
+
+- [x] **1. A real placeholder** — done in `c9fda73` (the state) and `e8bc339` (the rendering). An image
+      nobody can fetch shows a surface and a glyph, filling the same box a picture would, in the card
+      and the sidebar's filmstrip both. It was a prerequisite because the window below it is big enough
+      that the browser's broken-image icon stops being survivable.
+- [ ] **2. The sidebar's own image, bigger** — the panel's width (≈316 px), `contain` rather than
+      `cover`, `←`/`→` on it, and the active index remembered per node: the panel is keyed on the node
+      id, so today it resets every time another node is selected. Independent of everything below.
+- [ ] **3. The comparison window** — two halves, an image column on each outer edge, a middle column
+      carrying `compareParams` and the edge's note, independent zoom with its three honesty patches
+      (readout, mismatch line, one-click sync), and the event ownership the design lists. The six
+      browser assertions it needs are the table in §8 of the design.
+
 ## Running the toolbox
 
 Decided 2026-10-03, and not part of the mainline below because it is not persistence: in

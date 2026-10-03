@@ -511,7 +511,7 @@ parts are parsed in the browser instead, from bytes it already has.
 | Written bytes are registered as servable, so a save is readable without reopening | Confirmed 2026-10-03 |
 | Grouping is frozen in the JSON | Confirmed |
 | Collecting does not duplicate a hash that is already inside | Confirmed |
-| Missing assets become placeholders with an issue badge, never an open failure | Confirmed |
+| Missing assets become placeholders with an issue badge, never an open failure | Confirmed — the placeholder is real since 2026-10-03: `canvas/AssetView.svelte`, not the browser's broken-image glyph (`comparison.md` §7) |
 | Identity is SHA-256, computed wherever the bytes are | Confirmed 2026-10-02 |
 | Drag ↔ collect, directory import ↔ link | Confirmed |
 | An asset with no `path` is one to upload; `path` itself is proof of a home on disk | Confirmed 2026-10-02 |
