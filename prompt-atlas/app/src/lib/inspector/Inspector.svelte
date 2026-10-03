@@ -11,6 +11,8 @@
         imageIndex: number;
         onimageindex: (index: number) => void;
         onselect: (selection: AtlasSelection | null) => void;
+        /** Put the selected node beside another one, in the comparison window. */
+        oncompare: (nodeId: string) => void;
         /** The note on an edge: why this step changed. */
         onnote: (edgeId: string, note: string) => void;
         /** The note on a node itself: why it exists. */
@@ -28,6 +30,7 @@
         imageIndex,
         onimageindex,
         onselect,
+        oncompare,
         onnote,
         onnodenote,
         onpivot,
@@ -73,6 +76,7 @@
                 {imageIndex}
                 {onimageindex}
                 {onselect}
+                {oncompare}
                 onnote={(note) => onnodenote(node.id, note)}
                 onpivot={(pivot) => onpivot(node.id, pivot)}
                 ondelete={() => onnodedelete(node.id)}

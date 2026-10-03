@@ -111,6 +111,17 @@ const zh = {
   'inspector.pivotHint': '从这里换了一个大方向，不是微调',
   'inspector.nodeDelete': '删除这个节点',
 
+  'compare.action': '对照',
+  'compare.title': '对比两个节点',
+  'compare.close': '关闭',
+  'compare.choose': '这一半放哪个节点',
+  'compare.images': '这一批的图',
+  'compare.view': '图：滚轮缩放，拖动平移，← → 换同组的图',
+  'compare.fit': '回到原始大小',
+  'compare.fitLabel': '当前 ×{scale}：点一下回到 ×1',
+  'compare.mismatch': '两边缩放的倍数不同 —— 看到的大小和细节不能直接互相比',
+  'compare.sync': '同步缩放',
+
   'skipped.title': '已跳过 {count} 个文件',
   'skipped.reason.not-an-image': '不是图片',
   'skipped.reason.duplicate': '重复',
@@ -267,6 +278,19 @@ const en: Record<MessageKey, string> = {
   'inspector.pivotHint':
     'A new direction begins here, rather than a tweak of what came before',
   'inspector.nodeDelete': 'Delete this node',
+
+  'compare.action': 'Compare',
+  'compare.title': 'Comparing two nodes',
+  'compare.close': 'Close',
+  'compare.choose': 'Which node this half shows',
+  'compare.images': 'Every image in this batch',
+  'compare.view':
+    'The image: wheel to zoom, drag to pan, ← → for the rest of the batch',
+  'compare.fit': 'Back to the fitted size',
+  'compare.fitLabel': 'Currently ×{scale}: click to go back to ×1',
+  'compare.mismatch':
+    'The two sides are zoomed differently — what you see of each is not directly comparable',
+  'compare.sync': 'Match zoom',
 
   'skipped.title': 'Skipped {count} file(s)',
   'skipped.reason.not-an-image': 'not an image',

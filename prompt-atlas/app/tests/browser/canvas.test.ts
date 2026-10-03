@@ -397,6 +397,7 @@ describe('the sidebar filmstrip', () => {
         onnote: () => {},
         onpivot: () => {},
         ondelete: () => {},
+        oncompare: () => {},
       },
     });
     flushSync();

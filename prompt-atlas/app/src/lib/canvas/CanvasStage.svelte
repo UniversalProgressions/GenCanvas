@@ -43,6 +43,14 @@
         edges: AtlasEdge[];
         onskipped: (files: SkippedFile[]) => void;
         onselect: (selection: AtlasSelection | null) => void;
+        /**
+         * Whether the keyboard may delete the selected node.
+         *
+         * Off while the comparison window is open: its two keys are bound to `window` and its guard
+         * spares only inputs, textareas, selects and contenteditable elements, and the window is none
+         * of those — so a `Delete` aimed at nothing would take the node being looked at with it.
+         */
+        canDelete?: boolean;
     }
 
     let {
@@ -50,6 +58,7 @@
         edges = $bindable([]),
         onskipped,
         onselect,
+        canDelete = true,
     }: Props = $props();
 
     const nodeTypes = { [NODE_TYPE_GENERATION]: GenerationNode };
@@ -404,8 +413,8 @@
            default is Backspace alone. Both keys are wanted: on a Mac the key
            labelled Delete sends Backspace, on a PC it sends Delete. Keystrokes in
            the note fields are ignored (`isInputDOMNode`), so this cannot eat a
-           character instead of the node. */
-        deleteKey={["Backspace", "Delete"]}
+           character instead of the node. `null` turns both off — see `canDelete`. */
+        deleteKey={canDelete ? ["Backspace", "Delete"] : null}
     >
         <Background />
         <Controls />

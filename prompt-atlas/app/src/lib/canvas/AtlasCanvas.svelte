@@ -13,6 +13,8 @@
         edges: AtlasEdge[];
         onskipped: (files: SkippedFile[]) => void;
         onselect: (selection: AtlasSelection | null) => void;
+        /** Forwarded to the stage, which is where the deleting keys are bound. */
+        canDelete?: boolean;
     }
 
     let {
@@ -20,6 +22,7 @@
         edges = $bindable([]),
         onskipped,
         onselect,
+        canDelete = true,
     }: Props = $props();
 
     let stage = $state<ReturnType<typeof CanvasStage>>();
@@ -67,5 +70,6 @@
         bind:edges
         {onskipped}
         {onselect}
+        {canDelete}
     />
 </SvelteFlowProvider>

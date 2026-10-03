@@ -15,6 +15,7 @@
         DirectorySource,
     } from "./lib/directory-source";
     import { housekeeping } from "./lib/housekeeping";
+    import CompareWindow from "./lib/compare/CompareWindow.svelte";
     import { i18n, setLocale, t } from "./lib/i18n/index.svelte";
     import type { MessageKey } from "./lib/i18n/messages";
     import { formatBytes } from "./lib/inspector/format";
@@ -180,6 +181,7 @@
         edges = [];
         skipped = [];
         selection = null;
+        compare = undefined;
     }
 
     /**
@@ -257,6 +259,9 @@
         collecting = false;
         removing = [];
         indices = {};
+        // And so does the window: it is about two nodes of the graph that is going away, and a slot
+        // left pointing at a node id that is no longer in the graph has no image to show.
+        compare = undefined;
         // Written down now that it worked rather than when it was asked for — a path that failed is
         // not one to offer again. This is what a reload reopens from; there is nowhere else.
         remember(path, projects.project?.record.name ?? path);
@@ -314,6 +319,32 @@
      * looking at, not the first one again. Keyed by node id, and forgotten when the node goes.
      */
     let indices = $state<Record<string, number>>({});
+
+    /**
+     * The comparison window: which two nodes it is looking at, and which image of each.
+     *
+     * In the shell rather than in the sidebar because it covers the canvas, and covering the canvas
+     * is what turns the canvas's delete keys off (`canDelete` below) — a fact the canvas has to hear
+     * about, so the shell is the lowest place it can live.
+     */
+    let compare = $state<{
+        left: { nodeId: string; index: number };
+        right: { nodeId: string; index: number };
+    }>();
+
+    /**
+     * Open the window on the node being inspected and one of its neighbours.
+     *
+     * Both halves start on the image the sidebar is showing for them, because "compare *this* picture
+     * with that node" is the request — starting again at the first image of each batch would throw
+     * away the one thing the user had just chosen.
+     */
+    function compareWith(here: string, otherId: string) {
+        compare = {
+            left: { nodeId: here, index: indices[here] ?? 0 },
+            right: { nodeId: otherId, index: indices[otherId] ?? 0 },
+        };
+    }
 
     /**
      * The record as the canvas currently has it.
@@ -729,6 +760,7 @@
                 bind:this={canvas}
                 bind:nodes
                 bind:edges
+                canDelete={compare === undefined}
                 onskipped={handleSkipped}
                 onselect={(next) => (selection = next)}
             />
@@ -744,6 +776,7 @@
                 onimageindex={(index) =>
                     (indices = { ...indices, [selected]: index })}
                 onselect={(next) => (selection = next)}
+                oncompare={(otherId) => compareWith(selected, otherId)}
                 onnote={handleNote}
                 onnodenote={handleNodeNote}
                 onpivot={handleNodePivot}
@@ -890,6 +923,22 @@
                 {/each}
             </ul>
         </aside>
+    {/if}
+
+    {#if compare}
+        <!--
+            The window, last in the markup and fixed over everything. It owns its own slots, indices
+            and transforms once it is open: the shell is what decides that it *is* open and which two
+            nodes it starts on, and nothing beyond that has any business in here.
+        -->
+        <CompareWindow
+            left={compare.left}
+            right={compare.right}
+            {nodes}
+            {edges}
+            {indices}
+            onclose={() => (compare = undefined)}
+        />
     {/if}
 </div>
 

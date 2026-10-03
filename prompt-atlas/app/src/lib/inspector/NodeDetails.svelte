@@ -36,6 +36,13 @@
         onnote: (note: string) => void;
         onpivot: (pivot: boolean) => void;
         ondelete: () => void;
+        /**
+         * Put this node beside another one, image by image.
+         *
+         * The other node's id rather than the edge's: the window is about two batches, and an edge is
+         * only how the user got to the second one — which is why it works for any pair at all.
+         */
+        oncompare: (nodeId: string) => void;
     }
 
     let {
@@ -48,6 +55,7 @@
         onnote,
         onpivot,
         ondelete,
+        oncompare,
     }: Props = $props();
 
     const batch = $derived(node.data.batch);
@@ -177,10 +185,13 @@
         const count = batch.images.length;
         if (count === 0) return;
 
-        onimageindex((currentIndex + delta + count) % count);    }
+        onimageindex((currentIndex + delta + count) % count);
+    }
 
     interface ContextRow {
         edgeId: string;
+        /** The node at the other end, which is what the comparison window opens on. */
+        otherId: string;
         otherName: string;
         note: string;
         summary: string;
@@ -202,6 +213,7 @@
                 const other = nodes.find((item) => item.id === pickOther(edge));
                 return {
                     edgeId: edge.id,
+                    otherId: pickOther(edge),
                     otherName: other?.data.batch.images[0]?.asset.name ?? "?",
                     note: edge.data?.note?.trim() ?? "",
                     summary: summarizeComparison(
@@ -356,28 +368,48 @@
         {#if context.incoming.length > 0}
             <span class="group-title">{t("inspector.incoming")}</span>
             {#each context.incoming as row (row.edgeId)}
-                <button
-                    class="context"
-                    onclick={() => onselect({ kind: "edge", id: row.edgeId })}
-                >
-                    <span class="other">{row.otherName}</span>
-                    {#if row.note}<span class="note">{row.note}</span>{/if}
-                    <span class="summary">{row.summary}</span>
-                </button>
+                <!--
+                    Two buttons, not one inside the other: selecting the step and putting the two
+                    nodes side by side are different things, and a button cannot contain a button.
+                -->
+                <div class="context">
+                    <button
+                        class="row"
+                        onclick={() =>
+                            onselect({ kind: "edge", id: row.edgeId })}
+                    >
+                        <span class="other">{row.otherName}</span>
+                        {#if row.note}<span class="note">{row.note}</span>{/if}
+                        <span class="summary">{row.summary}</span>
+                    </button>
+                    <button
+                        class="compare"
+                        onclick={() => oncompare(row.otherId)}
+                        >{t("compare.action")}</button
+                    >
+                </div>
             {/each}
         {/if}
 
         {#if context.outgoing.length > 0}
             <span class="group-title">{t("inspector.outgoing")}</span>
             {#each context.outgoing as row (row.edgeId)}
-                <button
-                    class="context"
-                    onclick={() => onselect({ kind: "edge", id: row.edgeId })}
-                >
-                    <span class="other">{row.otherName}</span>
-                    {#if row.note}<span class="note">{row.note}</span>{/if}
-                    <span class="summary">{row.summary}</span>
-                </button>
+                <div class="context">
+                    <button
+                        class="row"
+                        onclick={() =>
+                            onselect({ kind: "edge", id: row.edgeId })}
+                    >
+                        <span class="other">{row.otherName}</span>
+                        {#if row.note}<span class="note">{row.note}</span>{/if}
+                        <span class="summary">{row.summary}</span>
+                    </button>
+                    <button
+                        class="compare"
+                        onclick={() => oncompare(row.otherId)}
+                        >{t("compare.action")}</button
+                    >
+                </div>
             {/each}
         {/if}
     {/if}
@@ -567,18 +599,45 @@
 
     .context {
         display: flex;
+        align-items: stretch;
+        gap: 4px;
+    }
+
+    .context .row {
+        display: flex;
+        flex: 1 1 auto;
         flex-direction: column;
         gap: 2px;
+        min-width: 0;
         padding: 5px 7px;
         border: 1px solid var(--border);
         border-radius: 7px;
         background: var(--surface-2);
+        color: inherit;
+        font: inherit;
         text-align: left;
         cursor: pointer;
     }
 
-    .context:hover {
+    .context .row:hover {
         border-color: var(--accent);
+    }
+
+    .compare {
+        align-self: flex-start;
+        padding: 4px 6px;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        background: var(--surface);
+        color: var(--text-dim);
+        font: inherit;
+        font-size: 11px;
+        cursor: pointer;
+    }
+
+    .compare:hover {
+        border-color: var(--accent);
+        color: var(--text);
     }
 
     .other {
