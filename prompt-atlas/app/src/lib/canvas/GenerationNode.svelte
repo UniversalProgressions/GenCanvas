@@ -4,13 +4,16 @@
     import { softwareLabels } from "prompt-atlas-shared";
     import { t } from "../i18n/index.svelte";
     import AssetView from "./AssetView.svelte";
+    import { coverImage } from "./cover";
     import { issueDetail, issueLabel, issueTone } from "./issues";
     import type { AtlasNode } from "./types";
 
     let { data, selected }: NodeProps<AtlasNode> = $props();
 
     const batch = $derived(data.batch);
-    const cover = $derived(batch.images[0]);
+    // The pinned image, or the first: one function, because four places label a node with a picture
+    // and four answers would eventually disagree.
+    const cover = $derived(coverImage(data));
     const softwareLabel = $derived(
         batch.software ? softwareLabels[batch.software] : undefined,
     );

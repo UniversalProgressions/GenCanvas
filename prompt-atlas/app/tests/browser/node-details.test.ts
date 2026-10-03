@@ -31,11 +31,11 @@ function pixelPngBytes(): Uint8Array<ArrayBuffer> {
 }
 
 /** An image the browser has the bytes for: it loads, and there is nothing to fetch. */
-function loadedImage(): AtlasImage {
-  const name = 'loaded.png';
+function loadedImage(hash = 'loaded'): AtlasImage {
+  const name = `${hash}.png`;
   const image: AtlasImage = {
-    id: 'loaded',
-    asset: { hash: 'loaded', name, size: 1024 },
+    id: `loaded-${hash}`,
+    asset: { hash, name, size: 1024 },
     metadata: { status: 'no-metadata', container: 'png' },
   };
   ownLocal(image, new File([pixelPngBytes()], name, { type: 'image/png' }));
@@ -119,6 +119,7 @@ function mountPanel(node: AtlasNode): void {
       onpivot: () => {},
       ondelete: () => {},
       onnodedelete: () => {},
+      oncover: () => {},
     },
   });
   flushSync();
@@ -279,5 +280,104 @@ describe('the node panel', () => {
     await expect
       .poll(() => picture()!.inside?.tagName.toLowerCase())
       .toBe('span');
+  });
+});
+
+describe('the pin', () => {
+  /** The panel with a spy on the pin, which is the only thing these three assert about. */
+  function mountWithPin(node: AtlasNode): { pinned: string[]; setIndex: (index: number) => void } {
+    const pinned: string[] = [];
+    let index = 0;
+
+    window.scrollTo(0, 0);
+    host = document.createElement('div');
+    host.style.display = 'flex';
+    host.style.width = '1200px';
+    host.style.height = '800px';
+    document.body.append(host);
+
+    // Remounted on every step through the batch, because the index is the shell's in the real app and
+    // this stand-in has to behave the same way for the button's state to mean anything.
+    const show = (next: number) => {
+      if (mounted) unmount(mounted);
+      index = next;
+      mounted = mount(Inspector, {
+        target: host!,
+        props: {
+          selection: { kind: 'node', id: node.id },
+          nodes: [node],
+          edges: [],
+          imageIndex: index,
+          onimageindex: show,
+          onselect: () => {},
+          oncompare: () => {},
+          onnote: () => {},
+          onnodenote: () => {},
+          onpivot: () => {},
+          ondelete: () => {},
+          onnodedelete: () => {},
+          oncover: (hash) => {
+            pinned.push(hash);
+            // The real thing writes the pin into the node's data and the canvas re-renders; without
+            // this the fixture would assert against a state it had never entered, and the whole mark
+            // assertion below would be checking a default.
+            node.data.cover = hash;
+            show(index);
+          },
+        },
+      });
+      flushSync();
+    };
+
+    show(0);
+    return { pinned, setIndex: show };
+  }
+
+  const pinButton = () =>
+    document.querySelector<HTMLButtonElement>('.inspector .pin');
+
+  test('is absent when the batch has one image, because nothing can change', () => {
+    mountWithPin(nodeOf('single', { images: [loadedImage()] }));
+
+    expect(pinButton()).toBeNull();
+  });
+
+  test('is disabled on the image that is already the cover', () => {
+    // Index 0 with no pin is the implicit cover, and the button says so rather than offering to pin
+    // what is already true — a control whose click changes nothing is a lie about the state.
+    const three = nodeOf('three', {
+      images: [loadedImage('one'), loadedImage('two'), loadedImage('three')],
+    });
+    const { setIndex } = mountWithPin(three);
+
+    expect(pinButton()?.disabled).toBe(true);
+
+    setIndex(1);
+    expect(pinButton()?.disabled).toBe(false);
+  });
+
+  test('hands over the hash of the image on screen, and marks it after that', () => {
+    const three = nodeOf('three', {
+      images: [loadedImage('one'), loadedImage('two'), loadedImage('three')],
+    });
+    const { pinned, setIndex } = mountWithPin(three);
+
+    setIndex(2);
+    pinButton()!.click();
+    flushSync();
+
+    const hashes = three.data.batch.images.map((image) => image.asset.hash);
+    expect(pinned).toEqual([hashes[2]]);
+    // The panel was told to show the same image again, which is what the shell does when the node
+    // object it holds changes.
+    expect(pinButton()?.disabled).toBe(true);
+
+    // The mark follows the pin, which is the half of the control you can see without clicking:
+    // exactly one thumbnail wears it, and it is the one that was pinned.
+    const marked = [
+      ...document.querySelectorAll<HTMLElement>('.inspector .thumb.cover'),
+    ];
+    expect(marked).toHaveLength(1);
+    expect(marked[0]?.title).toBe(three.data.batch.images[2]!.asset.name);
   });
 });

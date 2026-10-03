@@ -398,6 +398,7 @@ describe('the sidebar filmstrip', () => {
         onpivot: () => {},
         ondelete: () => {},
         oncompare: () => {},
+        oncover: () => {},
       },
     });
     flushSync();
@@ -492,6 +493,61 @@ describe('the sidebar filmstrip', () => {
     // spares inputs, textareas and contenteditable elements — this div is none of those. Without the
     // stopPropagation in `NodeDetails`, the node this picture belongs to is gone.
     expect(document.querySelectorAll('.svelte-flow__node')).toHaveLength(1);
+  });
+
+  test('a pinned image is the one the card shows', async () => {
+    // The whole path, through the real control: walk to the second image, pin it, and the card on the
+    // canvas changes. `covers.md` §8's first row — the mutation it has to catch is a card that still
+    // reads `batch.images[0]`, which is what it did until this existed.
+    const batch = await openSidebarWith(3);
+    /*
+     * What the cover names, rather than its `src`: these are scanned images and this lane has no
+     * server, so the bytes are a route that 404s and `AssetView` replaces the picture with the
+     * placeholder — which carries the same name in its `title`. Either answer proves the same claim,
+     * and this one cannot be defeated by the fixture's own success at fetching.
+     *
+     * `startsWith` because the placeholder's title is the name plus why it is not a picture.
+     */
+    const coverName = () =>
+      document
+        .querySelector('.svelte-flow__node .cover [title]')
+        ?.getAttribute('title') ?? '';
+    const shown = () =>
+      document.querySelector('.inspector .file .name')?.textContent?.trim() ?? '';
+
+    /** Whether the cover is showing the image with this name. `startsWith` for the placeholder's tail. */
+    const coverIs = (name: string) => coverName().startsWith(name);
+
+    expect(
+      coverIs(batch.images[0]!.asset.name),
+      `the cover shows ${coverName()}`,
+    ).toBe(true);
+    expect(coverIs(batch.images[1]!.asset.name)).toBe(false);
+
+    await userEvent.click(
+      document.querySelector<HTMLElement>('.inspector .main')!,
+    );
+    await userEvent.keyboard('{ArrowRight}');
+    await expect.poll(shown).toBe(batch.images[1]!.asset.name);
+
+    await userEvent.click(document.querySelector<HTMLElement>('.inspector .pin')!);
+    flushSync();
+
+    await expect
+      .poll(() => coverIs(batch.images[1]!.asset.name))
+      .toBe(true);
+
+    // And the control now says so instead of offering to pin what is already true. A button that
+    // still said "use this image as the cover" would be claiming the pin had not happened.
+    expect(
+      document.querySelector<HTMLButtonElement>('.inspector .pin')!.disabled,
+    ).toBe(true);
+
+    // The batch itself is untouched: a pin chooses among the images a node has, it does not reorder
+    // them, which is what the filmstrip would show.
+    expect(
+      document.querySelectorAll('.inspector .thumb'),
+    ).toHaveLength(3);
   });
 
   test('remembers which image of which node you were looking at', async () => {

@@ -1,5 +1,6 @@
 <script lang="ts">
     import { compareParams } from "prompt-atlas-shared";
+    import { coverImage } from "../canvas/cover";
     import type { AtlasEdge, AtlasNode, AtlasSelection } from "../canvas/types";
     import { t } from "../i18n/index.svelte";
     import DiffView from "./DiffView.svelte";
@@ -21,7 +22,9 @@
     );
 
     function nameOf(node: AtlasNode | undefined): string {
-        return node?.data.batch.images[0]?.asset.name ?? "?";
+        // The node's cover, not its first image: this button names a *node*, and the card that opens
+        // when it is clicked shows the cover.
+        return (node ? coverImage(node.data) : undefined)?.asset.name ?? "?";
     }
 </script>
 

@@ -110,6 +110,9 @@ const zh = {
   'inspector.pivot': '转折点',
   'inspector.pivotHint': '从这里换了一个大方向，不是微调',
   'inspector.nodeDelete': '删除这个节点',
+  'inspector.cover': '用这张做封面',
+  'inspector.coverIs': '这张就是封面',
+  'inspector.coverHint': '封面就是画布上代表这个节点的那张图',
 
   'compare.action': '对照',
   'compare.title': '对比两个节点',
@@ -278,6 +281,10 @@ const en: Record<MessageKey, string> = {
   'inspector.pivotHint':
     'A new direction begins here, rather than a tweak of what came before',
   'inspector.nodeDelete': 'Delete this node',
+  'inspector.cover': 'Use this image as the cover',
+  'inspector.coverIs': 'This image is the cover',
+  'inspector.coverHint':
+    'The cover is the image that stands for this node on the canvas',
 
   'compare.action': 'Compare',
   'compare.title': 'Comparing two nodes',

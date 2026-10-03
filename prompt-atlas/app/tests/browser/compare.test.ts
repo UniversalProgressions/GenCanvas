@@ -11,6 +11,7 @@ import {
   type AtlasNode,
 } from '../../src/lib/canvas/types';
 import CompareWindow from '../../src/lib/compare/CompareWindow.svelte';
+import EdgeDetails from '../../src/lib/inspector/EdgeDetails.svelte';
 import NodeDetails from '../../src/lib/inspector/NodeDetails.svelte';
 
 /**
@@ -53,7 +54,11 @@ function makeImage(batchId: string, index: number): AtlasImage {
   return image;
 }
 
-function makeNode(id: string, imageCount: number): AtlasNode {
+function makeNode(
+  id: string,
+  imageCount: number,
+  cover?: string,
+): AtlasNode {
   const batch: AtlasBatch = {
     id,
     software: 'comfyui',
@@ -67,7 +72,7 @@ function makeNode(id: string, imageCount: number): AtlasNode {
     id,
     type: NODE_TYPE_GENERATION,
     position: { x: 0, y: 0 },
-    data: { batch },
+    data: { batch, cover },
   };
 }
 
@@ -430,6 +435,7 @@ describe('the way in', () => {
           onpivot: () => {},
           ondelete: () => {},
           oncompare: (nodeId) => sinks.compared.push(nodeId),
+          oncover: () => {},
         },
       }),
     );
@@ -470,5 +476,67 @@ describe('the way in', () => {
 
     expect(sinks.selected).toEqual(['b-a']);
     expect(sinks.compared).toEqual([]);
+  });
+
+  test('names a neighbour by its cover, not by its first image', async () => {
+    // `covers.md` §5: four places label a node with one of its images, and a card showing one picture
+    // while the sidebar names another is worse than having no pin at all. The pin here is the second
+    // image, so a site still reading `images[0]` fails rather than agrees.
+    const pinned = makeNode('b', 3, 'b-2');
+    const sinks = { selected: [] as string[], compared: [] as string[] };
+
+    mountSidebar([makeNode('a', 2), pinned], [makeEdge('b', 'a')], sinks);
+    flushSync();
+
+    // The edge is b → a, so the row this panel draws is the neighbour b.
+    expect(
+      document.querySelector('.context .other')?.textContent?.trim(),
+    ).toBe('b-2.png');
+  });
+});
+
+describe('the cover as a name', () => {
+  test('is what the comparison window calls a node in its picker', () => {
+    mountWindow({
+      nodes: [makeNode('a', 3, 'a-1'), makeNode('b', 2)],
+      left: { nodeId: 'a', index: 0 },
+      right: { nodeId: 'b', index: 0 },
+    });
+
+    // One select per half, and each one lists every node — so this is the first half's, and the four
+    // options are the two nodes twice.
+    const options = [
+      ...document.querySelectorAll<HTMLOptionElement>(
+        '.window select',
+      )[0]!.querySelectorAll('option'),
+    ].map((option) => option.textContent?.trim());
+
+    expect(options).toEqual(['a-1.png', 'b-0.png']);
+  });
+
+  test('is what an edge calls the node at each end', () => {
+    // The fourth site, and the one with no image on it: these two buttons name nodes, and the card
+    // that appears when either is clicked shows the cover.
+    const target = makeHost();
+    mounted.push(
+      mount(EdgeDetails, {
+        target,
+        props: {
+          edge: makeEdge('a', 'b'),
+          nodes: [makeNode('a', 3, 'a-2'), makeNode('b', 2)],
+          onselect: () => {},
+          onnote: () => {},
+          ondelete: () => {},
+        },
+      }),
+    );
+    flushSync();
+
+    const ends = [
+      ...document.querySelectorAll<HTMLElement>('.endpoint'),
+    ].map((end) => end.textContent?.trim());
+
+    expect(ends).toContain('a-2.png');
+    expect(ends).toContain('b-0.png');
   });
 });

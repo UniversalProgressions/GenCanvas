@@ -18,6 +18,8 @@
         /** The note on a node itself: why it exists. */
         onnodenote: (nodeId: string, note: string) => void;
         onpivot: (nodeId: string, pivot: boolean) => void;
+        /** Pin one of a node's images as its cover: the image the card and the sidebar name it by. */
+        oncover: (nodeId: string, hash: string) => void;
         ondelete: (edgeId: string) => void;
         /** The node itself, along with every edge that touched it. */
         onnodedelete: (nodeId: string) => void;
@@ -34,6 +36,7 @@
         onnote,
         onnodenote,
         onpivot,
+        oncover,
         ondelete,
         onnodedelete,
     }: Props = $props();
@@ -79,6 +82,7 @@
                 {oncompare}
                 onnote={(note) => onnodenote(node.id, note)}
                 onpivot={(pivot) => onpivot(node.id, pivot)}
+                oncover={(hash) => oncover(node.id, hash)}
                 ondelete={() => onnodedelete(node.id)}
             />
         </aside>

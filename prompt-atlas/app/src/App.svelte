@@ -145,6 +145,21 @@
         );
     }
 
+    /**
+     * Pin one of a node's images as its cover.
+     *
+     * The hash, not an index: `covers.md` §2 — the batch's order is the record's, and an index would be
+     * a promise about it that nothing else in the format makes. Spreading `data` keeps `batch`'s
+     * identity, as the note and pivot handlers do, or every image in the card would be re-derived.
+     */
+    function handleNodeCover(nodeId: string, cover: string) {
+        nodes = nodes.map((node) =>
+            node.id === nodeId
+                ? { ...node, data: { ...node.data, cover } }
+                : node,
+        );
+    }
+
     function handleDeleteEdge(edgeId: string) {
         edges = edges.filter((edge) => edge.id !== edgeId);
         selection = null;
@@ -780,6 +795,7 @@
                 onnote={handleNote}
                 onnodenote={handleNodeNote}
                 onpivot={handleNodePivot}
+                oncover={handleNodeCover}
                 ondelete={handleDeleteEdge}
                 onnodedelete={handleDeleteNode}
             />

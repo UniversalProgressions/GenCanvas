@@ -9,6 +9,7 @@
     import { summarizeComparison } from "../canvas/comparison";
     import AssetView from "../canvas/AssetView.svelte";
     import { localFile } from "../canvas/assets";
+    import { coverImage } from "../canvas/cover";
     import { formatSeeds } from "../canvas/ingest";
     import { issueDetail, issueLabel, issueTone } from "../canvas/issues";
     import type { AtlasEdge, AtlasNode, AtlasSelection } from "../canvas/types";
@@ -43,6 +44,11 @@
          * only how the user got to the second one — which is why it works for any pair at all.
          */
         oncompare: (nodeId: string) => void;
+        /**
+         * Pin an image as this node's cover: the one the card and everything that names the node
+         * shows. An asset hash, which is what the record stores — see `covers.md`.
+         */
+        oncover: (hash: string) => void;
     }
 
     let {
@@ -56,6 +62,7 @@
         onpivot,
         ondelete,
         oncompare,
+        oncover,
     }: Props = $props();
 
     const batch = $derived(node.data.batch);
@@ -71,6 +78,15 @@
     const currentIndex = $derived(imageIndex);
 
     const image = $derived(batch.images[currentIndex] ?? batch.images[0]);
+
+    /**
+     * Which image is the cover, whether or not anybody pinned it.
+     *
+     * The implicit answer — the first image — is the cover too, and saying so is the honest thing: the
+     * card really is showing it, and the control below says "this is already the cover" rather than
+     * offering to pin what is already true.
+     */
+    const coverHash = $derived(coverImage(node.data)?.asset.hash);
 
     /**
      * Whether the browser holds this image's bytes.
@@ -214,7 +230,10 @@
                 return {
                     edgeId: edge.id,
                     otherId: pickOther(edge),
-                    otherName: other?.data.batch.images[0]?.asset.name ?? "?",
+                    // The neighbour's cover, not its first image: this names a node, and the card
+                    // that the comparison window and the canvas both show is the cover.
+                    otherName: (other ? coverImage(other.data) : undefined)?.asset
+                        .name ?? "?",
                     note: edge.data?.note?.trim() ?? "",
                     summary: summarizeComparison(
                         compareParams(
@@ -309,6 +328,27 @@
     </div>
 {/if}
 
+{#if image && batch.images.length > 1}
+    <!--
+        The pin, where the choice is being made: the image on screen is the one you want to stand for
+        the node. Absent for a batch of one, because nothing can change; disabled on the image that is
+        already the cover — which includes the implicit first image — so the state reads as a state
+        rather than as a missing button. `covers.md` §6.
+    -->
+    <div class="field">
+        <button
+            class="pin"
+            disabled={image.asset.hash === coverHash}
+            onclick={() => oncover(image.asset.hash)}
+        >
+            {image.asset.hash === coverHash
+                ? t("inspector.coverIs")
+                : t("inspector.cover")}
+        </button>
+        <p class="hint">{t("inspector.coverHint")}</p>
+    </div>
+{/if}
+
 {#if batch.images.length > 1}
     <div class="field">
         <span class="subtitle">{t("inspector.images")}</span>
@@ -317,6 +357,7 @@
                 <button
                     class="thumb"
                     class:active={index === currentIndex}
+                    class:cover={item.asset.hash === coverHash}
                     onclick={() => onimageindex(index)}
                     title={item.asset.name}
                 >
@@ -573,6 +614,8 @@
 
     .thumb {
         padding: 0;
+        /* The cover's mark is positioned against this. */
+        position: relative;
         width: 44px;
         height: 44px;
         border: 1px solid var(--border);
@@ -580,6 +623,42 @@
         overflow: hidden;
         background: var(--surface-2);
         cursor: pointer;
+    }
+
+    /*
+        Which thumbnail is the cover, without having to click anything to find out. A dot rather than a
+        border, because the border is already saying which image is on screen.
+    */
+    .thumb.cover::after {
+        content: "";
+        position: absolute;
+        right: 2px;
+        bottom: 2px;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--accent);
+        box-shadow: 0 0 0 1px var(--surface);
+    }
+
+    .pin {
+        padding: 4px 8px;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        background: var(--surface-2);
+        color: var(--text);
+        font: inherit;
+        font-size: 12px;
+        cursor: pointer;
+    }
+
+    .pin:hover:not(:disabled) {
+        border-color: var(--accent);
+    }
+
+    .pin:disabled {
+        color: var(--text-dim);
+        cursor: default;
     }
 
     .thumb.active {

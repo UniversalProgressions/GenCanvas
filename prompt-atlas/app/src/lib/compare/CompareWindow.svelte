@@ -3,6 +3,7 @@
     import { untrack } from "svelte";
     import AssetView from "../canvas/AssetView.svelte";
     import { summarizeComparison } from "../canvas/comparison";
+    import { coverImage } from "../canvas/cover";
     import type { AtlasEdge, AtlasNode } from "../canvas/types";
     import { t } from "../i18n/index.svelte";
     import {
@@ -89,7 +90,8 @@
      * click on "Anima_00003.png" lands in a window that also says "Anima_00003.png".
      */
     function nameOf(node: AtlasNode): string {
-        return node.data.batch.images[0]?.asset.name ?? node.id;
+        // The node's cover, so the picker names a node the way the card and the sidebar do.
+        return coverImage(node.data)?.asset.name ?? node.id;
     }
 
     /** Pure and derived, so a swap to another node reads the new batch's parameters immediately. */
