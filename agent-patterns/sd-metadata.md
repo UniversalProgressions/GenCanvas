@@ -126,6 +126,12 @@ our own A1111 infotext parser or ComfyUI graph walker.**
 
 ### Gotchas
 
+- **`sampling` itself is optional, and a parser can leave it out entirely.** The type declares
+  `sampling?: SamplingSettings`, and the ComfyUI parser returns `undefined` for a workflow it cannot
+  name a sampler in. Anything downstream that treats `params.sampling` as a section that exists will
+  throw on real files — and the throw lands wherever it is read, which in this app was inside a
+  component's render, taking the panel with it.
+
 - **A1111 `Denoising strength` is not `sampling.denoise`.** For the WebUI family it
   is parsed into `hires.denoise`. `sampling.denoise` is ComfyUI-only.
 - Keys are **renamed, not passed through**: `CFG scale` → `sampling.cfg`,

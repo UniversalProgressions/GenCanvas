@@ -1,7 +1,7 @@
 # Prompt Atlas — persistence
 
 How a project is saved, opened, and kept consistent with the files on disk.
-Agreed 2026-10-02. Nothing in the app talks to the backend yet; asset identity is
+Agreed 2026-10-02. Nothing in the app talked to the backend yet when this was written; asset identity is
 the one part built so far (`shared/src/atlas/hash.ts`).
 
 The backend is `prompt-atlas-server`. It is needed because a page cannot read or
@@ -487,7 +487,7 @@ in `docs/api-wiring.md`, which is written to be reused by the next tool.
 
 | In the JSON | Parsed on open |
 | --- | --- |
-| Nodes: id, position, note, `pivot`, **image hashes** | Parameters (every field), prompts, software, seeds |
+| Nodes: id, position, note, `pivot`, **image hashes**, the cover hash | Parameters (every field), prompts, software, seeds |
 | Edges: id, endpoints, note | Issues (no parameters / unsupported format / unverified batch / parameters differ …) |
 | Assets: hash, path, original name, size, mtime | Prompt tags, and every edge's parameter diff |
 | `root`, `version`, `savedAt`, viewport | |

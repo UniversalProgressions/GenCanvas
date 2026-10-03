@@ -4,7 +4,7 @@
   // so the extension is pointed at the same runtime: the view and the command agree, or neither works.
   //
   // Deliberately NOT VS Code's own bundled node (`~/.vscode-server/bin/<hash>/node`, v24 here).
-  // Measured: it runs the browser lane green but fails 15 of the logic lane's 134, because the
+  // Measured: it runs the browser lane green but fails 15 of the logic lane's tests (134 of them when this was measured — the lane has grown), because the
   // client/directory/project-api tests drive the real server in-process and the server uses `Bun.env`.
   // That would be fifteen red X's for tests that pass. Path is absolute because nothing guarantees the
   // extension host inherits a shell's PATH; if the view stays empty, Output → "Vitest" says what it tried.

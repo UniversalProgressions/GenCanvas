@@ -207,7 +207,7 @@ What the wheel mutations *do* hit is the page scrolling underneath the window, a
 | A column of one image is still a column | Confirmed 2026-10-03 — it shows the batch size and keeps the layout stable |
 | No pairing across the halves | Confirmed 2026-10-03 — image *i* of two different recipes has no shared meaning |
 | The canvas's delete keys are off while the window is open | Confirmed 2026-10-03 — the library's input guard does not cover this window |
-| Pinning a cover (which image represents a node on the canvas) is a separate decision | Confirmed 2026-10-03 — it changes the project file, so it gets its own step and its own reasoning; designed in `covers.md` |
+| Pinning a cover (which image represents a node on the canvas) is a separate decision | Confirmed 2026-10-03 — it changes the project file, so it gets its own step and its own reasoning; designed and built in `covers.md` |
 | `←`/`→` wraps at the ends of a column | Confirmed 2026-10-03 — the list is short and both ends are in sight, decided while building the sidebar's image |
 | The overlay is dismissed by `Esc` alone; a click on the backdrop does nothing | Confirmed 2026-10-03 — a click is easy to do by accident, and what it costs is the position of two transforms |
 | The window has a content-driven minimum width and scrolls below it | Confirmed 2026-10-03 — measured: following a 414px viewport gave each picture 7px |

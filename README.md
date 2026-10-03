@@ -27,6 +27,9 @@ can be picked up again.
 | Projects | `New`, `Open…` and `Save` in the header. A project is a `*.atlas.json` beside the images it uses; reopening one restores the nodes, the edges, the notes and where the viewport was looking. Images that have no copy beside the file yet travel with the save. |
 | Tidying | `Tidy…` answers four questions about the files behind the canvas — which have no location yet, which live outside the folder, which of `assets/` nothing refers to, and which are recorded but gone — as a live diff. Copying the outside ones in and deleting the unreferenced ones are decisions for the next save, not actions of their own. |
 | Back to it | The projects this browser has opened are offered under the field, so a reload has somewhere to start from. The list lives in the browser rather than on the server, and a project whose folder has moved is offered the folder the file is in. |
+| Looking at an image | The sidebar shows the batch's active image at the panel's own width, with `←`/`→` through the batch, and remembers which image of which node you were looking at. |
+| Comparing two | A window over the canvas: two equal halves, each carrying its image column on its **outer** edge and its own zoom and pan, the parameter diff between them, and the edge's note when the two nodes are joined. Either half can hold any node — including the same one twice, which is the direct way to put four seeds side by side. |
+| Covers | Which image stands for a node. Pin any image of a batch from the panel and the card, the sidebar's context rows, the ends of every edge and the comparison window all name that node by it. |
 
 Saving and opening are one call in two directions. A **relative** path is a name under the server's
 projects root (`~/atlas-projects/`, or `ATLAS_PROJECTS_ROOT`); an **absolute** one is wherever you
@@ -90,5 +93,6 @@ failures.
   writing code against that dependency.
 - `docs/api-wiring.md` — how a tool's app and its server are joined, and what to
   watch for. Meant to be reused when the next tool is built.
-- `prompt-atlas/docs/` — design notes for a tool, starting with persistence.
+- `prompt-atlas/docs/` — design notes for a tool: what is on disk (`persistence.md`),
+  looking at the images (`comparison.md`), and which image stands for a node (`covers.md`).
 - `repos/` — external repositories vendored with `git subtree`, read-only.

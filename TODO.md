@@ -10,7 +10,7 @@ record's shape to the buttons that write it).
 
 ## Where things stand
 
-A working front end and a server that has begun. Drop images and they group into nodes;
+A working front end and a server with all six of its routes built. Drop images and they group into nodes;
 draw an edge between two nodes and the parameter changes appear on it; both kinds of
 element take a note; a node can be marked as a turning point. A directory on the server's
 machine can be imported as well — the other door — and the covers for those images come from
@@ -204,15 +204,17 @@ after it moved down by one.
 ## Next: looking at the images
 
 Designed in `prompt-atlas/docs/comparison.md`, in three steps, smallest first. This is what comes after
-the persistence mainline: the atlas can be saved and reopened, and the next thing it cannot do is let
-you *look* at what it saved.
+the persistence mainline: the atlas can be saved and reopened, and the next thing it could not do was
+let you *look* at what it saved.
 
 - [x] **1. A real placeholder** — done in `c9fda73` (the state) and `e8bc339` (the rendering). An image
       nobody can fetch shows a surface and a glyph, filling the same box a picture would, in the card
       and the sidebar's filmstrip both. It was a prerequisite because the window below it is big enough
       that the browser's broken-image icon stops being survivable.
-- [x] **2. The sidebar's own image, bigger** — done in `971c7bb` (the image and the two keys) and
-      `a8d007e` (the index, remembered per node). The active image sits above the filmstrip at the
+- [x] **2. The sidebar's own image, bigger** — done in `971c7bb` (the image and the two keys),
+      `a8d007e` (the index, remembered per node) and `c3309d3` (the box the panel had nothing to stop
+      shrinking — found on a real project, and the reason this step's picture was invisible on any node
+      with parameters beside it). The active image sits above the filmstrip at the
       panel's content width — 316 px measured, in a square box that is the same box for every image in
       the batch — `contain` rather than `cover`, with `←`/`→` on the focused picture. The two keyboard
       findings from this step are in §5 of the design, because the window needs both.
@@ -400,3 +402,14 @@ there. Align it if that ever stops being true.
   never drift from the files.
 - **Covers use the full-size image.** If a large atlas ever opens slowly, the next move
   is thumbnails, which costs an image-codec dependency — not a different hash.
+- **A flex column squeezes its items, and an `aspect-ratio` box has no minimum.** Every other item
+  stops shrinking at the height of its own text; a box whose height comes from its width can be
+  squashed to nothing. It has happened twice: the comparison window's thumbnail column, and the node
+  panel's picture, which came out **2px** high on a node with a real Forge parameter set and full size
+  on a node with none — which is why it was reported as a picture that appears only when a file cannot
+  be read. The fix in both places is `flex: 0 0 auto`.
+- **`params.sampling` can be absent, whatever this project's type says.** `@enslo/sd-metadata`
+  declares it optional and its ComfyUI parser returns `undefined` for a workflow it cannot name a
+  sampler in, while our `GenerationParams` requires it. `parse.ts` fills it in on the way in from a
+  file and `light-metadata.ts` at the digest door, and `flattenParams` dereferences it optionally —
+  because the throw lands inside a component's *render*, which takes the whole panel with it.
