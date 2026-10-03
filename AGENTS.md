@@ -48,7 +48,10 @@ parameter changes between them are recorded along the edges.
   it. `prompt-atlas/TODO.md` holds what is left to build, `docs/api-wiring.md` how an app and a server are
   joined, and the design documents in `prompt-atlas/docs/` hold the reasoning: `persistence.md` for
   what is on disk, `comparison.md` for looking at the images, and `covers.md` for which image stands
-  for a node.
+  for a node. `prompt-atlas/docs/local-files.md` is the one document about a tool with **no** server —
+  the File System Access design being built on the `dev` branch — and its companion
+  `fsa-checklist.md` holds the checks that only a real browser can run, including the measurements
+  still owed.
 
 ## Dependencies with a pattern file
 

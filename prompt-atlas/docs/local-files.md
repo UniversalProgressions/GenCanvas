@@ -82,6 +82,35 @@ without a picker click. Three consequences to design rather than discover:
   than it first looks, and the housekeeping diff keeps working: it compares the record's relative paths
   against a listing that comes from walking the picked handle.
 
+**A second door: drop the folder onto the page.** The recents list makes this necessary rather than
+pleasant. A stored handle is worth remembering and is not worth trusting — permission does not survive the
+session, and a folder can be moved, renamed or deleted between visits — which leaves "the remembered
+project will not open, and it is right there on the disk". A picker is a poor answer to that: it means
+finding the folder again in a native dialog. The reference has the better one, and it is one paragraph in
+it: during a drag, `DataTransferItem.getAsFileSystemHandle()` "returns a promise with a
+`FileSystemDirectoryHandle` object if the dragged item is a directory". A dropped folder therefore
+arrives as **exactly the handle a picker would have returned**, and nothing downstream of either door can
+tell the two apart — same handles, same permission model, same listing.
+
+Three things about it, and the first is the trap the reference itself flags:
+
+- the drag interface's `DataTransferItem.kind` is `"file"` for files **and** for directories, so "is this
+  a folder" cannot be answered by it. Only the handle can, and the app answers it by asking for the
+  members only a folder has (`getDirectoryHandle`, `keys`, `removeEntry`) rather than by trusting a word
+  that means two things;
+- the item is readable **only during the drop event**. The handle has to be taken in the handler, before
+  anything slow — the same shape of mistake as §6's picker trap, in a second place;
+- a dropped file is **skipped rather than refused**: a file cannot open a project (§5.3), and a drag
+  carrying one file and one folder is not ambiguous about which one is meant. Two folders at once is
+  answered by taking the first, in the order the platform listed them, so that it is a rule rather than
+  an accident.
+
+**Whether a dropped handle carries write permission or only read is the one thing here that is not
+assumed.** The reference does not say, the picker's own answer does not transfer to it (the picker is
+asked for `readwrite` at the moment it is shown, §4), and a measured answer is what this repository
+records. The probe is in `docs/fsa-checklist.md`, together with the sequence question that goes with it:
+whether the permission prompt still counts as a gesture after an `await`.
+
 ## 5. What is lost
 
 Three things, and each needs a replacement that is written down rather than assumed.
@@ -164,13 +193,17 @@ Three consequences, each smaller than it sounds:
   `open.ts`'s `fromFolder` moves into the app unchanged;
 - `ROOT_MISSING` **changes meaning rather than disappearing.** There is no path in the record that can be
   gone any more; what can be gone is the folder a remembered handle pointed at, or a grant that is no
-  longer held — and both are settled *before* anything is read, by asking for the folder again;
+  longer held — and both are settled *before* anything is read, by handing the folder over again, with a
+  picker or with a drop (§4);
 - an asset whose `path` is **absolute** becomes unreachable, and that is a real loss rather than a
   footnote. The format allowed one: a directory import that was never collected recorded where the file
   sat on the machine that read it, and `collect` is what turned it into a copy. Such a project still
   opens — the asset reads as `missing`, with a note, exactly as it already did when the file had gone —
   and the way out is to add the image again, or to collect it. Nothing in the format changes; what changes
   is that this app can no longer read a path nobody gave it permission for, which is the point.
+
+None of which is a reason to want a file picker back. The way in from outside the recents list is a
+**drop**, which needs no dialog at all and hands over the same folder handle (§4).
 
 ### 5.4 One browser
 
@@ -322,4 +355,5 @@ Neither is deleted, and neither is silently rewritten:
 | The FSA layer sits behind one interface, with a fake for tests and a manual checklist for the real thing | Proposed 2026-10-03 |
 | **The folder is the unit**, and one `showDirectoryPicker` is the only picker | Confirmed 2026-10-03 — a file picker cannot reach the `assets/` beside the file, so opening by file is not a narrower version of opening by folder; it is not an open project. §5.3 |
 | Remembered folders are keyed by name | Confirmed 2026-10-03, in `store.ts` — see §10 |
+| **Dropping a folder on the page is the second way in**, beside the picker | Confirmed 2026-10-03 — the reference's own words: `DataTransferItem.getAsFileSystemHandle()` returns a `FileSystemDirectoryHandle` for a dragged directory, so a drop and a picker produce the same handle and nothing downstream can tell them apart. `kind` cannot answer "is it a folder" (it says `"file"` for both), and the item is readable only during the drop. **Whether a dropped handle carries write permission is to be measured** — `docs/fsa-checklist.md` |
 | `persistence.md` and `api-wiring.md` get dated notes rather than edits | Proposed 2026-10-03 |

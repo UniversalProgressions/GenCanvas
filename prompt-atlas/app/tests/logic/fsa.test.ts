@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import type { FolderHandle } from '../../src/lib/fsa/surface';
+import type { DropItem, FolderHandle } from '../../src/lib/fsa/surface';
 import { temporaryNames, writeDocument } from '../../src/lib/fsa/write';
 import { fakeFs, type FakeFs } from '../fake-fs';
 
@@ -160,6 +160,68 @@ describe('a save that does not', () => {
         expect(result.leftover).toBeUndefined();
         expect(fake.picked.text(TARGET)).toBe(OLD);
         expect(fake.picked.names()).toEqual([TARGET]);
+    });
+});
+
+/**
+ * The second door — and here, for once, the implementation under test is not the app's.
+ *
+ * `acceptDrop`'s real implementation cannot be reached from a test at all: the items exist only
+ * while a drop is being handled, and a drop is a native gesture like the picker. What these three
+ * assertions pin is therefore the **contract** — which of the things a drag can carry is a project,
+ * what happens to the rest, and which of two folders wins — and each of them is a decision that
+ * would otherwise be made by accident in the browser implementation, where nothing would notice.
+ * The browser side is checked by hand, in `docs/fsa-checklist.md`, which is the only place it can
+ * be checked.
+ */
+describe('the second door', () => {
+    /** One dragged item, as the platform hands it over. `kind` says "file" for folders too. */
+    function drop(handle: unknown): DropItem {
+        return { kind: 'file', handle: async () => handle };
+    }
+
+    test('a dropped folder is the project, and a dropped file is not', async () => {
+        const fake = fakeFs();
+        fake.picked.put(TARGET, NEW);
+
+        // The §5.3 reason, as an assertion: a file was dropped on a page that can do nothing with
+        // it — no parent, so no `assets/` — and the answer is "no", not a half-open project.
+        expect(
+            await fake.fs.acceptDrop([drop(await fake.picked.file(TARGET))]),
+        ).toBe('cancelled');
+        expect(await fake.fs.acceptDrop([drop(fake.picked)])).toBe(fake.picked);
+    });
+
+    test('a drag this browser cannot map is not a folder either', async () => {
+        const fake = fakeFs();
+
+        expect(await fake.fs.acceptDrop([])).toBe('cancelled');
+        // `getAsFileSystemHandle` absent, which is a browser with the drag interface and not the
+        // call — `kind` is then all there is, and it cannot answer the question.
+        expect(await fake.fs.acceptDrop([{ kind: 'file' }])).toBe('cancelled');
+        // A drag from another application: `null` is the call's own word for "not something I can
+        // map". A page cannot refuse to receive it, so it has to have an answer.
+        expect(await fake.fs.acceptDrop([drop(null)])).toBe('cancelled');
+        expect(
+            await fake.fs.acceptDrop([
+                {
+                    kind: 'file',
+                    handle: async () => {
+                        throw new Error('the drag has gone');
+                    },
+                },
+            ]),
+        ).toBe('cancelled');
+    });
+
+    test('two folders dropped together: the first one is the project', async () => {
+        const fake = fakeFs();
+
+        // A rule rather than an accident: the order is the platform's, and taking the first is what
+        // makes "two folders at once" deterministic instead of whatever the listing happened to be.
+        expect(
+            await fake.fs.acceptDrop([drop(fake.second), drop(fake.picked)]),
+        ).toBe(fake.second);
     });
 });
 

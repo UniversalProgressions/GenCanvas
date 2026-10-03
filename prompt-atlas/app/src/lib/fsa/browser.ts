@@ -248,6 +248,21 @@ export function fsa(): Fsa {
             }
         },
 
+        async acceptDrop(items): Promise<Picked> {
+            // The first item that is a folder, in the order the platform listed them. A dropped
+            // *file* is skipped rather than refused: a file cannot open a project (§5.3), and a drag
+            // that carries one file and one folder is not ambiguous about which one is meant.
+            for (const item of items) {
+                // A call that is not there, or an item from another application that it cannot map:
+                // both are `undefined` here, and neither is an error to report.
+                const handle = await item.handle?.().catch(() => undefined);
+                const folder = asFolder(handle);
+                if (folder !== undefined) return folderHandle(folder);
+            }
+
+            return 'cancelled';
+        },
+
         async recents(): Promise<RememberedFolder[]> {
             const kept: RememberedFolder[] = [];
 
@@ -288,8 +303,9 @@ export function fsa(): Fsa {
  *
  * The check is by shape rather than by `instanceof`, and it has to be: a handle that comes back
  * from the store is a *fresh* structured clone, so it is a new object that no `instanceof` this
- * module could have written would recognise. Two members stand in for "this is a folder": the name
- * every handle has, and the one call below that only a folder answers.
+ * module could have written would recognise. It is also what answers "is a dropped item a folder",
+ * where the drag interface's `kind` deliberately cannot: a file handle has no `getDirectoryHandle`,
+ * no `keys` and no `removeEntry`, so the members only a folder answers are the whole test.
  */
 function asFolder(value: unknown): RawFolder | undefined {
     if (typeof value !== 'object' || value === null) return undefined;

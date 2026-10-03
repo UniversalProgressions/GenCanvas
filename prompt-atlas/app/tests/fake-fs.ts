@@ -102,6 +102,9 @@ export function fakeFs(options: { move?: boolean } = {}): FakeFs {
      */
     const parents = new WeakMap<FolderHandle, MemDir>();
     const held = new WeakMap<MemFile, MemDir>();
+    /** Every folder handle this fake has handed out, which is how `acceptDrop` tells a folder from
+     * a file: a file handle is never in here. */
+    const known = new WeakSet<object>();
 
     let pick = true;
     let truncate: number | undefined;
@@ -199,6 +202,7 @@ export function fakeFs(options: { move?: boolean } = {}): FakeFs {
         };
 
         parents.set(handle, dir);
+        known.add(handle);
         return handle;
     }
 
@@ -303,6 +307,21 @@ export function fakeFs(options: { move?: boolean } = {}): FakeFs {
             async pickFolder(): Promise<Picked> {
                 picks += 1;
                 return pick ? picked : 'cancelled';
+            },
+
+            async acceptDrop(items): Promise<Picked> {
+                for (const item of items) {
+                    const handle = await item.handle?.().catch(() => undefined);
+                    if (
+                        typeof handle === 'object' &&
+                        handle !== null &&
+                        known.has(handle)
+                    ) {
+                        return handle as FolderHandle;
+                    }
+                }
+
+                return 'cancelled';
             },
 
             async recents() {

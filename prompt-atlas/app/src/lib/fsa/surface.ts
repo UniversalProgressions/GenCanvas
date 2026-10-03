@@ -21,6 +21,13 @@
  * assuming either answer. Every other FSA call this app needs is standard, including deleting a
  * file: `FolderHandle.remove` goes through `removeEntry`, so Chromium's own `FileSystemHandle
  * .remove()` is not needed and is not part of the surface.
+ *
+ * There are two ways in and not one. `pickFolder` is a dialog; `acceptDrop` is a folder dragged onto
+ * the page, which is what the recents list makes necessary rather than nice — a remembered handle
+ * whose permission is gone, or whose folder has moved, is a project the user can see and the app
+ * cannot reach, and "find it again in a native dialog" is a poor answer to that (§4). The reference
+ * is explicit that a dragged directory comes back as a `FileSystemDirectoryHandle`, so a drop and a
+ * picker produce the same thing and nothing downstream of either can tell them apart.
  */
 
 /** What the browser says about a handle, in the three states the API has. */
@@ -118,6 +125,31 @@ export interface RememberedFolder {
 /** A folder the user gave, or the fact that they said no. A cancelled picker is not a failure. */
 export type Picked = FolderHandle | 'cancelled';
 
+/**
+ * One item a drag carried.
+ *
+ * `DataTransferItem` satisfies this as it stands, which is why the surface can take one without
+ * naming a DOM type — a `readonly DataTransferItem[]` is a `readonly DropItem[]`.
+ */
+export interface DropItem {
+    /**
+     * The drag interface's own word for what was dragged.
+     *
+     * `"file"` for files **and** for folders, which the reference calls out because it is the trap
+     * here: this member cannot answer "is it a folder". Only the handle can.
+     */
+    readonly kind: string;
+    /**
+     * The item as a handle: `DataTransferItem.getAsFileSystemHandle()`.
+     *
+     * Optional because the drag interface and this call did not arrive together — a browser can have
+     * `dataTransfer.items` and no `getAsFileSystemHandle`, in which case `kind` is all there is.
+     * `null` is the call's own answer for something it could not map: a drag from another
+     * application, which is a thing a page cannot refuse to receive.
+     */
+    handle?(): Promise<unknown>;
+}
+
 /** Everything this app does with the File System Access API. */
 export interface Fsa {
     /** Whether the API is here at all. Chromium only (§5.3); elsewhere the app has to say so first. */
@@ -132,6 +164,27 @@ export interface Fsa {
      * and the images in one gesture.
      */
     pickFolder(): Promise<Picked>;
+    /**
+     * Take a folder that was dropped on the page — the second door in (§4).
+     *
+     * The **items** are passed in rather than the event, so the surface stays free of DOM types and
+     * the fake can answer without fabricating one. Two things the caller has to get right, and both
+     * are properties of the drag interface rather than of this module:
+     *
+     * - **it must be called from the drop handler.** The items are only readable while the drop is
+     *   being handled; anything slower than that and there is nothing to take a handle from. It is
+     *   the same shape of mistake as the picker trap in §6 — ask first, do the slow work afterwards;
+     * - **a file is not a folder.** A dropped file cannot open a project (§5.3), so an item whose
+     *   handle is not a directory is skipped rather than refused. Whether a *second* folder should be
+     *   is a question a drop answers by taking the first one, in the order the platform listed them,
+     *   which is what makes two folders dropped together deterministic instead of arbitrary.
+     *
+     * What comes back is a handle with **whatever permission the browser gave it**, which is the one
+     * thing about this door that has to be measured rather than assumed: see
+     * `docs/fsa-checklist.md`. This call does not ask on the caller's behalf — permission is the open
+     * flow's business, because that is where the sentence to the user lives.
+     */
+    acceptDrop(items: readonly DropItem[]): Promise<Picked>;
     /** The folders given before, newest first. Empty when the browser keeps nothing, or refuses. */
     recents(): Promise<RememberedFolder[]>;
     /** Put a folder at the front of that list, or move it there. */
