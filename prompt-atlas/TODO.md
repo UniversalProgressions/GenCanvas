@@ -223,12 +223,12 @@ but never a state where a gate fails.
       whole **drop door** — a dragged folder is a handle, it carries **read** only, and the ask still
       works after an `await`, so the door asks where the open flow already asks. It was verified end to
       end by hand the same day (drag `test4`, one Chrome prompt, project loads).
-      The one thing this list leaves as **code**: the two drop handlers both want every drop, so a folder
-      dropped *over the canvas* is read as pictures first and leaves a skip row about itself. Fixing it
-      needs a rule the design never wrote down — proposed in `fsa-checklist.md` §1 and in the audit
-      section above: **a drag that carries a folder belongs to the folder door**. Deciding it is the
-      last thing stage 6 owes the code, and the download fallback (absent) is the only item that was
-      never a measurement at all.
+      The one thing this list left as **code** is decided and done: the two drop handlers both wanted
+      every drop, so a folder dropped *over the canvas* was read as pictures first and left a skip row
+      about itself. §4 of `local-files.md` now carries the rule — **one drag, one door**, and a project
+      *file* dropped alone gets a sentence instead of silence — and both halves have a test that fails
+      when the old behaviour is put back. What is left in stage 6 is the download fallback (absent code)
+      and §4's three exercises, which decide nothing.
 
 Then §8 of the design, which is not part of this: a service worker and a manifest, so the tool opens
 without a network and can be installed.

@@ -21,6 +21,7 @@
     import DerivedEdge from "./DerivedEdge.svelte";
     import GenerationNode from "./GenerationNode.svelte";
     import { ingestFiles, seenHashes } from "./ingest";
+    import { carriesFolder } from "../fsa/browser";
     import { releaseBatches } from "./assets";
     import { batchTone } from "./issues";
     import {
@@ -302,6 +303,12 @@
     async function handleDrop(event: DragEvent) {
         event.preventDefault();
         dragDepth = 0;
+
+        // **One drag, one door** (§4): a drag that carries a folder belongs to the shell's door, and
+        // the canvas steps aside for it. The question has to be asked of the item's *handle* — `kind`
+        // says `"file"` for a folder too — and asking it here is what stops a dropped project folder
+        // from being read as pictures and reported as a file that "is not an image".
+        if (await carriesFolder([...(event.dataTransfer?.items ?? [])])) return;
 
         const files = Array.from(event.dataTransfer?.files ?? []);
         if (files.length === 0) return;

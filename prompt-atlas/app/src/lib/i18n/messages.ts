@@ -35,6 +35,7 @@ const zh = {
   'project.notice.stopped': '已停止',
   'project.notice.timedOut': '等得太久，已经放弃',
   'project.notice.hasProject': '这个文件夹里已经有项目 —— 要打开它用「打开项目…」，要保存现在这份就选一个空文件夹',
+  'project.notice.projectIsAFolder': '项目是一个文件夹，不是这一个文件 —— 请把整个项目文件夹拖进来',
   'notice.dismiss': '知道了',
   'project.action.new': '新建',
   'project.action.open': '打开…',
@@ -223,6 +224,8 @@ const en: Record<MessageKey, string> = {
   'project.notice.timedOut': 'Gave up waiting',
   'project.notice.hasProject':
     'That folder already holds a project. Open it with "Open a project…", or pick an empty folder to save this canvas',
+  'project.notice.projectIsAFolder':
+    'A project is a folder, not a single file — drag the whole project folder in',
   'notice.dismiss': 'Got it',
   'project.action.new': 'New',
   'project.action.open': 'Open…',

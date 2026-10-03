@@ -1,4 +1,5 @@
 import type {
+    DropItem,
     FileBytes,
     FileHandle,
     FileInfo,
@@ -356,6 +357,31 @@ function asFolder(value: unknown): RawFolder | undefined {
         typeof candidate.keys === 'function'
         ? (candidate as RawFolder)
         : undefined;
+}
+
+/**
+ * Whether a drag carried a folder — the question that decides **which door owns a drop** (§4).
+ *
+ * `kind` cannot answer it: it says `"file"` for files *and* folders. So this asks the item for its
+ * handle, and applies the same test `asFolder` applies. It is a function of its own because two places
+ * need the same answer from opposite sides — this module's `acceptDrop`, which *takes* the folder, and
+ * the canvas, which has to **step aside** for one. A folder dropped over the canvas used to be read as
+ * pictures, and reported as a file that "is not an image".
+ *
+ * An error is an answer here rather than a failure: a drag from another application has no handle to
+ * give, and neither has a browser that never had the call.
+ */
+export async function carriesFolder(
+    items: readonly DropItem[],
+): Promise<boolean> {
+    for (const item of items) {
+        const handle = await item
+            .getAsFileSystemHandle?.()
+            .catch(() => undefined);
+        if (asFolder(handle) !== undefined) return true;
+    }
+
+    return false;
 }
 
 /** `AbortError` and `SecurityError` both mean "there is no folder", by different routes. */

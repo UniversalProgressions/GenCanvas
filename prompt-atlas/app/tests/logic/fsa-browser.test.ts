@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { fsa } from '../../src/lib/fsa/browser';
+import { carriesFolder, fsa } from '../../src/lib/fsa/browser';
 
 /**
  * The browser module's two doors, and the two things about them that a reader of `browser.ts` could
@@ -90,5 +90,43 @@ describe('the drop door', () => {
             'cancelled',
         );
         await expect(browser.acceptDrop([])).resolves.toBe('cancelled');
+    });
+});
+
+/**
+ * The question that decides which door owns a drop (§4), asked by both of them: `acceptDrop` takes the
+ * folder, and the canvas steps aside for it. They have to agree, so they ask the same function.
+ */
+describe('whether a drag carried a folder', () => {
+    /** A file handle, by the members that matter: no `keys`, no `getDirectoryHandle`. */
+    const aFile = { name: 'render.png', getFile: async () => undefined };
+
+    test('a folder says yes, files say no, and one folder among files is enough', async () => {
+        expect(await carriesFolder([droppedFolder(pickedFolder())])).toBe(true);
+        expect(await carriesFolder([droppedFolder(aFile)])).toBe(false);
+        expect(
+            await carriesFolder([
+                droppedFolder(aFile),
+                droppedFolder(pickedFolder()),
+            ]),
+        ).toBe(true);
+    });
+
+    test('nothing at all, and everything it cannot read, are not folders', async () => {
+        // Each of these is an answer rather than an error: no items, something the drag could not map,
+        // an item from a browser without the call, and a call that throws.
+        expect(await carriesFolder([])).toBe(false);
+        expect(await carriesFolder([droppedFolder(null)])).toBe(false);
+        expect(await carriesFolder([{ kind: 'file' }])).toBe(false);
+        expect(
+            await carriesFolder([
+                {
+                    kind: 'file',
+                    getAsFileSystemHandle: async () => {
+                        throw new Error('the drag has gone');
+                    },
+                },
+            ]),
+        ).toBe(false);
     });
 });

@@ -3,6 +3,7 @@ import { flushSync, mount, unmount } from 'svelte';
 import { userEvent } from 'vitest/browser';
 import {
     PROJECT_FORMAT,
+    PROJECT_SUFFIX,
     PROJECT_VERSION,
     hashBytes,
     type AtlasProjectRecord,
@@ -689,6 +690,110 @@ describe('a canvas with no folder yet', () => {
         await userEvent.click(dismiss);
         flushSync();
         expect(document.querySelector('.notice')).toBeNull();
+    });
+});
+
+describe('one drag, one door', () => {
+    /**
+     * Make the drag interface answer "a folder" for the length of one test.
+     *
+     * A synthetic `DataTransfer` cannot carry a directory handle the way the file manager does — that
+     * seam needs a real drag, which is what `docs/fsa-checklist.md` §1 is for. Patching the
+     * **prototype** is the only lever a page has, and it is not a matter of taste: a patched *item* is
+     * useless, because the list hands out a fresh `DataTransferItem` on every access and the app would
+     * never see the property. Returns the undo.
+     */
+    function pretendTheDragCarriesAFolder(name: string): () => void {
+        const original = Object.getOwnPropertyDescriptor(
+            DataTransferItem.prototype,
+            'getAsFileSystemHandle',
+        );
+        Object.defineProperty(DataTransferItem.prototype, 'getAsFileSystemHandle', {
+            configurable: true,
+            writable: true,
+            value: async () => ({
+                kind: 'directory',
+                name,
+                getFileHandle: async () => undefined,
+                getDirectoryHandle: async () => undefined,
+                async *keys() {},
+            }),
+        });
+
+        return () => {
+            if (original === undefined) {
+                delete (
+                    DataTransferItem.prototype as {
+                        getAsFileSystemHandle?: unknown;
+                    }
+                ).getAsFileSystemHandle;
+            } else {
+                Object.defineProperty(
+                    DataTransferItem.prototype,
+                    'getAsFileSystemHandle',
+                    original,
+                );
+            }
+        };
+    }
+
+    /** A drag carrying one entry that is not a picture: a folder, or a project file. */
+    function dragCarrying(name: string, type = ''): DataTransfer {
+        const transfer = new DataTransfer();
+        transfer.items.add(new File([new Uint8Array(0)], name, { type }));
+        return transfer;
+    }
+
+    /** A drop, dispatched at an element so that it bubbles to the shell's door as a real one does. */
+    function dropOn(target: Element, transfer: DataTransfer): void {
+        const box = target.getBoundingClientRect();
+        target.dispatchEvent(
+            new DragEvent('drop', {
+                bubbles: true,
+                cancelable: true,
+                dataTransfer: transfer,
+                clientX: box.x + 40,
+                clientY: box.y + 40,
+            }),
+        );
+    }
+
+    test('a folder dropped on the canvas is not read as pictures', async () => {
+        const { fake } = mountShell();
+        void fake;
+
+        const restore = pretendTheDragCarriesAFolder('test');
+        try {
+            dropOn(document.querySelector('.stage')!, dragCarrying('test'));
+            // Ingesting is asynchronous; a skip row would arrive after it.
+            await new Promise((resolve) => setTimeout(resolve, 50));
+            flushSync();
+
+            // Before this rule the canvas read the folder as files, could not parse it, and left a row
+            // saying the folder "is not an image" — while the shell's door opened it as a project at the
+            // same time. One drop, two answers, decided by where the cursor happened to be.
+            expect(document.querySelector('.skipped')).toBeNull();
+            expect(nodeCount()).toBe(0);
+        } finally {
+            restore();
+        }
+    });
+
+    test('a project file dropped alone is answered with a sentence', async () => {
+        const { fake } = mountShell();
+        void fake;
+
+        dropOn(
+            document.querySelector('.stage')!,
+            dragCarrying(`x${PROJECT_SUFFIX}`, 'application/json'),
+        );
+
+        // A file cannot open a project: the pictures are in the `assets/` beside it, and a file handle
+        // has no parent (§5.3). That is worth saying — it is the one file a person expects to open
+        // something — and it is said instead of the canvas's "not an image", which was true and useless.
+        await expect
+            .poll(() => text('.notice'))
+            .toContain(t('project.notice.projectIsAFolder'));
     });
 });
 

@@ -1,5 +1,6 @@
 <script lang="ts">
     import type { AtlasProjectRecord, SkippedFile } from "./domain";
+    import { PROJECT_SUFFIX } from "./domain";
     import AtlasCanvas from "./lib/canvas/AtlasCanvas.svelte";
     import { releaseBatches } from "./lib/canvas/assets";
     import { ingestFolder, seenHashes } from "./lib/canvas/ingest";
@@ -307,9 +308,21 @@
         if (items === undefined || items.length === 0) return;
 
         const dropped = await fs.acceptDrop([...items]);
-        if (dropped === "cancelled") return;
+        if (dropped !== "cancelled") {
+            await openInto(dropped);
+            return;
+        }
 
-        await openInto(dropped);
+        // No folder in this drag, so the canvas has already had whatever else it carried. The one
+        // thing left worth a sentence is a project *file*: it is what a person reasonably expects to
+        // open something, and it cannot — the pictures are in the `assets/` beside it, and a file
+        // handle has no parent (§4, §5.3).
+        const dragged = [...(event.dataTransfer?.files ?? [])].map(
+            (file) => file.name,
+        );
+        if (dragged.some((name) => name.endsWith(PROJECT_SUFFIX))) {
+            said = { key: "project.notice.projectIsAFolder" };
+        }
     }
 
     /**

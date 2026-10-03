@@ -155,6 +155,22 @@ it was worse than the grey button: 「打开项目…」 asked "this replaces wh
 This keeps the earlier decision whole — the folder is still the unit, and still the thing the user
 points at — and answers the case it left out: work that exists before its folder does.
 
+**One drag, one door.** *Added 2026-10-03, after a folder dropped **over the canvas** produced a skip row
+saying the folder "is not an image" while the same folder dropped on the header opened the project — the
+same gesture behaving two ways, decided by where the cursor happened to be.* The canvas's drop zone sits
+inside the shell's, and the shell's door was written for the whole page, so both handlers saw every drop.
+The rule:
+
+- **a drag that carries a folder belongs to the folder door, and the canvas ignores that drag entirely.**
+  A folder is a project, not a picture; the canvas asks the item for its handle first (the question `kind`
+  cannot answer — it says `"file"` for both) and steps aside when one is there. The canvas's own drop is
+  for files, which is what it was written for;
+- **a project *file* dropped alone gets a sentence, not silence.** A `*.atlas.json` dragged into the page
+  is the one file a person will reasonably expect to open something — and it cannot: the pictures are in
+  the `assets/` beside it, and a *file* handle has no parent (§5.3). So the app says that, rather than
+  reporting "not an image" (which is what the canvas said) or nothing at all (which is what the shell
+  said). Every other file a drag can carry belongs to the canvas, which has already dealt with it.
+
 **`root` becomes documentation.** The field is required by the format and `parseRecord` still insists it
 is a string, but the base for every relative path is now the folder that was picked, always. So the app
 writes the folder's **name** there and overwrites whatever a file said — the same rule the server applied

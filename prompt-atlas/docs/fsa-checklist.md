@@ -22,15 +22,14 @@ changes to test4?", the same write prompt the probe measured) and the project th
 second thing in this document verified in a real browser, after §2's one prompt, and it is the first
 time the drag door has ever worked: before the fix it returned "cancelled" for every folder.
 
-**One rule is still undecided, and it is the last bug standing here: two handlers want every drop.**
-The canvas's drop zone sits inside the shell's and does not stop propagation, so a folder dropped **over
-the canvas** is read as pictures first — "test 不是图片", a skip row about the folder itself. Dropped
-elsewhere on the page the message does not appear, which is why the run above is clean and why the bug
-is worth a line of code rather than a shrug: the same gesture behaves two ways depending on where it
-lands. Whose drop a mixed drag is has never been written down; `local-files.md` §4 describes the two
-doors without saying what happens when one drag carries both. Proposed: **a drag that carries a folder
-belongs to the folder door, and the canvas ignores that drag entirely** — decided or not, `TODO.md`
-holds it.
+**One rule was decided the same day, and is code now: two handlers wanted every drop.** The canvas's
+drop zone sits inside the shell's and does not stop propagation, so a folder dropped **over the canvas**
+was read as pictures first — "test 不是图片", a skip row about the folder itself — while the same drop
+elsewhere on the page was clean. The rule is in §4 of `local-files.md` now, as **one drag, one door**: a
+drag that carries a folder belongs to the folder door and the canvas steps aside for it, and a project
+*file* dropped alone gets a sentence rather than silence or "not an image". Both halves are covered in
+`tests/browser/project-ui.test.ts`, and both fail when the old behaviour is put back — the first with a
+skip row, the second with no sentence at all.
 
 **What the probe answered, in the user's Chrome (154.0.8037.97, Windows), with folders the browser had
 never been given:**
