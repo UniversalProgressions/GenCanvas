@@ -232,8 +232,9 @@
                     otherId: pickOther(edge),
                     // The neighbour's cover, not its first image: this names a node, and the card
                     // that the comparison window and the canvas both show is the cover.
-                    otherName: (other ? coverImage(other.data) : undefined)?.asset
-                        .name ?? "?",
+                    otherName:
+                        (other ? coverImage(other.data) : undefined)?.asset
+                            .name ?? "?",
                     note: edge.data?.note?.trim() ?? "",
                     summary: summarizeComparison(
                         compareParams(
