@@ -287,6 +287,27 @@ describe("POST /project/open", () => {
         expect(answer.record.savedAt).toBe("");
     });
 
+    test("a relative path is a name, resolved under the projects root", async () => {
+        const root = await workspace();
+        const previous = Bun.env.ATLAS_PROJECTS_ROOT;
+        Bun.env.ATLAS_PROJECTS_ROOT = root;
+
+        try {
+            // §1's "save asks for a name": something has to turn the name into a path, and the app
+            // is not able to — it has no idea what the server's home directory is.
+            const answer = await opened("myproj");
+
+            expect(answer.record.root).toBe(join(root, "myproj"));
+            expect(answer.record.name).toBe("myproj");
+            expect(answer.record.savedAt).toBe("");
+        } finally {
+            // `Bun.env.X = undefined` would store the string "undefined", which is why this is a
+            // delete rather than an assignment in the common case.
+            if (previous === undefined) delete Bun.env.ATLAS_PROJECTS_ROOT;
+            else Bun.env.ATLAS_PROJECTS_ROOT = previous;
+        }
+    });
+
     test("warns when another tab has the project open, and opens it anyway", async () => {
         const root = await workspace();
         const file = await saved(root);

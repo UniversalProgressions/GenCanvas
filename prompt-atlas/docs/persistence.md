@@ -57,6 +57,13 @@ folder.
 Default projects root is `~/atlas-projects/`, configurable. Saving a new project
 asks for a **name**, not a path; "save elsewhere" is a separate action.
 
+Something has to turn that name into a path, and it is the **server**: a relative `path` in
+`open` is read as a name under the projects root, and that root is what *configurable* means in
+practice — `ATLAS_PROJECTS_ROOT` in its environment. The app cannot do it, because it has no idea
+what the server's home directory is and an endpoint that existed only to hand out a path would be
+one more thing to keep in step. Read per call rather than once at startup, so a server can be
+pointed elsewhere without a restart.
+
 ## 2. Asset identity
 
 - **SHA-256**, hex (64 characters), computed by **whichever side holds the
@@ -329,7 +336,7 @@ could be taken but never given back would be a leak inside a route that already 
 
 | Endpoint | What it is |
 | --- | --- |
-| `POST /project/open` | `{path}` — a project file, the folder holding one, or a folder that does not exist yet — → `{token, record, assets, files, alreadyOpen}`. It reads, hashes and parses every referenced asset, so **verification comes free**, and reports each one as `unchanged`, `changed` or `missing`. A folder with no file in it is a **new** project: opening it registers a session, and creates nothing on disk |
+| `POST /project/open` | `{path}` — a project file, the folder holding one, or a folder that does not exist yet — → `{token, record, assets, files, alreadyOpen}`. It reads, hashes and parses every referenced asset, so **verification comes free**, and reports each one as `unchanged`, `changed` or `missing`. A folder with no file in it is a **new** project: opening it registers a session, and creates nothing on disk. A **relative** `path` is a name, resolved under the projects root — see the note in §1 for why that decision lives on this side |
 | `POST /assets` | `{token, files: [{name, hash, bytes}]}`, `bytes` base64 → each written to `assets/<name>-<hash8>.<ext>`, the hash recomputed and checked against the one it was given. Called in batches, so a first save of a hundred images has progress and no 128 MB request body. Every asset gets its own answer, matched back by hash |
 | `POST /project/save` | `{token, record, savedAt, collect?, removeAssets?}` → written atomically; returns `{record, collected, removed}` — the record **as written**, plus the two things the caller could not otherwise see: what was copied in, and which of the files it asked to remove were really there |
 | `POST /project/close` | `{token}` → the token stops working, so the tab that held it can no longer write anywhere. Idempotent, and **never an error**: a page on its way out may send it twice, and a token already given back is the state the caller wanted |
@@ -474,6 +481,7 @@ parts are parsed in the browser instead, from bytes it already has.
 | A path that names nothing starts a new project; `open` creates nothing, the first `save` does | Confirmed 2026-10-03 |
 | An asset with no `path` is reported `missing`, like one whose file has gone | Confirmed 2026-10-03 |
 | A changed asset is served under its own hash; the recorded hash stays the identity | Confirmed 2026-10-03 |
+| A relative `path` in `open` is a name under the projects root (`ATLAS_PROJECTS_ROOT`) | Confirmed 2026-10-03 |
 
 ## 12. Still open
 

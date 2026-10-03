@@ -1,4 +1,5 @@
 import { readdir, stat } from "node:fs/promises";
+import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import {
     PROJECT_FORMAT,
@@ -124,17 +125,36 @@ export async function openProject(path: string): Promise<OpenResult> {
 }
 
 async function locate(path: string): Promise<LocateResult> {
-    const found = await stat(path).catch(() => undefined);
+    // A relative path is a *name*, and a name lives under the projects root; an absolute path is
+    // taken as written. See the note on `projectsRoot` for why it is decided here.
+    const wanted = isAbsolute(path) ? path : join(projectsRoot(), path);
+    const found = await stat(wanted).catch(() => undefined);
 
     if (found?.isFile()) {
-        const record = await read(path);
+        const record = await read(wanted);
         if (!record.ok) return record;
-        return fromFile(record.record, path);
+        return fromFile(record.record, wanted);
     }
 
-    if (found?.isDirectory()) return fromFolder(path);
+    if (found?.isDirectory()) return fromFolder(wanted);
 
-    return fresh(path);
+    return fresh(wanted);
+}
+
+/**
+ * The folder a project *name* lands in.
+ *
+ * §1 says saving a new project asks for a name rather than a path, and something has to turn that
+ * name into a path. It cannot be the app: the app has no idea what the server's home directory
+ * is, and telling it would mean an endpoint that exists only to hand out a path. So a relative
+ * path is read as a name here, under the same default §1 names — and "configurable" means this
+ * environment variable, in practice.
+ *
+ * Read per call rather than once at import, so a running server can be pointed somewhere else, and
+ * so a test can point it at a temporary folder.
+ */
+function projectsRoot(): string {
+    return Bun.env.ATLAS_PROJECTS_ROOT ?? join(homedir(), "atlas-projects");
 }
 
 /**
