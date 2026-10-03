@@ -209,7 +209,9 @@ pick from an in-app directory browser.
 
 Server steps:
 
-1. Validate `format` / `version`.
+1. Validate `format` / `version`, using the same reader `save` puts the record it is sent
+   through (`server/src/project.ts`) — a file and a request body are both untrusted shapes
+   of the same kind, and one reader is what keeps them from drifting apart.
 2. Resolve `root`. If it is gone → "this project's folder is missing", offering to
    point at its new location.
 3. Resolve each asset: relative → joined onto `root`; absolute → as-is.
@@ -306,7 +308,13 @@ does, or moved into the browser.
 | `GET /asset/<hash>` | the bytes, for `<img src>` and the inspector. No token, for the reason in §6 |
 
 Implemented so far: `POST /import/scan` and `GET /asset/<hash>`, and both doors into the app
-— dropping files and importing a directory the server read.
+— dropping files and importing a directory the server read. The record's own shape is written
+down and can be read back (`AtlasProjectRecord`, and `parseRecord` with the three refusals
+above), and the write itself exists as `writeAsset`. The route that would carry it is
+**deliberately absent**, because the order in `TODO.md` could not work as it stood: writing
+needs to know which project, and the only acceptable answer to that is the token `open` hands
+out. A `root` in the request body would be an endpoint that writes to any path a caller names,
+which is the thing the token exists to prevent.
 
 Every path here is a **route path**. The tool serves them under its own segment —
 `/api/atlas` — and the segment lives in the app's client as its base, not on the routes;
@@ -341,6 +349,9 @@ Measured, that is 29 KB per image against 1.2 KB (§10).
 | `ROOT_MISSING` | offer to point at the project's new location |
 | `ALREADY_OPEN` (a flag, not an error) | warn that another tab has the same project |
 | `PROJECT_CHANGED_ON_DISK` | offer overwrite or reload |
+| `NOT_A_PROJECT` | refuse it: not one of our files. The message says what `format` held, so a different tool's JSON is obvious rather than mysterious |
+| `VERSION_TOO_NEW` | written by a later version of this app. Checked **before** the fields, so a file from the future is not reported as damaged |
+| `MALFORMED` | ours and a version we know, but a field is the wrong shape; the message names it (`nodes[0].images[1]`) |
 | `ASSET_UNKNOWN` / `ASSET_MISSING` | a cover that cannot be fetched: show the placeholder. Unknown means the session was never told this hash — a wiring mistake — while missing means the file has gone since |
 | `HASH_MISMATCH` | refuse the write and say so — corruption, or a bug |
 | `PATH_OUTSIDE_ROOT` | refuse: the removal list crossed the boundary |
@@ -398,6 +409,7 @@ parts are parsed in the browser instead, from bytes it already has.
 | The JSON is two-space indented and human-readable | Confirmed |
 | Bytes upload at save time, not at drop | Confirmed |
 | Parameters are never stored; they are re-parsed on open | Confirmed |
+| A JSON that is not ours is refused rather than half-read: `NOT_A_PROJECT`, `VERSION_TOO_NEW` for a later version checked before the fields, `MALFORMED` with the field named | Confirmed 2026-10-03 |
 | Grouping is frozen in the JSON | Confirmed |
 | Collecting does not duplicate a hash that is already inside | Confirmed |
 | Missing assets become placeholders with an issue badge, never an open failure | Confirmed |

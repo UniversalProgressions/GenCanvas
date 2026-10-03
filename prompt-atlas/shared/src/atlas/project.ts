@@ -1,0 +1,75 @@
+import type { AtlasAsset } from './types';
+
+/**
+ * The project file: a journal written down.
+ *
+ * See `prompt-atlas/docs/persistence.md` §3 for the file itself, and §9 for the line
+ * this module draws — what is stored here against what is parsed again on open.
+ * Everything that can be re-derived from the bytes (parameters, prompts, seeds,
+ * issues, prompt tags, parameter diffs) is deliberately absent: a stored copy could
+ * drift from the files, a re-derived one cannot.
+ *
+ * One thing to notice about the shape: `assets` is `AtlasAsset[]`. That type was
+ * written to be the only shape a project file stores for an image, so the record does
+ * not restate it.
+ */
+
+/** The value the `format` field must carry. An unrelated JSON is refused, not half-read. */
+export const PROJECT_FORMAT = 'prompt-atlas';
+
+/** The format this code writes. A higher one on disk is refused rather than guessed at. */
+export const PROJECT_VERSION = 1;
+
+/**
+ * One batch's place on the canvas.
+ *
+ * `images` holds **hashes**, and they are frozen: a batch is derivable from parameters,
+ * but re-deriving it on open would let a parser improvement quietly reshape a journal
+ * written months ago. The hashes are the batch.
+ */
+export interface ProjectNode {
+  id: string;
+  x: number;
+  y: number;
+  /** The user's own words about this node. Absent means they wrote none. */
+  note?: string | undefined;
+  /** A node the user marked as a starting point. Absent means they did not. */
+  pivot?: boolean | undefined;
+  images: string[];
+}
+
+/** A connection the user drew. What changed along it is parsed from the endpoints. */
+export interface ProjectEdge {
+  id: string;
+  source: string;
+  target: string;
+  note?: string | undefined;
+}
+
+/** Where the canvas was looking, so opening lands where the user left off. */
+export interface ProjectViewport {
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+export interface AtlasProjectRecord {
+  format: typeof PROJECT_FORMAT;
+  version: number;
+  /**
+   * The folder collected assets are relative to, absolute.
+   *
+   * Stored even when every asset is collected, where it looks redundant: a
+   * `*.atlas.json` dragged into the window arrives as bytes with no path of its own, so
+   * the file has to say what its relative paths are relative to. It also makes a moved
+   * folder detectable instead of silently breaking every reference.
+   */
+  root: string;
+  name: string;
+  savedAt: string;
+  /** Every referenced image, once each. */
+  assets: AtlasAsset[];
+  nodes: ProjectNode[];
+  edges: ProjectEdge[];
+  viewport: ProjectViewport;
+}

@@ -43,6 +43,7 @@ export {
 } from './atlas/params';
 export type { FlatParam } from './atlas/params';
 export type {
+  AtlasAsset,
   AtlasBatch,
   AtlasImage,
   AtlasIssue,
@@ -50,6 +51,13 @@ export type {
   ParamDifference,
   SkippedFile,
 } from './atlas/types';
+export { PROJECT_FORMAT, PROJECT_VERSION } from './atlas/project';
+export type {
+  AtlasProjectRecord,
+  ProjectEdge,
+  ProjectNode,
+  ProjectViewport,
+} from './atlas/project';
 
 // ---------------------------------------------------------------------------
 // Re-exported from the metadata library, so the app never imports it directly

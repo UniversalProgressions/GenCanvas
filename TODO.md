@@ -6,7 +6,8 @@ Three documents carry the reasoning, and should be read before changing what the
 cover: `AGENTS.md` (how this repo is worked on), `docs/api-wiring.md` (how an app and its
 server are joined, written to be reused by the next tool), and
 `prompt-atlas/docs/persistence.md` (the save/open design — of which asset identity, the
-first two endpoints and the client are built, and nothing else).
+first two endpoints, the client, the record's shape and the write itself are built, and no
+saving route yet).
 
 ## Where things stand
 
@@ -24,7 +25,7 @@ is SHA-256, and the browser and Bun produce identical values for the same bytes.
 `prompt-atlas-server` is no longer the Elysia starter: it builds its app in `src/app.ts`
 and listens in `src/index.ts`, so the app can import its type without side effects.
 
-308 tests in four lanes, all green: `bun test` (shared, 204), `bun test` (server, 12),
+322 tests in four lanes, all green: `bun test` (shared, 204), `bun test` (server, 26),
 `bun run test` (app logic, 72) and `bun run test:browser` (20) in `prompt-atlas/app`; or
 `bun run test` and `bun run check` from the root, which run all of them.
 
@@ -32,6 +33,13 @@ and listens in `src/index.ts`, so the app can import its type without side effec
 
 The order matters; each step is what makes the next one testable. The API is five
 endpoints and the reasoning behind each is in `prompt-atlas/docs/persistence.md` (§8).
+
+**Corrected 2026-10-03.** The list used to put `POST /assets` at 5 and `open` at 7, which
+cannot work: a write has to know *which* project, and that is the token `open` hands out.
+The alternative — a `root` in the request body — is an endpoint that writes to any path a
+caller names, which is exactly what the token exists to prevent. So the registry and its token
+now come before the route that needs them: what was step 5 became two steps, and everything
+after it moved down by one.
 
 - [x] **1. The server's bones, and `POST /import/scan`** — done in `002bf0e`. It walks
       a directory recursively, reads, hashes with the shared SHA-256 and parses each file,
@@ -62,29 +70,42 @@ endpoints and the reasoning behind each is in `prompt-atlas/docs/persistence.md`
       `raw` means is now decided by one thing: whether `localFile()` has bytes, which is the
       whole difference between the doors. Drawing the boundary that needed — the shell must
       not import the module that imports the server — is written up in `docs/api-wiring.md`.
-- [ ] **5. `POST /assets`** — upload, in batches, at save time. This is what fills `path` and
-      `mtime`. The server recomputes the hash and refuses a mismatch.
-      **The write itself is done**: `writeAsset` in `server/src/asset.ts`, with tests for the
-      mismatch, for a name that tries to leave the folder, and for the same asset arriving
-      twice. **What is missing is the route, and this list's order is wrong for it.** Writing
-      needs to know *which* project, and that is the token `open` hands out — the alternative,
-      a `root` in the request body, would be an endpoint that writes to any path a caller
-      names, which is exactly what the token exists to prevent. Proposed order instead: the
-      record's shape, then the open-project registry and its token, then this route, then
-      `save`, then the rest of `open`.
-- [ ] **6. `AtlasProjectRecord` and `POST /project/save`** — the file's own shape,
+- [x] **5. The record's shape, and the write** — `AtlasProjectRecord` with its nodes, edges
+      and viewport in `shared/src/atlas/project.ts`, and `parseRecord` in
+      `server/src/project.ts`, which reads one back and refuses three ways:
+      `NOT_A_PROJECT`, `VERSION_TOO_NEW` — checked *before* the fields, so a file from a later
+      version is not reported as damaged — and `MALFORMED` with the offending field named,
+      since the file being read may be one someone edited by hand. `assets` is
+      `AtlasAsset[]`: that type was already written to be the only per-image shape a project
+      file stores. And `writeAsset` in `server/src/asset.ts`: the re-hash and its refusal,
+      the basename, the temp file and the rename, with size and mtime read back afterwards.
+      Each check is mapped to one test by mutation.
+      **No route** — that is step 7, and it needs step 6. The three refusal codes were in the
+      design's behaviour but not in its error table; the table now has them.
+- [ ] **6. The open-project registry, and its token** — `token → {root, record, savedAt}`: the
+      answer to "which project" that a write can act on without ever taking a path from a
+      caller. Keyed by token, and able to say whether a root is already open, which is what
+      `alreadyOpen` is made of. Small on purpose — `open` is what fills it, in step 9 — and
+      testable on its own before then.
+- [ ] **7. `POST /assets`** — upload, in batches, at save time. This is what fills `path` and
+      `mtime`. The write, the re-hash and the naming already exist and are tested; this step
+      is the route, the batch of them, and the size limit that comes with accepting bytes
+      (`BODY_TOO_LARGE`).
+- [ ] **8. `POST /project/save`** — `{token, record, savedAt, collect?, removeAssets?}`,
       written atomically (temp file then rename), with `collect` and `removeAssets`, and
-      reporting what it copied and removed so the UI can confirm rather than assume.
-      Deliberately deferred until now: it belongs where something exercises it.
-- [ ] **7. `POST /project/open`** — from a path, by token, returning the record, the
+      reporting what it copied and removed so the UI can confirm rather than assume. The
+      record goes through `parseRecord` here as well — a request body is no more trustworthy
+      than a file — and the record's `root` is not what decides where it lands: the token
+      does. Deliberately deferred until now: it belongs where something exercises it.
+- [ ] **9. `POST /project/open`** — from a path, by token, returning the record, the
       digests, the `assets/` listing and the missing/changed states, with `alreadyOpen`
       and `savedAt` for the multi-tab story. Never let one bad file fail the open. Needs
       new `AtlasIssue` codes for missing and changed assets, and UI strings for
-      `ROOT_MISSING` and `PROJECT_CHANGED_ON_DISK`.
-- [ ] **8. The housekeeping panel** — the live four-way diff (to upload / outside the
+      `ROOT_MISSING`, `PROJECT_CHANGED_ON_DISK` and the three refusals above.
+- [ ] **10. The housekeeping panel** — the live four-way diff (to upload / outside the
       folder / orphans / missing) built from the listing, with collect and removal wired
       to `save`.
-- [ ] **9. Recents, and "save elsewhere"** — a recent list in `localStorage` (the record
+- [ ] **11. Recents, and "save elsewhere"** — a recent list in `localStorage` (the record
       carries its own `root`, so this works without a server list), and a path field for
       saving somewhere other than the default root.
 
