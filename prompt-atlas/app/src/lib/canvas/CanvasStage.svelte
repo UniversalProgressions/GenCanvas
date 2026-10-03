@@ -304,13 +304,20 @@
         event.preventDefault();
         dragDepth = 0;
 
-        // **One drag, one door** (§4): a drag that carries a folder belongs to the shell's door, and
-        // the canvas steps aside for it. The question has to be asked of the item's *handle* — `kind`
-        // says `"file"` for a folder too — and asking it here is what stops a dropped project folder
-        // from being read as pictures and reported as a file that "is not an image".
-        if (await carriesFolder([...(event.dataTransfer?.items ?? [])])) return;
-
+        // **Everything the event can hand over is taken here, in one synchronous breath**, because a
+        // drag's data is readable only while the drop is being handled: an `await` before this and the
+        // files come back empty. That is the shape of the mistake §4 warns about twice, and it was made
+        // here — reading `files` after the folder question below. The item's *handle* is the same kind
+        // of thing: the call is made now, and awaited after this line.
         const files = Array.from(event.dataTransfer?.files ?? []);
+        const items = [...(event.dataTransfer?.items ?? [])];
+
+        // **One drag, one door** (§4): a drag that carries a folder belongs to the shell's door, and the
+        // canvas steps aside for it. The question has to be asked of the item's handle — `kind` says
+        // `"file"` for a folder too — and asking it is what stops a dropped project folder from being
+        // read as pictures and reported as a file that "is not an image".
+        if (await carriesFolder(items)) return;
+
         if (files.length === 0) return;
 
         // Where the cursor is now, in graph coordinates, so nodes land under it.

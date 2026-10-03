@@ -108,6 +108,14 @@ Three things about it, and the first is the trap the reference itself flags:
   that means two things;
 - the item is readable **only during the drop event**. The handle has to be taken in the handler, before
   anything slow — the same shape of mistake as §6's picker trap, in a second place;
+- **and that goes for `files` too, not just the handle** *(added 2026-10-03, after making exactly this
+  mistake)*. A drag's data stops being handed out when the event is over, so a handler that awaits —
+  the folder question below, for instance — and only then reads `dataTransfer.files` finds an empty
+  list, silently. It cost two behaviours in one afternoon: a project *file* dropped alone got no
+  sentence, and **dropping pictures onto the canvas did nothing at all**. Both handlers now take
+  everything they need in one synchronous breath at the top, and the browser lane models the trap —
+  `dropImages` clears the transfer the moment the drop has been dispatched, so a handler that reads
+  after an `await` fails here instead of in a browser;
 - a dropped file is **skipped rather than refused**: a file cannot open a project (§5.3), and a drag
   carrying one file and one folder is not ambiguous about which one is meant. Two folders at once is
   answered by taking the first, in the order the platform listed them, so that it is a rule rather than

@@ -212,6 +212,13 @@ async function dropImages(count = 1, tag = 0): Promise<void> {
     }),
   );
 
+  // **What a real browser does next, and the page-made `DataTransfer` does not**: a drag's data is only
+  // readable while the drop is being handled, so a handler that reads `files` after an `await` finds an
+  // empty list. Measured 2026-10-03, the hard way — a change that awaited before reading them went
+  // silent in a real browser while this whole file stayed green. Clearing here is what makes the order
+  // inside the handler testable.
+  transfer.items.clear();
+
   // Ingesting is asynchronous — reading, hashing and parsing — so wait for the
   // result rather than for a frame.
   await expect

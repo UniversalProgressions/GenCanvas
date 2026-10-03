@@ -783,10 +783,12 @@ describe('one drag, one door', () => {
         const { fake } = mountShell();
         void fake;
 
-        dropOn(
-            document.querySelector('.stage')!,
-            dragCarrying(`x${PROJECT_SUFFIX}`, 'application/json'),
-        );
+        const transfer = dragCarrying(`x${PROJECT_SUFFIX}`, 'application/json');
+        dropOn(document.querySelector('.stage')!, transfer);
+        // The same modelling as `canvas.test.ts`'s `dropImages`: a real browser stops handing the drag's
+        // data out once the event is over, so reading it after an `await` sees nothing — which is exactly
+        // why the sentence never appeared in a real drag (measured 2026-10-03) while this test passed.
+        transfer.items.clear();
 
         // A file cannot open a project: the pictures are in the `assets/` beside it, and a file handle
         // has no parent (§5.3). That is worth saying — it is the one file a person expects to open

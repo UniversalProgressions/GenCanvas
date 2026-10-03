@@ -304,6 +304,12 @@
     async function dropFolder(event: DragEvent) {
         event.preventDefault();
 
+        // **Read in the handler, before anything slow**, because a drag's data is readable only while
+        // the drop is being handled — the folder question below awaits, and the files would be gone by
+        // then. Their *names* are all this needs; the folder is taken by handle.
+        const dragged = [...(event.dataTransfer?.files ?? [])].map(
+            (file) => file.name,
+        );
         const items = event.dataTransfer?.items;
         if (items === undefined || items.length === 0) return;
 
@@ -317,9 +323,6 @@
         // thing left worth a sentence is a project *file*: it is what a person reasonably expects to
         // open something, and it cannot — the pictures are in the `assets/` beside it, and a file
         // handle has no parent (§4, §5.3).
-        const dragged = [...(event.dataTransfer?.files ?? [])].map(
-            (file) => file.name,
-        );
         if (dragged.some((name) => name.endsWith(PROJECT_SUFFIX))) {
             said = { key: "project.notice.projectIsAFolder" };
         }
