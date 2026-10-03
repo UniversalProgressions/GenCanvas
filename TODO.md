@@ -155,8 +155,9 @@ the main line; they are ordered by what they cost if left alone.
 ## Open questions parked in the design
 
 `prompt-atlas/docs/persistence.md` §12 is the live list. As of now it holds: the wording
-for the new issue codes and error strings, the size or count that makes a scan warn, and
-whether the "outside the folder" list is shown always or only when asked.
+for the new issue codes and error strings, the size or count that makes a scan warn, whether
+the "outside the folder" list is shown always or only when asked, and how a tab gives its
+token back — §6 promises a release on `beforeunload` and §8 lists no endpoint to carry it.
 
 ## Deliberately not doing
 

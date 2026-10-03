@@ -439,3 +439,10 @@ parts are parsed in the browser instead, from bytes it already has.
   reports them, so the confirmation is not a guess.
 - Whether the "outside the folder" list appears by default or only when the user asks
   about tidiness.
+- **How a tab gives its token back.** §6 promises a release on `beforeunload`, and §8's table
+  has no endpoint that could carry it, so `closeSession` in the registry has nothing to call
+  it. A sixth route (`POST /project/close {token}`) is the obvious reading, and the decision
+  row above says five. Doing nothing is the third option and is worse than it sounds: a token
+  lives only in the tab that asked for it, so **every reload orphans a session**, and an
+  `alreadyOpen` warning that is usually about a tab that no longer exists is one users learn
+  to ignore.
