@@ -33,6 +33,9 @@ import type {
  * second description of the interface, which is the thing that would drift first.
  */
 const HASH = 'a'.repeat(64);
+const OTHER = 'b'.repeat(64);
+const THIRD = 'c'.repeat(64);
+const FOURTH = 'd'.repeat(64);
 
 let host: HTMLElement | undefined;
 let mounted: ReturnType<typeof mount> | undefined;
@@ -87,6 +90,54 @@ function projectWith(nodeId: string): OpenedProject {
 
 type OpenAnswer = { ok: true; project: OpenedProject } | ProjectFailure;
 type SaveAnswer = { ok: true; saved: SavedProject } | ProjectFailure;
+
+/**
+ * A project with one image of every kind the housekeeping panel has a row for.
+ *
+ * `a` is home inside the folder, `b` is linked from outside it, `c` has no location recorded at all,
+ * and `d` is recorded but not in the folder — and the folder has a file nothing refers to. Four
+ * assets, four questions, one answer each.
+ */
+function projectWithFiles(): OpenedProject {
+    return opened({
+        record: record({
+            assets: [
+                { hash: HASH, name: 'a.png', size: 12, path: 'assets/a.png' },
+                {
+                    hash: OTHER,
+                    name: 'b.png',
+                    size: 20,
+                    path: '/renders/b.png',
+                },
+                { hash: THIRD, name: 'c.png', size: 30 },
+                {
+                    hash: FOURTH,
+                    name: 'd.png',
+                    size: 40,
+                    path: 'assets/d.png',
+                },
+            ],
+            nodes: [
+                {
+                    id: 'n_1',
+                    x: 5,
+                    y: 6,
+                    images: [HASH, OTHER, THIRD, FOURTH],
+                },
+            ],
+        }),
+        images: [
+            { hash: HASH, state: 'unchanged' },
+            { hash: OTHER, state: 'unchanged' },
+            { hash: THIRD, state: 'missing' },
+            { hash: FOURTH, state: 'missing' },
+        ],
+        files: [
+            { path: 'assets/a.png', size: 12, mtime: 1 },
+            { path: 'assets/left-over.png', size: 44, mtime: 2 },
+        ],
+    });
+}
 
 /** What a save answers with when it collected nothing and removed nothing. */
 function saved(
@@ -450,5 +501,88 @@ describe('a save', () => {
         await expect
             .poll(() => document.querySelector('.notice.busy'))
             .toBeNull();
+    });
+});
+
+describe('the housekeeping panel', () => {
+    test('answers the four questions, and what is ticked reaches the save', async () => {
+        const { source, calls } = scripted({
+            open: () => ({ ok: true, project: projectWithFiles() }),
+            // The server really deleted it, which is the half the tab cannot see for itself: the
+            // reply is what keeps the listing — and so this panel — straight afterwards.
+            save: () => ({
+                ok: true,
+                saved: saved(record(), { removed: ['assets/left-over.png'] }),
+            }),
+        });
+        mountShell(source);
+
+        await askFor('open', '/proj');
+        await expect.poll(nodeIds).toEqual(['n_1']);
+
+        await userEvent.click(button(t('house.action')));
+
+        // Four counts, four different comparisons: a record with no location, a record whose
+        // location is outside the folder, a file in the folder nothing names, and a recorded file
+        // the folder does not have.
+        await expect
+            .poll(() => text('.house'))
+            .toContain(t('house.upload', { count: 1 }));
+        expect(text('.house')).toContain(t('house.outside', { count: 1 }));
+        expect(text('.house')).toContain(t('house.orphans', { count: 1 }));
+        expect(text('.house')).toContain(t('house.gone', { count: 1 }));
+        // The paths themselves, because a count is not something a user can act on.
+        expect(text('.house')).toContain('assets/left-over.png');
+        expect(text('.house')).toContain('assets/d.png');
+
+        // Tick the orphan, and ask for the linked files to be copied in.
+        await userEvent.click(
+            document.querySelector<HTMLInputElement>('.house .tick input')!,
+        );
+        await userEvent.click(
+            document.querySelector<HTMLInputElement>('.house .toggle input')!,
+        );
+        flushSync();
+
+        await userEvent.click(button(t('project.action.save')));
+
+        // Neither decision touches the disk when it is made. They are arguments to this call, which
+        // is the whole reason the panel says so and the reason this assertion is here.
+        await expect.poll(() => calls.saves.length).toBe(1);
+        expect(calls.saves[0]?.request.collect).toBe(true);
+        expect(calls.saves[0]?.request.removeAssets).toEqual([
+            'assets/left-over.png',
+        ]);
+
+        // And afterwards the panel has caught up with the disk: the file it deleted is not on offer
+        // any more, and nothing is ticked.
+        await expect
+            .poll(() => text('.house'))
+            .toContain(t('house.orphans', { count: 0 }));
+        expect(document.querySelector('.house .tick input')).toBeNull();
+    });
+
+    test('follows the canvas, rather than what the folder was when it opened', async () => {
+        const { source } = scripted({
+            open: () => ({ ok: true, project: projectWithFiles() }),
+        });
+        mountShell(source);
+
+        await askFor('open', '/proj');
+        await expect.poll(nodeIds).toEqual(['n_1']);
+        await userEvent.click(button(t('house.action')));
+        await expect
+            .poll(() => text('.house'))
+            .toContain(t('house.orphans', { count: 1 }));
+
+        // Clearing the canvas takes away the only thing that referred to any of those files —
+        // nothing is saved, nothing is re-read, and the panel knows.
+        await userEvent.click(button(t('app.clear')));
+
+        await expect
+            .poll(() => text('.house'))
+            .toContain(t('house.orphans', { count: 2 }));
+        expect(text('.house')).toContain(t('house.upload', { count: 0 }));
+        expect(text('.house')).toContain(t('house.outside', { count: 0 }));
     });
 });

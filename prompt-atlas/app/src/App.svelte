@@ -1,5 +1,8 @@
 <script lang="ts">
-    import type { SkippedFile } from "prompt-atlas-shared";
+    import type {
+        AtlasProjectRecord,
+        SkippedFile,
+    } from "prompt-atlas-shared";
     import AtlasCanvas from "./lib/canvas/AtlasCanvas.svelte";
     import { releaseBatches } from "./lib/canvas/assets";
     import { seenHashes } from "./lib/canvas/ingest";
@@ -14,8 +17,10 @@
         DirectoryImportFailure,
         DirectorySource,
     } from "./lib/directory-source";
+    import { housekeeping } from "./lib/housekeeping";
     import { i18n, setLocale, t } from "./lib/i18n/index.svelte";
     import type { MessageKey } from "./lib/i18n/messages";
+    import { formatBytes } from "./lib/inspector/format";
     import { pendingUploads, recordFromGraph } from "./lib/project";
     import {
         projectFailureKey,
@@ -229,7 +234,53 @@
 
         clear();
         canvas?.showProject(graph);
+        // Nothing ticked and nothing asked of a project that is no longer open: the two decisions in
+        // the panel belong to the project they were made about.
+        collecting = false;
+        removing = [];
     }
+
+    /**
+     * The housekeeping panel: whether it is showing, and the two decisions it carries.
+     *
+     * Neither decision touches the disk when it is made — both are arguments to the next save,
+     * which is what the panel says and why ticking a file changes nothing on its own.
+     */
+    let tidying = $state(false);
+    let collecting = $state(false);
+    /** Orphan paths the user ticked, exactly as the panel showed them. */
+    let removing = $state<string[]>([]);
+
+    /**
+     * The record as the canvas currently has it.
+     *
+     * One function because two callers need the same answer: a save writes it, and the panel diffs
+     * it against the folder. Built here rather than in the session for the reason the session gives
+     * — only the shell has the canvas.
+     */
+    function currentRecord(): AtlasProjectRecord | undefined {
+        const project = projects.project;
+        if (project === undefined) return undefined;
+
+        return recordFromGraph(project.record, {
+            nodes,
+            edges,
+            viewport: canvas?.viewport() ?? { x: 0, y: 0, zoom: 1 },
+        });
+    }
+
+    /**
+     * The four questions about this project's files, answered from what is already here.
+     *
+     * Derived rather than stored, which is the whole point: it follows the canvas, so deleting a node
+     * puts its images in the orphan list immediately and a fresh drop appears as something to upload
+     * immediately — and it follows the session, whose listing a save keeps up to date.
+     */
+    const house = $derived.by(() => {
+        const record = currentRecord();
+        if (record === undefined) return undefined;
+        return housekeeping(record, projects.project?.files ?? []);
+    });
 
     /**
      * Write the canvas down.
@@ -239,18 +290,26 @@
      * is the one way a save can lose the work the check exists to protect.
      */
     async function writeProject(force: boolean) {
-        const project = projects.project;
-        if (project === undefined || projectBusy) return;
+        const record = currentRecord();
+        if (record === undefined || projectBusy) return;
 
-        // The record is built here rather than in the session because it needs the canvas: the nodes,
-        // the edges, and where the viewport is looking.
-        const record = recordFromGraph(project.record, {
-            nodes,
-            edges,
-            viewport: canvas?.viewport() ?? { x: 0, y: 0, zoom: 1 },
+        // What the panel is showing and the user confirmed, not what it once showed: a path that was
+        // ticked and has since become a file the record refers to is no longer on screen as something
+        // to delete, so it is not sent.
+        const remove = (house?.orphans ?? [])
+            .filter((file) => removing.includes(file.path))
+            .map((file) => file.path);
+
+        const saved = await projects.save(record, pendingUploads(nodes), {
+            force,
+            collect: collecting,
+            removeAssets: remove,
         });
 
-        await projects.save(record, pendingUploads(nodes), { force });
+        // The files it deleted are gone, so nothing is ticked any more. The toggle stays where the
+        // user put it: collecting is a preference — keep this folder self-contained — and not a
+        // one-off, while a ticked file is about one file that is no longer there.
+        if (saved) removing = [];
     }
 
     // Neither of these takes an argument, deliberately: the Save button passes its click event as
@@ -336,6 +395,14 @@
             >
                 {t("project.action.save")}
             </button>
+            <button
+                class="entry"
+                class:active={tidying}
+                onclick={() => (tidying = !tidying)}
+                disabled={projects.project === undefined}
+            >
+                {t("house.action")}
+            </button>
         </div>
 
         <div class="actions">
@@ -344,8 +411,7 @@
                     >{t("project.current", {
                         name: projects.project.record.name,
                     })}{#if projects.project.alreadyOpen}
-                        <span class="warn"
-                            >· {t("project.alreadyOpen")}</span
+                        <span class="warn">· {t("project.alreadyOpen")}</span
                         >{/if}</span
                 >
             {/if}
@@ -556,6 +622,122 @@
             />
         {/if}
     </div>
+
+    {#if tidying && house}
+        <!--
+            What is in the folder and what is not, as a diff rather than a report: the four lists come
+            from the record the canvas currently describes, against the listing `open` returned. So
+            deleting a node puts its images in the orphan list at once, and a fresh drop appears as
+            something to upload at once — which is the difference between a panel and a log.
+
+            Nothing here acts on disk. The two decisions it carries — copy the linked files in,
+            delete these files — are arguments to the next save, and that is what the hint says.
+        -->
+        <aside class="house">
+            <div class="house-head">
+                <strong>{t("house.title")}</strong>
+                <button
+                    onclick={() => (tidying = false)}
+                    aria-label={t("house.close")}>×</button
+                >
+            </div>
+
+            <p class="hint">{t("house.hint")}</p>
+
+            {#if house.toUpload.length === 0 &&
+            house.outside.length === 0 &&
+            house.orphans.length === 0 &&
+            house.gone.length === 0}
+                <p class="hint">{t("house.tidy")}</p>
+            {/if}
+
+            <section>
+                <h4>{t("house.upload", { count: house.toUpload.length })}</h4>
+                {#if house.toUpload.length > 0}
+                    <ul>
+                        <!-- Keyed by hash: an asset is one image, and its name need not be unique. -->
+                        {#each house.toUpload as asset (asset.hash)}
+                            <li>
+                                <span class="name" title={asset.name}
+                                    >{asset.name}</span
+                                >
+                                <span class="reason"
+                                    >{formatBytes(asset.size)}</span
+                                >
+                            </li>
+                        {/each}
+                    </ul>
+                {/if}
+            </section>
+
+            <section>
+                <h4>{t("house.outside", { count: house.outside.length })}</h4>
+                {#if house.outside.length > 0}
+                    <label class="toggle">
+                        <input type="checkbox" bind:checked={collecting} />
+                        {t("house.collect")}
+                    </label>
+                    <ul>
+                        {#each house.outside as asset (asset.hash)}
+                            <li>
+                                <span class="name" title={asset.path}
+                                    >{asset.path}</span
+                                >
+                                <span class="reason"
+                                    >{formatBytes(asset.size)}</span
+                                >
+                            </li>
+                        {/each}
+                    </ul>
+                {/if}
+            </section>
+
+            <section>
+                <h4>{t("house.orphans", { count: house.orphans.length })}</h4>
+                {#if house.orphans.length > 0}
+                    {#if removing.length > 0}
+                        <p class="hint"
+                            >{t("house.remove", {
+                                count: removing.length,
+                            })}</p
+                        >
+                    {/if}
+                    <ul>
+                        {#each house.orphans as file (file.path)}
+                            <li>
+                                <label class="tick">
+                                    <input
+                                        type="checkbox"
+                                        value={file.path}
+                                        bind:group={removing}
+                                    />
+                                    <span class="name" title={file.path}
+                                        >{file.path}</span
+                                    >
+                                </label>
+                                <span class="reason"
+                                    >{formatBytes(file.size)}</span
+                                >
+                            </li>
+                        {/each}
+                    </ul>
+                {/if}
+            </section>
+
+            <section>
+                <h4>{t("house.gone", { count: house.gone.length })}</h4>
+                {#if house.gone.length > 0}
+                    <ul>
+                        {#each house.gone as path (path)}
+                            <li>
+                                <span class="name" title={path}>{path}</span>
+                            </li>
+                        {/each}
+                    </ul>
+                {/if}
+            </section>
+        </aside>
+    {/if}
 
     {#if skipped.length > 0}
         <aside class="skipped">
@@ -921,7 +1103,6 @@
         color: var(--text-dim);
         background: var(--surface-2);
     }
-
     /* The way out of it, which is a real button rather than the × the others wear. */
     .notice .action {
         flex: none;
@@ -949,5 +1130,98 @@
 
     .warn {
         color: var(--warn);
+    }
+
+    /*
+     * The housekeeping panel, in the corner the skipped-files one does not use, so both can be
+     * open at once. Anchored to the viewport's bottom rather than the header's: the header is where
+     * the button that opens it is, and a panel that covers its own button is a trap.
+     */
+    .house {
+        position: absolute;
+        left: 16px;
+        bottom: 16px;
+        width: 360px;
+        max-height: 60vh;
+        display: flex;
+        flex-direction: column;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        box-shadow: var(--shadow);
+        overflow: auto;
+        font-size: 12px;
+    }
+
+    .house-head {
+        position: sticky;
+        top: 0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 8px 10px;
+        border-bottom: 1px solid var(--border);
+        background: var(--surface-2);
+    }
+
+    .house-head button {
+        background: transparent;
+        border: 0;
+        font-size: 16px;
+        line-height: 1;
+        cursor: pointer;
+        color: inherit;
+    }
+
+    .house .hint {
+        margin: 0;
+        padding: 6px 10px;
+        color: var(--text-dim);
+    }
+
+    .house section {
+        border-top: 1px solid var(--border);
+    }
+
+    .house h4 {
+        margin: 0;
+        padding: 6px 10px 4px;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--text-dim);
+    }
+
+    .house ul {
+        margin: 0;
+        padding: 0 0 6px;
+        list-style: none;
+    }
+
+    .house li {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 2px 10px;
+    }
+
+    .house .toggle,
+    .house .tick {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .house .toggle {
+        padding: 2px 10px 4px;
+    }
+
+    .house .tick {
+        min-width: 0;
+    }
+
+    .house input {
+        flex: none;
+        margin: 0;
     }
 </style>

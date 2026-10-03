@@ -48,6 +48,18 @@ const zh = {
   'project.action.overwrite': '覆盖',
   'project.action.reload': '重新载入',
 
+  'house.action': '整理…',
+  'house.title': '文件整理',
+  'house.hint': '下面都是打算 —— 保存的时候才会写到磁盘',
+  'house.close': '收起',
+  'house.tidy': '这个项目没有要整理的东西',
+  'house.upload': '记录里还没有位置：{count}',
+  'house.outside': '在项目文件夹之外：{count}',
+  'house.collect': '保存时收进 assets/',
+  'house.orphans': '没有人引用：{count}',
+  'house.remove': '保存时删掉勾选的 {count} 个',
+  'house.gone': '记录的文件不在了：{count}',
+
   'canvas.drop': '把图片拖到这里',
   'canvas.dropHint': '除 seed 外参数相同的图会合并成同一个节点',
   'canvas.parsing': '正在解析…',
@@ -180,6 +192,18 @@ const en: Record<MessageKey, string> = {
   'project.alreadyOpen': 'also open in another tab',
   'project.action.overwrite': 'Overwrite',
   'project.action.reload': 'Reload',
+
+  'house.action': 'Tidy…',
+  'house.title': 'Housekeeping',
+  'house.hint': 'All of this is a plan — nothing is written until the next save',
+  'house.close': 'Close',
+  'house.tidy': 'Nothing to tidy in this project',
+  'house.upload': 'No location recorded: {count}',
+  'house.outside': 'Outside the project folder: {count}',
+  'house.collect': 'Copy them into assets/ when saving',
+  'house.orphans': 'Nothing refers to them: {count}',
+  'house.remove': 'Delete the {count} ticked, at the next save',
+  'house.gone': 'Recorded files that have gone: {count}',
 
   'canvas.drop': 'Drop images here',
   'canvas.dropHint':
