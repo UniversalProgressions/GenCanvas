@@ -7,6 +7,25 @@ This is the decision to let the user make it.
 It is small on screen and not small in the file: the choice has to be written down, so this document is
 mostly about the project record, and about the one rule the record was missing.
 
+**Built 2026-10-03** (`15bca6c`, `2db5261`), and building it confirmed the two things this document
+predicted rather than discovered afterwards.
+
+The first is the server's reader: with its one line removed, the **server** lane fails while the app's
+own `recordFromGraph → graphFromProject` test passes. That is the door that drops what it has never
+heard of, seen happening, and it is why the test for it lives in the server lane rather than beside the
+conversions it looks like it belongs to.
+
+The second is the cost of four places agreeing: five of the seven mutations behind the browser
+assertions are one-line changes to a single call site, each of which makes exactly one assertion fail.
+A pin that only the card honoured would have looked finished.
+
+What the document got wrong, and the build had to fix: nothing in the design, but three of the fixtures
+written for it. Images that all shared one hash (so "the second image" was not distinguishable), a
+picker asserted as if it rendered once rather than once per half, and a card asserted through an
+`<img>`'s `src` in a lane with no server — where the bytes 404 and the picture becomes the placeholder
+that carries the same name in its `title`. The last one is asserted on that name now, which is the claim
+either way.
+
 ## 1. The need
 
 A batch is one recipe run several times (`persistence.md` §5): the images differ by seed, and one of them
