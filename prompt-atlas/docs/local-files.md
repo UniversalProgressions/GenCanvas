@@ -227,11 +227,18 @@ is a thing FSA can do, and a fixed filename is not required for one.
 > open offers the user", and nothing offers anything.** `openProject` does find them —
 > `OpenedProject.leftovers` is that listing by shape, as promised — and the session carries the list
 > through an open and through a save, and **no interface reads it**. The two strings that would say so,
-> `project.leftover` and `project.action.useLeftover`, are among nineteen `i18n` keys nothing in `src/`
-> refers to. So the recoverable save is recoverable **by hand**, which the end of this section allows for —
+> `project.leftover` and `project.action.useLeftover`, are among twenty `i18n` keys nothing refers to.
+> So the recoverable save is recoverable **by hand**, which the end of this section allows for —
 > but it is not offered, and a leftover is invisible in the housekeeping panel too, because that panel
-> lists `assets/` and a leftover sits beside the project file. Left unwired on 2026-10-03 by decision,
-> with the symptom that would change that in `TODO.md`.
+> lists `assets/` and a leftover sits beside the project file.
+>
+> **2026-10-03, later the same day: the offer is dropped rather than left unwired.** *Date and reason,
+> because this changes a decision rather than correcting a sentence.* The user's instruction was to
+> delete the dead `i18n` keys, and these two were among them — so what stood here as \"not offered
+> **yet**\" is \"not offered\". What stays is the **listing**: `openProject` still finds a leftover by shape and the
+> open still reports it, which is a fact about the folder rather than an interface, and the manual
+> recovery this section describes is unchanged. `TODO.md` keeps the symptom that would bring the offer
+> back, which is what a `.tmp` in a folder with the app saying nothing looks like.
 
 **When `move()` is absent** — a browser where the reference is right — step 3 becomes a plain write to the
 target, and the plan degrades to what it was before this was measured: the `.tmp` from step 1 is still

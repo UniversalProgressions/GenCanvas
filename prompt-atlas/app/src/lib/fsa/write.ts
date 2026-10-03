@@ -75,12 +75,12 @@ export interface WriteResult {
      * Whether the file reached the target by a rename.
      *
      * Reported rather than kept private because it is the difference between the promise and the
-     * fallback, and a fact the app ought to say out loud once — in the save's own notice and in a test.
-     *
-     * **On 2026-10-03 it is reported and read by nobody.** The notice this comment means is
-     * `project.notice.notAtomic`, and no interface refers to that string; `TODO.md` has the count and the
-     * symptom that would wire it. The value is still worth returning: it is what a notice, or a test,
-     * reads instead of inferring the path from a browser version.
+     * fallback. **On 2026-10-03 there is no notice that says so**, and there will not be: the string
+     * meant for it, `project.notice.notAtomic`, was among the dead keys deleted that day, so the
+     * interface that would have said "that save was not atomic" is dropped rather than pending —
+     * `local-files.md` §5.1 and `TODO.md` carry the decision and the symptom that would reverse it.
+     * The value is still returned, and a test is what reads it now: the two paths are asserted
+     * against each other in `tests/logic/fsa.test.ts` rather than inferred from a browser version.
      */
     atomic: boolean;
     code?: WriteProblem | undefined;

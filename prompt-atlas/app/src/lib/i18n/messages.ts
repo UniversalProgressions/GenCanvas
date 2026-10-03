@@ -6,9 +6,6 @@ const zh = {
   'app.edgeCount': '{count} 条边',
   'app.clear': '清空',
 
-  'import.label': '服务器上的目录路径',
-  'import.placeholder': '例如 /home/you/renders',
-  'import.button': '导入',
   'import.working': '导入中…',
   'import.error.unreadable': '读不了这个文件夹',
   'import.error.tooLarge': '这个目录里的图片太多了',
@@ -18,15 +15,10 @@ const zh = {
   'project.error.notAProject': '这不是一个 Prompt Atlas 项目文件',
   'project.error.versionTooNew': '这个项目由更新版本的工具写下，本版本读不了',
   'project.error.malformed': '项目文件里有字段形状不对',
-  'project.error.rootMissing': '项目记录的文件夹已经不在那个位置了',
   'project.error.pathOutsideRoot': '要删除的路径在项目文件夹之外',
   'project.error.changedOnDisk': '磁盘上的文件已经不是这个标签页读到的那份',
   'project.error.notAnImage': '这不是图片，没有写进项目',
   'project.error.hashMismatch': '这些字节和它们带来的哈希对不上',
-  'project.error.bodyTooLarge': '这个文件超过了服务器肯收的大小',
-  'project.error.notOpen': '这个标签页手上没有打开的项目',
-  'project.error.requestFailed': '这次请求失败了',
-  'project.error.unreachable': '连不上后端 —— 它可能在运行吗？',
   'project.error.notAllowed': '浏览器不肯给这个页面写权限，所以这个文件夹打不开',
   'project.error.folderGone': '这个文件夹已经不在了，或者打不开',
   'project.error.writeFailed': '往磁盘写的时候失败了',
@@ -37,13 +29,7 @@ const zh = {
   'project.notice.hasProject': '这个文件夹里已经有项目 —— 要打开它用「打开项目…」，要保存现在这份就选一个空文件夹',
   'project.notice.projectIsAFolder': '项目是一个文件夹，不是这一个文件 —— 请把整个项目文件夹拖进来',
   'notice.dismiss': '知道了',
-  'project.action.new': '新建',
-  'project.action.open': '打开…',
   'project.action.save': '保存',
-  'project.field.name': '新项目的名字',
-  'project.field.path': '项目文件或文件夹的路径',
-  'project.field.go': '开始',
-  'project.field.newHint': '只写名字，服务器会放在它自己的项目目录里；想放到别处就写绝对路径',
   'recent.title': '最近：',
   'recent.forget': '忘掉这条记录',
   'project.current': '项目：{name}',
@@ -54,18 +40,12 @@ const zh = {
   'project.busy.open': '正在打开…',
   'project.busy.save': '正在保存 {done}/{total}',
   'project.stop': '停止',
-  'project.alreadyOpen': '另一个标签页也开着它',
   'project.action.overwrite': '覆盖',
   'project.action.reload': '重新载入',
-  'project.action.folder': '打开它所在的文件夹',
   'project.action.openProject': '打开项目…',
   'project.action.import': '导入图片…',
-  'project.drop': '把项目文件夹拖到这里',
   'project.unsupported':
     '这个浏览器没有 File System Access API —— 目前只有 Chromium 系能用',
-  'project.leftover': '上次保存没有写完，留下一份半成品',
-  'project.action.useLeftover': '用它',
-  'project.notice.notAtomic': '这次保存不是原子的：这个浏览器没有 `move()`',
   'house.action': '整理…',
   'house.title': '文件整理',
   'house.hint': '下面都是打算 —— 保存的时候才会写到磁盘',
@@ -175,9 +155,6 @@ const en: Record<MessageKey, string> = {
   'app.edgeCount': '{count} edges',
   'app.clear': 'Clear',
 
-  'import.label': 'A directory path on the machine running the server',
-  'import.placeholder': 'e.g. /home/you/renders',
-  'import.button': 'Import',
   'import.working': 'Importing…',
   'import.error.unreadable': 'That folder cannot be read',
   'import.error.tooLarge': 'That directory holds too many images',
@@ -188,8 +165,6 @@ const en: Record<MessageKey, string> = {
   'project.error.versionTooNew':
     'That project was written by a newer version of this tool',
   'project.error.malformed': 'That project file has a field of the wrong shape',
-  'project.error.rootMissing':
-    'The folder this project records is not there any more',
   'project.error.pathOutsideRoot':
     'A path to delete was outside the project folder',
   'project.error.changedOnDisk':
@@ -198,12 +173,6 @@ const en: Record<MessageKey, string> = {
     'That is not an image, so it was not written into the project',
   'project.error.hashMismatch':
     'Those bytes do not match the hash they came with',
-  'project.error.bodyTooLarge':
-    'That file is larger than the server will take',
-  'project.error.notOpen': 'This tab has no project open',
-  'project.error.requestFailed': 'That request failed',
-  'project.error.unreachable':
-    'No answer from the backend — is it running?',
   'project.error.notAllowed':
     'The browser will not give this page write access, so this folder cannot be opened',
   'project.error.folderGone': 'That folder is gone, or cannot be read',
@@ -213,13 +182,8 @@ const en: Record<MessageKey, string> = {
   'project.error.targetUnverified': 'The file was replaced, and does not read back',
   'project.action.openProject': 'Open a project…',
   'project.action.import': 'Import pictures…',
-  'project.drop': 'Drop a project folder here',
   'project.unsupported':
     'This browser has no File System Access API — for now it is Chromium only',
-  'project.leftover': 'A previous save did not finish, and left a half-written file',
-  'project.action.useLeftover': 'Use it',
-  'project.notice.notAtomic':
-    'That save was not atomic: this browser has no `move()`',
   'project.notice.stopped': 'Stopped',
   'project.notice.timedOut': 'Gave up waiting',
   'project.notice.hasProject':
@@ -227,14 +191,7 @@ const en: Record<MessageKey, string> = {
   'project.notice.projectIsAFolder':
     'A project is a folder, not a single file — drag the whole project folder in',
   'notice.dismiss': 'Got it',
-  'project.action.new': 'New',
-  'project.action.open': 'Open…',
   'project.action.save': 'Save',
-  'project.field.name': 'a name for the new project',
-  'project.field.path': 'path to a project file or folder',
-  'project.field.go': 'Go',
-  'project.field.newHint':
-    'A plain name goes into the server\u2019s own projects folder — write an absolute path to put it elsewhere',
   'recent.title': 'Recent:',
   'recent.forget': 'Forget this one',
   'project.current': 'Project: {name}',
@@ -246,10 +203,8 @@ const en: Record<MessageKey, string> = {
   'project.busy.open': 'Opening…',
   'project.busy.save': 'Saving {done}/{total}',
   'project.stop': 'Stop',
-  'project.alreadyOpen': 'also open in another tab',
   'project.action.overwrite': 'Overwrite',
   'project.action.reload': 'Reload',
-  'project.action.folder': 'Open the folder it is in',
 
   'house.action': 'Tidy…',
   'house.title': 'Housekeeping',

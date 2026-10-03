@@ -111,34 +111,46 @@ A third came out of the same session, and it is the one that says the most about
 
 ## Found by auditing the copy, not by using it
 
-Looking for what else named those two project entries turned up **nineteen `i18n` keys that nothing in
-`src/` refers to**. Seventeen are the server era refusing to leave: `import.label`, `import.placeholder`,
-`import.button`, `project.field.name/path/go/newHint`, `project.action.new`, `project.action.folder`,
-`project.error.rootMissing/requestFailed/unreachable/bodyTooLarge/notOpen`, `project.alreadyOpen`,
-`project.drop`. The other three are not leftovers but **promises with no UI**, and they are the reason
-this is written down rather than deleted:
+Looking for what else named those two project entries turned up a set of `i18n` keys nothing referred
+to. **They were deleted on 2026-10-03, at the user's instruction**, and the count is worth recording
+because the audit's own arithmetic was wrong: it said nineteen and listed sixteen of the seventeen
+server-era keys, so the one its list dropped — `project.action.open` — was itself dead. A machine
+count says **twenty**, and a machine count is what the new guard runs: `tests/logic/i18n.test.ts` now
+asserts that every key is named by some module under `src/` or `tests/`, and it was checked by putting
+`project.leftover` back (red) and taking it away again (green).
 
-- `project.leftover` + `project.action.useLeftover` — the half-written save is *found* (`openProject`
-  lists the folder for `<target>.<token>.tmp` by shape) and carried by the session, and never shown.
-  §5.1's "the next open offers it" was the design's sentence rather than the code's, and it is corrected
-  in place now. **The symptom that would bring this forward: a `.tmp` left in the folder by a failed
-  save, with the app saying nothing about it** — which is what the first real failed save left behind
-  (2026-10-03), and the housekeeping panel cannot see it either, because that panel lists `assets/` and a
-  leftover sits beside the project file;
+Seventeen were the server era refusing to leave: `import.label`, `import.placeholder`, `import.button`,
+`project.field.name`, `project.field.path`, `project.field.go`, `project.field.newHint`,
+`project.action.new`, `project.action.open`, `project.action.folder`,
+`project.error.rootMissing`, `project.error.requestFailed`, `project.error.unreachable`,
+`project.error.bodyTooLarge`, `project.error.notOpen`, `project.alreadyOpen`, `project.drop`.
+
+The other three were **promises with no UI**, and deleting their strings is the decision to drop them
+rather than to wire them:
+
+- `project.leftover` + `project.action.useLeftover` — the half-written save is still *found*
+  (`openProject` lists `<target>.<token>.tmp` by shape) and still carried on the open, and nothing
+  shows it. It was already corrected in `local-files.md` §5.1 rather than quietly edited: the design's
+  "the next open offers it" was a sentence about an intention. **The symptom that would bring it back:
+  a `.tmp` left in the folder by a failed save, with the app saying nothing about it** — which is what
+  the first real failed save left behind (2026-10-03), and the housekeeping panel cannot see it either,
+  because that panel lists `assets/` and a leftover sits beside the project file;
 - `project.notice.notAtomic` — `writeDocument` reports `atomic` on every save and no interface reads it,
   so a browser without `move()` saves through the downgrade in silence. **The symptom that would bring
-  this forward: a save on such a browser, believed to be atomic when it was not** — quieter than the one
-  above, since the data lands either way;
-- **the download fallback** — not an `i18n` key but the same kind of thing, found the same way (while
-  answering "is stage 6 still worth running"): §5.4 decided that "the record is already a string, so a
-  refused save can be offered as a download of the same JSON rather than thrown away … the plan should
-  take it", and `src/` has no download path at all. **The symptom that would bring this forward: a save
-  the browser refuses, leaving the work in the tab with no way to get the JSON out.** It is the one of
-  the three that the design called a plan rather than a promise, and therefore the one that could be
-  built without a new decision.
+  this forward: a save on such a browser, believed to be atomic when it was not** — quieter than the
+  one above, since the data lands either way;
+- the download fallback, which was never a key — **and which the user replaced with a better answer on
+  2026-10-03**: a save the browser refuses for permission now asks for the permission and finishes the
+  work, instead of offering the JSON. `local-files.md` §5.4 carries the reasoning and the limit it does
+  not remove (a download of the record is not the pictures).
 
-Decided 2026-10-03: write them down, wire nothing. Each needs a shape — a sentence? a button? — and the
-only thing hurting today is a document that said the work was already done.
+The `atomic` flag stays and so does the leftover listing: both are facts the layers report, both are
+read by tests, and what was deleted is the interface that was never built. Two things the audit did
+*not* reach, found by the same scan and left alone for now: `import.error.refused` and
+`import.error.unreachable` are **named** by the shell's code map while nothing produces those codes any
+more (the import door is local now), and the same is true of `project.error.*` codes nothing raises.
+That is an audit of the **codes**, not of the keys, and the guard above deliberately does not claim to
+find it.
 
 ## The cutover, in six stages
 
