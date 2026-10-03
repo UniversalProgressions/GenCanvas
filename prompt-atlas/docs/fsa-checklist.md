@@ -28,10 +28,12 @@ all of this at the top of itself, and it is deleted once these answers are writt
 
     cd prompt-atlas/app && bun run dev
 
-then open **the URL it prints**, with `/drop-probe.html` on the end, and drop a **project folder** on
-the box. Read the port from that output rather than assuming 5173: another project's dev server is
-answering on 5173 on this machine, Vite falls back to 5174 for this one, and asking the *wrong*
-server for this path gets a `200` — its own `index.html`, through the SPA fallback. Measured
+then open **the URL it prints**, with `/drop-probe.html` on the end, and drop **a folder** on the
+box — **any** folder. The probe reads no project file: every question it asks is about the *handle*
+a drop hands over, so an empty folder answers the same as a full one, and a project-shaped one is
+only more realistic. Read the port from that output rather than assuming 5173: another project's dev
+server is answering on 5173 on this machine, Vite falls back to 5174 for this one, and asking the
+*wrong* server for this path gets a `200` — its own `index.html`, through the SPA fallback. Measured
 2026-10-03: started from `prompt-atlas/app`, `/drop-probe.html` comes back carrying the probe's own
 markup; the same path on the other project's server does not.
 

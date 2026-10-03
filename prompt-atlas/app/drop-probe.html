@@ -45,10 +45,15 @@
         -->
         <h1>The drop probe</h1>
         <p>
-            Drag a <strong>project folder</strong> onto the box. Run it twice, in the two modes,
-            with <strong>two different folders</strong> — a grant is remembered for the session, so
-            dropping the same folder twice measures nothing the second time. Each mode says whether
-            it was confounded.
+            Drag <strong>a folder</strong> onto the box — any folder. The probe reads no project
+            file: every question below is about the <em>handle</em> a drop gives you, not about what
+            is inside it, so an empty folder answers the same as a full one. (A project-shaped one
+            is only more realistic.)
+        </p>
+        <p>
+            Run it twice, in the two modes, with <strong>two different folders</strong> — a grant is
+            remembered for the session, so dropping the same folder twice measures nothing the
+            second time. Each mode says whether it was confounded.
         </p>
 
         <label class="mode">
@@ -59,7 +64,7 @@
             compare: <code>showDirectoryPicker({ mode: 'readwrite' })</code>
         </button>
 
-        <div id="z">drop a project folder here</div>
+        <div id="z">drop a folder here</div>
         <pre id="out"></pre>
 
         <script>

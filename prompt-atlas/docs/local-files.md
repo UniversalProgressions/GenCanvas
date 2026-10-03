@@ -114,6 +114,17 @@ origin and IndexedDB refuses those — and what it measures, and what each answe
 whether a permission prompt still counts as a user gesture after an `await`, which decides whether the
 open flow may read the project before asking to write it.
 
+**And the folder is now the only thing a user can be asked for, which raises a question the server used
+to answer.** §1 of `persistence.md` has "saving a new project asks for a *name*, resolved under the
+server's projects root"; with no server there is no root to resolve a name under, and no folder the app
+may create one in. What replaces it is the rule `fromFolder` already had: **a folder with no project file
+in it *is* a new project** — the record is fresh, and named after the folder — so a user whose folder is
+empty or brand-new is a user who can start. The empty folder comes from the picker's own "New folder"
+button, or from the file manager; the app never creates a directory a person did not name, which is the
+same instinct as the token model it replaces — never write anywhere nobody pointed at. That is a change
+to a **flow** rather than to the format, and it is the one thing this document owes to §1 of
+`persistence.md`.
+
 ## 5. What is lost
 
 Three things, and each needs a replacement that is written down rather than assumed.
