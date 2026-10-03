@@ -22,6 +22,14 @@ changes to test4?", the same write prompt the probe measured) and the project th
 second thing in this document verified in a real browser, after §2's one prompt, and it is the first
 time the drag door has ever worked: before the fix it returned "cancelled" for every folder.
 
+Three more checks closed it the same day, after the rule below and its repair:
+
+| Check | Result |
+| --- | --- |
+| a project folder dropped **on the canvas** | the project opens, and **no** "is not an image" row — the rule below working |
+| pictures dropped on the canvas | nodes, as before — this is the one that was **broken** for an afternoon: the same handler awaited the folder question before reading `files`, and a drag stops handing its data out when the event ends |
+| a lone `*.atlas.json` dropped on the page | the sentence appears ("a project is a folder, not a single file"), where there used to be silence |
+
 **One rule was decided the same day, and is code now: two handlers wanted every drop.** The canvas's
 drop zone sits inside the shell's and does not stop propagation, so a folder dropped **over the canvas**
 was read as pictures first — "test 不是图片", a skip row about the folder itself — while the same drop

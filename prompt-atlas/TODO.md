@@ -215,20 +215,16 @@ but never a state where a gate fails.
           every one of them a parse or a tag split whose text has a newline in it.
       - **One test was dropped rather than ported**, and the arithmetic in "Where things stand" says
         which and why.
-- [ ] **6. The checklist.** `docs/fsa-checklist.md` is answered except for three exercises that decide
-      nothing. Answered, and marked there with how each was taken: the picker asking for `readwrite`
-      (which it did not); **one prompt rather than two** and the save around it; a folder the browser
-      refuses to write (`C:\Windows`: Chrome says so itself, the app stays quiet on purpose); `assets/`
-      appearing on the first save; the cancelled picker saying nothing; §3's **version line**; and the
-      whole **drop door** — a dragged folder is a handle, it carries **read** only, and the ask still
-      works after an `await`, so the door asks where the open flow already asks. It was verified end to
-      end by hand the same day (drag `test4`, one Chrome prompt, project loads).
-      The one thing this list left as **code** is decided and done: the two drop handlers both wanted
-      every drop, so a folder dropped *over the canvas* was read as pictures first and left a skip row
-      about itself. §4 of `local-files.md` now carries the rule — **one drag, one door**, and a project
-      *file* dropped alone gets a sentence instead of silence — and both halves have a test that fails
-      when the old behaviour is put back. What is left in stage 6 is the download fallback (absent code)
-      and §4's three exercises, which decide nothing.
+- [ ] **6. The checklist.** `docs/fsa-checklist.md` is answered, and what it listed as measurable was
+      measured in a real browser: the picker's `readwrite` and its **one prompt**, the cancelled picker
+      saying nothing, a system folder (Chrome warns itself; the app stays quiet on purpose), `assets/`
+      appearing on the first save, §3's `move()` with the **version line** it was owed, and the whole
+      **drop door** — a folder on the canvas opens it with no bogus skip row, pictures still land on the
+      canvas, and a lone `*.atlas.json` gets its sentence.
+      What is left is not a measurement: the **download fallback** is code that was planned and never
+      written (the third entry in the audit section above), and §4's three items — a private window, a
+      folder that moved, two tabs on one folder — have answers in the code and have never been
+      exercised. Neither decides anything today.
 
 Then §8 of the design, which is not part of this: a service worker and a manifest, so the tool opens
 without a network and can be installed.
