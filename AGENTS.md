@@ -60,6 +60,7 @@ dependency.
 | --- | --- | --- |
 | `@enslo/sd-metadata` | `agent-patterns/sd-metadata.md` | Where each tool family stores metadata; the published-vs-vendored API gap; the deliberate AVIF gap |
 | `@xyflow/svelte` (Svelte Flow) | `agent-patterns/svelte-flow.md` | Creation hooks vs notifications, delete/cleanup and theme props whose documented defaults are wrong, viewport behaviour on resize |
+| `svelte` (runes) | `agent-patterns/svelte.md` | `$state` deep-proxies, so a handle stored in it is no longer the object the surface registered — `$state.raw` for anything that is an identity; `bind:x` writes after the `onx` handlers for the same event |
 
 ## Agent skills
 

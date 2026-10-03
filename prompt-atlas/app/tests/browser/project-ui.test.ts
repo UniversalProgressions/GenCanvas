@@ -203,7 +203,14 @@ function mountShell(
     host.style.height = '800px';
     document.body.append(host);
 
-    const fake = fakeFs();
+    // With `move()`, because that is what every browser this app runs in has: the rename is §5.1's
+    // normal path and the plain write is the downgrade. This lane ran against a folder with no
+    // `move()` until 2026-10-03, and that is why it could not see a save that was impossible — with
+    // no `move()` there is no call that has to hand the *same* folder object back to the surface, and
+    // the folder the session holds is a proxy of the one the surface registered. `rawOf` in
+    // `fsa/browser.ts` has the whole of it. The downgrade itself is covered in
+    // `tests/logic/fsa.test.ts`, which asks for both.
+    const fake = fakeFs({ move: true });
     const fs: Fsa = { ...fake.fs, ...overrides };
     const projects = projectSession(fs, budgets);
 
@@ -628,6 +635,9 @@ describe('a canvas with no folder yet', () => {
         // not the other way round: the two nodes are still here, and they are what was written.
         await expect.poll(() => projects.project?.existing).toBe(true);
         expect(nodeCount()).toBe(1);
+        // And it went down the way a save does in a browser that has `move()`: a rename, which is
+        // the one call that has to recognise the folder the session is holding.
+        expect(fake.renames()).toBeGreaterThan(0);
 
         const written = JSON.parse(
             fake.picked.text(PROJECT_FILE) ?? '{}',

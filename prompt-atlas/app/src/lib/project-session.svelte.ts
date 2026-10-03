@@ -230,11 +230,19 @@ export function projectSession(
         save: PROJECT_BUDGET_MS,
     },
 ): ProjectSession {
-    let project = $state<OpenProject>();
+    /**
+     * `$state.raw`, because this holds a **folder handle**, and a handle is an identity: the surface
+     * maps the handle it hands out to the browser's own object, and a proxy is not that object —
+     * `rawOf` in `fsa/browser.ts` has the whole story, including the save that failed because of it.
+     * Nothing here is mutated in place (an open, a save and a release each replace the object whole),
+     * so raw costs this state nothing.
+     */
+    let project = $state.raw<OpenProject>();
     let busy = $state<Busy>();
     let notice = $state<Notice>();
     let refused = $state<RefusedUpload[]>([]);
-    let recent = $state<RememberedFolder[]>([]);
+    /** The same `$state.raw`, for the same reason: every row carries a handle. Replaced by `load()`. */
+    let recent = $state.raw<RememberedFolder[]>([]);
     let running: Deadline | undefined;
 
     /**

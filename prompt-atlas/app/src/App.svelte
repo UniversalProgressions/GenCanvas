@@ -224,8 +224,15 @@
      * the part the session has no view of — the question "this replaces what is on screen", and the
      * canvas that has to be rebuilt afterwards.
      */
-    /** A folder the user asked for, waiting on the answer to "this replaces what is on screen". */
-    let confirming = $state<FolderHandle>();
+    /**
+     * A folder the user asked for, waiting on the answer to "this replaces what is on screen".
+     *
+     * `$state.raw` because a folder handle is an identity rather than data: the surface keeps a map
+     * from the handles it hands out to the browser's own objects, and a `$state` proxy is a different
+     * object — which is the difference between a save that renames and one that fails with "… is not a
+     * handle from this module". `fsa/browser.ts`'s `rawOf` is where that was learned.
+     */
+    let confirming = $state.raw<FolderHandle>();
 
     /**
      * A sentence the shell owes the user that the session has no code for.

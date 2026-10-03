@@ -67,6 +67,14 @@ function rawOf(handle: FolderHandle | FileHandle): RawFolder | RawFile {
     // Unreachable through the surface — every handle the app holds came out of `folderHandle`
     // below, and the fake is a separate implementation — but a `!` here would make the day it stops
     // being true a crash somewhere else entirely.
+    //
+    // That day arrived on 2026-10-03, and the reason is worth keeping: **this map is keyed by the
+    // wrapper's identity, and a Svelte `$state` proxy is a different object.** A handle stored in
+    // deep-proxied state worked for everything that closes over its raw — listing, reading, writing a
+    // file — and failed only where it had to be recognised again: `move()`'s destination, which is the
+    // atomic save, so the first save into a real folder died here with this message in a notice. All
+    // three places that hold a handle use `$state.raw` for exactly this reason, and a fourth one that
+    // does not is a save that fails with no obvious cause.
     if (raw === undefined) throw new Error(`${handle.name} is not a handle from this module`);
     return raw;
 }

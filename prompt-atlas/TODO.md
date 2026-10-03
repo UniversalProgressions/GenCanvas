@@ -96,6 +96,18 @@ needed one:
 Both were found by pressing buttons rather than by driving the checklist, which is the argument for
 doing the checklist *after* using the tool and not instead of it.
 
+A third came out of the same session, and it is the one that says the most about the lanes:
+
+- **a save into a real folder was impossible, and only a real folder could show it.** The folder the
+  session holds lives in `$state`, which deep-proxies it; `fsa/browser.ts` recognises a handle by
+  *identity*, so `move()` — the rename in §5.1, taken by every browser this app runs in — threw
+  `test is not a handle from this module`, and the save surfaced as `WRITE_FAILED` with that sentence in
+  the notice. Every save in the browser lane had passed, because that lane's folder had no `move()` at
+  all: the rename never happened, so nothing ever had to recognise the folder again. Fixed by putting
+  the three handles back into `$state.raw` (a handle is an identity, not data), and the lane's folder
+  now *has* `move()`, because that is what a browser has. The trap is written up in
+  `agent-patterns/svelte.md`.
+
 ## The cutover, in six stages
 
 Each stage ends green: `bun run check` exit 0 and every lane passing. A stage is one commit, or a few,
