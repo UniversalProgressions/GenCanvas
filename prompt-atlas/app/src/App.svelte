@@ -18,6 +18,7 @@
     import { i18n, setLocale, t } from "./lib/i18n/index.svelte";
     import type { MessageKey } from "./lib/i18n/messages";
     import { formatBytes } from "./lib/inspector/format";
+    import { folderOf } from "./lib/paths";
     import { pendingUploads, recordFromGraph } from "./lib/project";
     import {
         projectFailureKey,
@@ -188,6 +189,13 @@
     let field = $state("");
     /** A path the user asked for, waiting on the answer to "this replaces what is on screen". */
     let confirming = $state<string>();
+    /**
+     * The path the last open was about.
+     *
+     * Kept for the one offer that needs it back: `ROOT_MISSING` is a refusal, so there is no project
+     * left to ask where the files are, and the folder the file is in is the answer.
+     */
+    let triedPath = $state<string>();
 
     const projectBusy = $derived(projects.busy !== undefined);
 
@@ -231,6 +239,7 @@
      */
     async function replaceWith(path: string) {
         confirming = undefined;
+        triedPath = path;
 
         const graph = await projects.open(path);
         if (graph === undefined) return;
@@ -257,6 +266,26 @@
         asking = undefined;
         field = "";
         void openInto(item.path);
+    }
+
+    /** The folder the failed open's path is in, when there is one to point at. */
+    const folder = $derived(
+        projects.notice?.key === "project.error.rootMissing"
+            ? folderOf(triedPath ?? "")
+            : undefined,
+    );
+
+    /**
+     * The way out of `ROOT_MISSING`.
+     *
+     * Not this app's invention: the server takes the folder a project sits in as its location when
+     * the folder is what was pointed at, rather than believing the record — which is what makes a
+     * moved project openable at all. It goes through `openInto` because it opens a project, and an
+     * open can replace a canvas.
+     */
+    function useFolder() {
+        if (folder === undefined) return;
+        void openInto(folder);
     }
 
     /**
@@ -575,7 +604,30 @@
             {#if projects.notice.detail}
                 <span class="detail">{projects.notice.detail}</span>
             {/if}
-            {#if projects.notice.key === "project.error.changedOnDisk"}
+            {#if projects.notice.key === "project.error.rootMissing"}
+                <!--
+                    A project file whose recorded folder has gone. The open is refused rather than
+                    half-done — nothing relative can be resolved — and the way out is to point at
+                    the folder the file is in: the server lets the folder that was pointed at
+                    decide where the project lives.
+
+                    Not offered when the path was a bare name: that is resolved under the server's
+                    projects root, so the folder it is in is the one part this side cannot spell.
+                -->
+                <span class="ways">
+                    {#if folder !== undefined}
+                        <button class="action" onclick={useFolder}
+                            >{t("project.action.folder")}</button
+                        >
+                    {/if}
+                    <button
+                        onclick={() => projects.dismiss()}
+                        aria-label={t("notice.dismiss")}
+                    >
+                        ×
+                    </button>
+                </span>
+            {:else if projects.notice.key === "project.error.changedOnDisk"}
                 <!--
                     The two answers to a file that changed under this tab, and the app cannot tell
                     which one is right: the change may be another tab's save, an edit in a text

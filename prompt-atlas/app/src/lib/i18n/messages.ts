@@ -50,6 +50,7 @@ const zh = {
   'project.alreadyOpen': '另一个标签页也开着它',
   'project.action.overwrite': '覆盖',
   'project.action.reload': '重新载入',
+  'project.action.folder': '打开它所在的文件夹',
 
   'house.action': '整理…',
   'house.title': '文件整理',
@@ -199,6 +200,7 @@ const en: Record<MessageKey, string> = {
   'project.alreadyOpen': 'also open in another tab',
   'project.action.overwrite': 'Overwrite',
   'project.action.reload': 'Reload',
+  'project.action.folder': 'Open the folder it is in',
 
   'house.action': 'Tidy…',
   'house.title': 'Housekeeping',

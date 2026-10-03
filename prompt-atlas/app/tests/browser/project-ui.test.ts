@@ -650,3 +650,61 @@ describe('the recents list', () => {
         expect(recents.items).toEqual([]);
     });
 });
+
+describe('a project whose folder has gone', () => {
+    test('offers the folder the file is in, and opens that', async () => {
+        const { source, calls } = scripted({
+            open: (path) =>
+                path.endsWith('.atlas.json')
+                    ? {
+                          ok: false,
+                          code: 'ROOT_MISSING',
+                          message: `${path} puts its files in /old/place, and that is not a folder`,
+                      }
+                    : {
+                          ok: true,
+                          project: opened({
+                              record: record({ name: 'moved' }),
+                          }),
+                      },
+        });
+        mountShell(source);
+
+        await askFor('open', '/new/place/moved.atlas.json');
+        await expect
+            .poll(() => findButton(t('project.action.folder')) !== undefined)
+            .toBe(true);
+
+        await userEvent.click(button(t('project.action.folder')));
+
+        // The folder rather than the file, which is the whole offer: the server lets the folder
+        // someone *pointed at* decide where the project lives, rather than the record that says it
+        // lives somewhere that no longer exists.
+        await expect.poll(() => calls.open).toEqual([
+            '/new/place/moved.atlas.json',
+            '/new/place',
+        ]);
+        await expect.poll(() => text('.actions')).toContain('moved');
+    });
+
+    test('offers nothing when the path was only a name', async () => {
+        const { source } = scripted({
+            open: () => ({
+                ok: false,
+                code: 'ROOT_MISSING',
+                message: 'it puts its files somewhere that is not a folder',
+            }),
+        });
+        mountShell(source);
+
+        await askFor('open', 'myproj');
+        await expect
+            .poll(() => text('.notice'))
+            .toContain(t('project.error.rootMissing'));
+
+        // A name is resolved under the server's projects root, so the folder it is in is exactly the
+        // part this side cannot spell — and an offer that guessed would open, or start, a project
+        // somewhere the user never mentioned.
+        expect(findButton(t('project.action.folder'))).toBeUndefined();
+    });
+});
