@@ -22,6 +22,26 @@ interface LocalImage {
 
 const locals = new Map<string, LocalImage>();
 
+/**
+ * The hash to fetch an image's bytes under, when it is not the asset's own.
+ *
+ * A project opened from disk reports two hashes per image: the one the record carries, which is
+ * the image's identity and what its nodes refer to, and the one the file has *now*. They differ
+ * when the file changed since the project was written — and then nothing is served under the
+ * recorded hash any more, so the cover has to be asked for by the new one.
+ *
+ * A second table rather than a field on `AtlasAsset`, for the rule this module already exists
+ * for: the shared model holds only what can be written to a project file, and a browser's
+ * choice of URL cannot be.
+ */
+const covers = new Map<string, string>();
+
+/** Point this image's cover at a hash other than its asset's. The asset's own removes the entry. */
+export function setCoverHash(image: AtlasImage, hash: string): void {
+    if (hash === image.asset.hash) covers.delete(image.id);
+    else covers.set(image.id, hash);
+}
+
 /** Take ownership of the bytes of a freshly ingested image. */
 export function ownLocal(image: AtlasImage, file: File): void {
     locals.set(image.id, { url: URL.createObjectURL(file), file });
@@ -36,7 +56,10 @@ export function ownLocal(image: AtlasImage, file: File): void {
  * today every image in the atlas is a local one.)
  */
 export function displayUrl(image: AtlasImage): string {
-    return locals.get(image.id)?.url ?? `${API_PREFIX}/asset/${image.asset.hash}`;
+    return (
+        locals.get(image.id)?.url ??
+        `${API_PREFIX}/asset/${covers.get(image.id) ?? image.asset.hash}`
+    );
 }
 
 /**
@@ -61,6 +84,8 @@ export function localFile(image: AtlasImage): File | undefined {
 export function releaseBatches(batches: AtlasBatch[]): void {
     for (const batch of batches) {
         for (const image of batch.images) {
+            covers.delete(image.id);
+
             const local = locals.get(image.id);
             if (!local) continue;
             URL.revokeObjectURL(local.url);

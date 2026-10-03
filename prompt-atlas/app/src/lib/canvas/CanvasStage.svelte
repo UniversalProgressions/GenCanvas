@@ -8,9 +8,10 @@
         useSvelteFlow,
     } from "@xyflow/svelte";
     import type { Connection, Node } from "@xyflow/svelte";
-    import { untrack } from "svelte";
+    import { tick, untrack } from "svelte";
     import {
         type AtlasBatch,
+        type ProjectViewport,
         type SkippedFile,
         createId,
     } from "prompt-atlas-shared";
@@ -253,6 +254,30 @@
             x: (stageWidth / 2 - x) / zoom,
             y: (stageHeight / 2 - y) / zoom,
         });
+    }
+
+    /**
+     * Replace the canvas with a project's graph, at the positions it was written with.
+     *
+     * Not `addBatches`: a project is not more images, it is a different atlas, so the graph is
+     * replaced rather than added to. The positions come from the record instead of from wherever
+     * the viewport happens to be looking — coming back to a journal the way it was left is the
+     * whole point of writing one down.
+     *
+     * The viewport is set after a tick, because setting it while the nodes are still arriving
+     * leaves Svelte Flow measuring an empty canvas.
+     */
+    export async function showProject(graph: {
+        nodes: AtlasNode[];
+        edges: AtlasEdge[];
+        viewport: ProjectViewport;
+    }): Promise<void> {
+        nodes = graph.nodes;
+        edges = graph.edges;
+        selectedNodeId = null;
+
+        await tick();
+        void flow.setViewport(graph.viewport);
     }
 
     async function handleDrop(event: DragEvent) {

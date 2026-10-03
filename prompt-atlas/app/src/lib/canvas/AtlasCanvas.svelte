@@ -1,6 +1,10 @@
 <script lang="ts">
     import { SvelteFlowProvider } from "@xyflow/svelte";
-    import type { AtlasBatch, SkippedFile } from "prompt-atlas-shared";
+    import type {
+        AtlasBatch,
+        ProjectViewport,
+        SkippedFile,
+    } from "prompt-atlas-shared";
     import CanvasStage from "./CanvasStage.svelte";
     import type { AtlasEdge, AtlasNode, AtlasSelection } from "./types";
 
@@ -29,6 +33,20 @@
      */
     export function addBatches(batches: AtlasBatch[]): void {
         stage?.addBatches(batches);
+    }
+
+    /**
+     * Replace the canvas with a project's graph, at the positions it was written with.
+     *
+     * Forwarded for the same reason `addBatches` is: the stage is the only half that knows what
+     * the viewport is looking at.
+     */
+    export function showProject(graph: {
+        nodes: AtlasNode[];
+        edges: AtlasEdge[];
+        viewport: ProjectViewport;
+    }): Promise<void> {
+        return stage?.showProject(graph) ?? Promise.resolve();
     }
 </script>
 

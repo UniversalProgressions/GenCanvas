@@ -8,7 +8,7 @@ import {
     type ParsedMetadata,
     type ProjectViewport,
 } from 'prompt-atlas-shared';
-import { localFile } from './canvas/assets';
+import { localFile, setCoverHash } from './canvas/assets';
 import {
     EDGE_TYPE_DERIVED,
     NODE_TYPE_GENERATION,
@@ -107,7 +107,15 @@ export function graphFromProject(
             }
 
             const state = opened.get(hash);
-            batchImages.push(imageFromProject(asset, state));
+            const image = imageFromProject(asset, state);
+            batchImages.push(image);
+
+            // A changed file is served under *its own* hash, because nothing lives under the
+            // recorded one any more. Kept as a side table rather than a field on the image, so
+            // the shared model stays writable to a project file.
+            if (state?.digest !== undefined && state.digest.hash !== hash) {
+                setCoverHash(image, state.digest.hash);
+            }
 
             if (state?.state === 'missing') {
                 issues.push({
