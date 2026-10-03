@@ -128,9 +128,16 @@ this is written down rather than deleted:
 - `project.notice.notAtomic` — `writeDocument` reports `atomic` on every save and no interface reads it,
   so a browser without `move()` saves through the downgrade in silence. **The symptom that would bring
   this forward: a save on such a browser, believed to be atomic when it was not** — quieter than the one
-  above, since the data lands either way.
+  above, since the data lands either way;
+- **the download fallback** — not an `i18n` key but the same kind of thing, found the same way (while
+  answering "is stage 6 still worth running"): §5.4 decided that "the record is already a string, so a
+  refused save can be offered as a download of the same JSON rather than thrown away … the plan should
+  take it", and `src/` has no download path at all. **The symptom that would bring this forward: a save
+  the browser refuses, leaving the work in the tab with no way to get the JSON out.** It is the one of
+  the three that the design called a plan rather than a promise, and therefore the one that could be
+  built without a new decision.
 
-Decided 2026-10-03: write them down, wire nothing. Both need a shape — a sentence? a button? — and the
+Decided 2026-10-03: write them down, wire nothing. Each needs a shape — a sentence? a button? — and the
 only thing hurting today is a document that said the work was already done.
 
 ## The cutover, in six stages
@@ -208,14 +215,17 @@ but never a state where a gate fails.
           every one of them a parse or a tag split whose text has a newline in it.
       - **One test was dropped rather than ported**, and the arithmetic in "Where things stand" says
         which and why.
-- [ ] **6. The checklist.** `docs/fsa-checklist.md`, with the answers written beside the checks. Two of
-      its items are answered from the code rather than from a browser, and both are marked there: the
-      picker asking for `readwrite`, which it did not, and the state that prompted it — see the section
-      above. Still owed to a browser: the drop probe (what permission a dropped handle carries, whether
-      asking for write still counts as a gesture after an `await`, and its **version line**, which §3's
-      `move()` measurement never captured), that one prompt really is one, a cancelled picker, a folder
-      the browser refuses to write to, the download fallback when a save is refused, and `assets/`
-      appearing on the first save into a folder that has none.
+- [ ] **6. The checklist.** `docs/fsa-checklist.md`, with the answers written beside the checks. Three of
+      its items are answered and marked there: the picker asking for `readwrite`, which it did not; **one
+      prompt rather than two**, measured by the user in their own Chromium on 2026-10-03 — the second
+      dialog the old code would have produced was never observed, it was read out of the code; and the
+      save itself, which wrote a record. One item is not a measurement at all: the download fallback is
+      code that was planned and never written, and it is the third entry in the audit section above.
+      Still owed to a browser, and **only one of them decides code**: the drop probe (what permission a
+      dropped handle carries, and whether asking for write still counts as a gesture after an `await` —
+      that decides where the ask may live in the drop handler, and the app has *more* awaits between the
+      drop and the ask today than it did), plus a cancelled picker, a folder the browser refuses to write
+      to, `assets/` appearing on a first save, and §3's **version line**.
 
 Then §8 of the design, which is not part of this: a service worker and a manifest, so the tool opens
 without a network and can be installed.

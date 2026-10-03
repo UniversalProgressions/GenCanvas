@@ -9,9 +9,11 @@ here, by hand, in a browser. The prototype in this repository already learned th
 one end-to-end run was done by hand and confirmed by the user, with the note that an automated
 browser cannot access a directory the user chose (§1).
 
-**Nothing here has been run end to end yet.** Two entries carry a date because they are measurements
-already taken; the rest are owed, and each says what it decides, so that a later change to the code
-can be checked against an answer rather than a guess.
+**One thing here has been run end to end, and the rest have not.** §2's "one prompt" was measured by
+the user in their own Chromium on 2026-10-03, and the save around it worked; §3's `move()` probe and
+§1's port check carry dates because they are measurements already taken. Everything else is owed, and
+each says what it decides, so that a later change to the code can be checked against an answer rather
+than a guess.
 
 ## 1. The drop door — to be measured
 
@@ -62,18 +64,22 @@ What each line decides, so that the code can be written to the answer rather tha
 | `stored — reload this page for the second half` | That a dropped folder can join the recents list — the same structured-clone question the picker's handle already answers |
 | `remembered … read: … readwrite: …`, on load | That §4 is right that permission does not survive the session, and therefore that the button offering a recent project has to be a button |
 
-## 2. The picker — one item answered from the code, the rest owed to a run
+## 2. The picker — one answered end to end, the rest owed to a run
 
-**One prompt, not two — this was broken, found by reading on 2026-10-03, and fixed before the run.**
-The picker was called with no options at all, so it asked for read and the first save asked again.
-What made it invisible is the part worth keeping: `picker()` was typed `() => Promise<RawFolder>` — a
-function type with **no parameter list** — so passing `{ mode: 'readwrite' }` was a *type error* and
-omitting it was not, while the comment directly above the call said the opposite of what the line did.
-The type carries the options now, and `tests/logic/fsa-browser.test.ts` asserts the argument; putting
-the defect back makes that test fail, which is how it was checked. What is still owed to a browser is
-the half no test can reach: that one prompt really is one — the probe's picker button asks for
-`readwrite` as the dialog is shown, and `query readwrite: granted` with no second dialog is §4
-holding.
+**One prompt, not two — answered 2026-10-03, by the user, in their own Chromium.** They pressed `保存`
+with work on the canvas and picked a folder; **the browser asked once, at the picker**, and nothing was
+asked again — not on the open that followed it, not on the save. That is §4's claim holding in a real
+browser, which nothing in this document had managed before.
+
+The blocker was one missing argument, and it was found by reading rather than by running: `pickFolder`
+called `showDirectoryPicker()` with **no options at all**, which grants read only, so the save path's
+`writable()` would have asked a second time. What made it invisible is the part worth keeping: `picker()`
+was typed `() => Promise<RawFolder>` — a function type with **no parameter list** — so passing
+`{ mode: 'readwrite' }` was a *type error* and omitting it was not, while the comment directly above the
+call said the opposite of what the line did. The type carries the options now, and
+`tests/logic/fsa-browser.test.ts` asserts the argument; putting the defect back makes that test fail,
+which is how the fix was checked. The second dialog the old code would have produced was **never
+observed**: it was read out of the code, and removing the ask is what closed this item.
 
 The rest, now that the wiring has landed:
 
@@ -82,9 +88,13 @@ The rest, now that the wiring has landed:
 - **A folder the browser will not write to.** The reference warns that "the browser may limit the
   user's ability to save to certain folders, for example, core operating system folders" and then
   asks for another. Pick one, and check that it reads as "that folder, not that write" — §5.4.
-- **The download fallback.** With write permission refused, the record has to come out as a file
-  rather than a notice. §6 calls this the one place the server-era design was *stronger*, so it is
-  the one place a regression would be invisible.
+- **The download fallback — not a measurement, and not code either.** *Found 2026-10-03, while
+  answering "is any of this still worth running".* There is nothing here to measure: `src/` has no
+  download path at all, so with a refused write the record stays in the tab and **there is no way to
+  get the JSON out**. §5.4 decided this — "the record is already a string, so a refused save can be
+  offered as a download of the same JSON rather than thrown away … the plan should take it" — and the
+  plan did not. It is the third item of that kind, beside the leftover offer and the non-atomic notice,
+  and `TODO.md` holds all three with the symptom that would bring each forward.
 - **`assets/` is created by the first save** into a folder that has none, and `collect` copies a
   linked image in rather than losing it.
 

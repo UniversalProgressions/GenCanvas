@@ -342,6 +342,11 @@ offered as a download of the same JSON rather than thrown away. This is the one 
 *stronger* — a server write could only fail loudly, whereas a browser can fail and still hand the user
 their work — and the plan should take it.
 
+> **2026-10-03: the plan was not taken.** `src/` has no download path at all, so a refused save reports
+> the failure and the record stays in the tab. `docs/fsa-checklist.md` §2 and `TODO.md` carry it now, and
+> `TODO.md` is where the symptom that would bring it forward is written — this note is so that a reader
+> of this paragraph does not take "should" for "does".
+
 **Library, considered and declined:** the reference points at `browser-fs-access`, which falls back to
 input elements and downloads elsewhere. Declined for §6's reason — the seam here has to own the handle
 lifecycle (§4's IndexedDB store, §5.4's freshness check, §5.1's temp file), and a library that abstracts
