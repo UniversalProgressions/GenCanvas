@@ -1,4 +1,4 @@
-import type { AtlasImage } from 'prompt-atlas-shared';
+import type { AtlasImage } from '../../domain';
 import type { AtlasNodeData } from './types';
 
 /**

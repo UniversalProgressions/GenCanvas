@@ -4,8 +4,8 @@
   "private": true,
   "workspaces": ["prompt-atlas/*", "sd-manga-editor/*"],
   "scripts": {
-    "test": "cd prompt-atlas/shared && bun test && cd ../app && bun run test && bun run test:browser && cd ../../sd-manga-editor/app && bun run test",
-    "check": "cd prompt-atlas/shared && bun run check && cd ../app && bun run check && cd ../../sd-manga-editor/app && bun run check"
+    "test": "cd prompt-atlas/app && bun run test && bun run test:browser && cd ../../sd-manga-editor/app && bun run test",
+    "check": "cd prompt-atlas/app && bun run check && cd ../../sd-manga-editor/app && bun run check"
   },
   "devDependencies": {
     "@types/bun": "latest"

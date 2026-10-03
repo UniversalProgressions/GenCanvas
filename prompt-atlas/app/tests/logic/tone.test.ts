@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import type { AtlasBatch, AtlasIssue } from 'prompt-atlas-shared';
+import type { AtlasBatch, AtlasIssue } from '../../src/domain';
 import { batchTone, issueTone } from '../../src/lib/canvas/issues';
 
 /**

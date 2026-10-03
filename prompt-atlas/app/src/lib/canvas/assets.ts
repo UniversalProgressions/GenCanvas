@@ -1,4 +1,4 @@
-import type { AtlasBatch, AtlasImage } from "prompt-atlas-shared";
+import type { AtlasBatch, AtlasImage } from "../../domain";
 
 /**
  * The browser's own handles on an image: the object URL that renders it, and the

@@ -1,5 +1,5 @@
-import { describe, expect, test } from 'bun:test';
-import { detectContainer, isReadableContainer } from '../src/index';
+import { describe, expect, test } from 'vitest';
+import { detectContainer, isReadableContainer } from '../../src/domain';
 
 const bytes = (...values: number[]): Uint8Array => new Uint8Array(values);
 const ascii = (text: string): Uint8Array =>

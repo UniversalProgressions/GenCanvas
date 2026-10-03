@@ -4,7 +4,7 @@ import {
     PROJECT_VERSION,
     type AtlasAsset,
     type AtlasProjectRecord,
-} from 'prompt-atlas-shared';
+} from '../../src/domain';
 import { housekeeping } from '../../src/lib/housekeeping';
 import type { ProjectFile } from '../../src/lib/fsa/project';
 

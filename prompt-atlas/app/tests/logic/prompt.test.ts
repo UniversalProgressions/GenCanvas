@@ -1,5 +1,5 @@
-import { describe, expect, test } from 'bun:test';
-import { diffPromptTags, splitPromptTags } from '../src/index';
+import { describe, expect, test } from 'vitest';
+import { diffPromptTags, splitPromptTags } from '../../src/domain';
 
 describe('splitPromptTags', () => {
   test('splits on commas and trims each tag', () => {

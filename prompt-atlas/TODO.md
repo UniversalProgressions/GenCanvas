@@ -27,17 +27,28 @@ part-way, refuse permission, move a file's `lastModified`, and hold a write unti
 `fsa.test.ts` holds twelve assertions about the surface and the writer and `fsa-project.test.ts` twenty
 about the project layer, two of them checked by breaking the code rather than by reading it.
 
-**The format has moved.** `parseRecord` is `shared/src/atlas/record.ts`; `ASSETS_DIR` and `storedName`
-are `shared/src/atlas/stored-name.ts`; `describeBytes` is `shared/src/atlas/digest.ts`. The first test
-left a `bun test` lane and arrived in the app's Vitest lane on the way (`819ffd1`).
+**The format is the app's own now.** `parseRecord` is `app/src/domain/atlas/record.ts`; `ASSETS_DIR`
+and `storedName` are `app/src/domain/atlas/stored-name.ts`; `describeBytes` is
+`app/src/domain/atlas/digest.ts`. It went from the server's package into `shared` in `819ffd1`, and
+`shared` folded into the app in stage 5: `src/domain/` is the whole of what arrived, behind its own
+barrel, with the atlas's own code left in `src/lib/`.
 
 **The server is gone and nothing imports it.** `prompt-atlas/server` is deleted, `app/src/lib/api/**`
 with it, and the root scripts no longer run its lane. What is left of the backend in the tree is
 `docs/api-wiring.md`, which now carries a dated note saying it is about the next tool that has one.
 
-451 tests green in three lanes — `shared` 205, app logic 178, app browser 68 — plus the manga editor's
-single test, which the root script also runs; and `bun run check` exit 0. Run both from the root; the
-`run` matters, because bare `bun test` cannot run the app's lanes.
+**451 tests green in three lanes**, both gates run from the root and both exit 0 after the fold — app
+logic 382 in 30 files, app browser 68 in 5 files, and the manga editor's single test, which the root
+script also runs. The `run` matters, because bare `bun test` is Bun's runner and cannot run the app's
+lanes; the two `bunfig.toml` files are what say so.
+
+The arithmetic moved by one, and the reason is written where it happened rather than smoothed over: the
+pre-fold lanes held 452 (`shared` 205, app logic 178, app browser 68, manga editor 1) and this is 451.
+`hash.test.ts` had a test comparing `hashBytes` against `new Bun.CryptoHasher('sha256')` — a second
+implementation in the same process, and a `Bun.*` type inside the app's program, which is the trap the
+guard config existed for and which the guard config went with. The three published vectors in that file
+already make the same claim, against `sha256sum` instead of against ourselves, so the test was dropped
+rather than ported.
 
 ## What stage 3 found on the way through
 
@@ -97,7 +108,8 @@ but never a state where a gate fails.
       bullet had already happened in stage 3 (`app/src/lib/api/**`, `prompt-atlas-server` and
       `@elysiajs/eden`, the `elysia` path, `tsconfig.guard.json` and the second `svelte-check` pass).
       `docs/api-wiring.md` and `persistence.md` §0 both got their dated notes, and every "dies in stage
-      4" item below is struck with its reason. Two things came out of it:      - **the refusals the design said had to move, moved *before* the file was deleted.** §7 of
+      4" item below is struck with its reason. Two things came out of it:
+      - **the refusals the design said had to move, moved *before* the file was deleted.** §7 of
         `local-files.md` names them: `writeAsset`'s re-hash, the basename rule that keeps a name from
         walking out of the folder, and the rule that an asset already written is not written again —
         plus the two ways an asset can be missing (no path recorded, and a file the folder does not
@@ -109,11 +121,33 @@ but never a state where a gate fails.
         so `bun.lock` still declared the server workspace — which Bun refuses to parse once the folder
         is gone. A full `bun install` fixes that and also rewrites every entry's resolved URL to this
         machine's npm mirror (`~/.npmrc`), which is 150 lines of noise about nothing. The 15 lines the
-        deletion actually owes were removed by hand, and `bun install --frozen-lockfile` passes.- [ ] **5. Fold `shared` into `app/src/domain/`.** One move, not two (§7): `shared/src/**` moves, the
-      barrel becomes `app/src/domain/index.ts`, the ~45 `prompt-atlas-shared` import specifiers become
-      relative paths (`../domain`, `../../domain`, `../../src/domain` — three depths, because that is
-      where the consumers are), and `shared/tests/**` — 205 tests — arrives in the app's Vitest lane,
-      rewritten on the way in. Then the package goes.
+        deletion actually owes were removed by hand, and `bun install --frozen-lockfile` passes.
+- [x] **5. Fold `shared` into the app.** One move, not two (§7), and it stayed one: `git mv` of
+      `shared/src/**` → `app/src/domain/**` with the barrel at `app/src/domain/index.ts`, of
+      `shared/tests/*.ts` → `app/tests/logic/` (11 files), and of the two snapshot files and
+      `test-fixtures/` → `app/test-fixtures/`. §10 of `local-files.md` asked where the code should go
+      and got its answer the honest way round: `domain/` says out loud that the modules are
+      transport-free, and the atlas's own code stays in `lib/`.
+      - **43 import specifiers** became relative — `../../domain` or `../../src/domain`, two depths,
+        because that is where the consumers turned out to be. Nothing outside `repos/` names the
+        package now, and its `package.json` entry, the root scripts' mentions of it, and 20 dead
+        lockfile entries went with it; `bun install --frozen-lockfile` passes.
+      - **`import.meta.dir` is Bun-only**, which the move found rather than the reading did:
+        `fixtures.test.ts` and `samples.test.ts` failed with `The "paths[0]" property must be of type
+        string, got undefined`. `fileURLToPath(new URL('…', import.meta.url))` replaced both, and one
+        `SAMPLES_DIR` lost a `..` because its file had moved a level deeper into the app.
+      - **Vitest keys a snapshot by file path, so the migration is not transparent.** After the move
+        Vitest appended its own keys beside Bun's and called 110 of the committed ones obsolete. That
+        was accepted only after measuring what the 110 became, with the ` > ` separator taken back out
+        of the key so the names line up:
+        - **101 of the 110 are byte-identical**, and
+        - **the other 9 differ only in where a newline sits.** Bun's serializer puts one before and
+          after a string value that contains a newline; Vitest's does not. Delete every newline from
+          both sides and all nine match exactly — the count is 9, and "0 entries unexplained" is
+          measured rather than read off. Six are in `fixtures.test.ts` and three in `samples.test.ts`,
+          every one of them a parse or a tag split whose text has a newline in it.
+      - **One test was dropped rather than ported**, and the arithmetic in "Where things stand" says
+        which and why.
 - [ ] **6. The checklist.** `docs/fsa-checklist.md`, with the answers written beside the checks. Owed:
       the drop probe (what permission a dropped handle carries, and whether asking for write still
       counts as a gesture after an `await`), one prompt rather than two on open-then-save, a cancelled

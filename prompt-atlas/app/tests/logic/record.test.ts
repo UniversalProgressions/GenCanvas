@@ -4,7 +4,7 @@ import {
     PROJECT_VERSION,
     parseRecord,
     type AtlasProjectRecord,
-} from "prompt-atlas-shared";
+} from "../../src/domain";
 
 /**
  * Reading a project file back.

@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { AtlasImage } from 'prompt-atlas-shared';
+import type { AtlasImage } from '../../src/domain';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { ownLocal } from '../../src/lib/canvas/assets';
 import { loadHeavyMetadata } from '../../src/lib/inspector/heavy';
@@ -19,7 +19,7 @@ import { loadHeavyMetadata } from '../../src/lib/inspector/heavy';
  * can be made to produce the two members, which is not the question.
  */
 const BATCH = new URL(
-  '../../../shared/test-fixtures/batches/comfyui-batch4',
+  '../../test-fixtures/batches/comfyui-batch4',
   import.meta.url,
 ).pathname;
 

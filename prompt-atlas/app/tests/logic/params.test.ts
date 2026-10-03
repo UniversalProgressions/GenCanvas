@@ -1,10 +1,10 @@
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, test } from 'vitest';
 import {
   diffParams,
   flattenParams,
   paramsFingerprint,
-} from '../src/index';
-import type { GenerationParams } from '../src/index';
+} from '../../src/domain';
+import type { GenerationParams } from '../../src/domain';
 import { makeParams } from './helpers';
 
 describe('flattenParams', () => {

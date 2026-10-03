@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { type GenerationParams, flattenParams } from "prompt-atlas-shared";
+    import { type GenerationParams, flattenParams } from "../../domain";
 
     interface Props {
         params?: GenerationParams;

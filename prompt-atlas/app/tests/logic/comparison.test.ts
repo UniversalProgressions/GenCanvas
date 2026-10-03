@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import type { ParamsComparison } from 'prompt-atlas-shared';
+import type { ParamsComparison } from '../../src/domain';
 import {
   comparisonParts,
   estimateTextWidth,

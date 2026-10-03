@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { ASSETS_DIR, storedName } from 'prompt-atlas-shared';
+import { ASSETS_DIR, storedName } from '../../src/domain';
 
 /**
  * The naming rule, which no longer belongs to the server and did not go away with it.

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import type { GenerationParams } from 'prompt-atlas-shared';
+import type { GenerationParams } from '../../src/domain';
 import { lightMetadata } from '../../src/lib/light-metadata';
 
 /**

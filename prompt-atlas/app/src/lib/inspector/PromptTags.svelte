@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { splitPromptTags } from "prompt-atlas-shared";
+    import { splitPromptTags } from "../../domain";
     import { t } from "../i18n/index.svelte";
 
     interface Props {

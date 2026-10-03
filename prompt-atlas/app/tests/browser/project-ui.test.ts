@@ -6,7 +6,7 @@ import {
     PROJECT_VERSION,
     hashBytes,
     type AtlasProjectRecord,
-} from 'prompt-atlas-shared';
+} from '../../src/domain';
 import App from '../../src/App.svelte';
 import type { FolderHandle, Fsa } from '../../src/lib/fsa/surface';
 import { t } from '../../src/lib/i18n/index.svelte';

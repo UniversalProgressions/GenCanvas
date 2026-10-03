@@ -1,5 +1,5 @@
 <script lang="ts">
-    import type { AtlasImage } from "prompt-atlas-shared";
+    import type { AtlasImage } from "../../domain";
     import { t } from "../i18n/index.svelte";
     import { displayUrl, isUnavailable } from "./assets";
 

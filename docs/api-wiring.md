@@ -293,9 +293,10 @@ The repo has four test lanes and two runners. `shared` runs under Bun's own runn
 under Vitest, because its logic lane reads runes — which exist only after the Svelte compiler has
 been through the file — and its browser lane needs a browser.
 
-> **2026-10-03** — this said "`shared` and `server`", and the second of those is deleted: the atlas
-> has no server and `shared` is the only lane left on Bun's runner. The trap is unchanged, and it is
-> the reason the two `bunfig.toml` files exist.
+> **2026-10-03** — this said "`shared` and `server`", and both are gone: the atlas has no server, and
+> `shared` folded into the app's `src/domain` the same day. **No lane is on Bun's runner here any
+> more** — the two `bunfig.toml` files are what is left of the trap, and they still matter, because
+> bare `bun test` would read the app's tests as plain TypeScript.
 
 `bun run test` runs the `test` script and so drives all four. Bare `bun test` invokes Bun's
 runner directly and ignores the script entirely, which means it reads the app's test files

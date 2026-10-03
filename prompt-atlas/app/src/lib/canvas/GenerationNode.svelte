@@ -1,7 +1,7 @@
 <script lang="ts">
     import { Handle, Position } from "@xyflow/svelte";
     import type { NodeProps } from "@xyflow/svelte";
-    import { softwareLabels } from "prompt-atlas-shared";
+    import { softwareLabels } from "../../domain";
     import { t } from "../i18n/index.svelte";
     import AssetView from "./AssetView.svelte";
     import { coverImage } from "./cover";

@@ -6,7 +6,7 @@ import {
     hashBytes,
     type AtlasImage,
     type AtlasProjectRecord,
-} from 'prompt-atlas-shared';
+} from '../../src/domain';
 import type { PendingUpload } from '../../src/lib/project';
 import { projectSession } from '../../src/lib/project-session.svelte';
 import { fakeFs, type FakeFs } from '../fake-fs';

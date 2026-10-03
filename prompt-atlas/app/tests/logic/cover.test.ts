@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import type { AtlasImage } from 'prompt-atlas-shared';
+import type { AtlasImage } from '../../src/domain';
 import { coverImage } from '../../src/lib/canvas/cover';
 import { NODE_TYPE_GENERATION, type AtlasNodeData } from '../../src/lib/canvas/types';
 

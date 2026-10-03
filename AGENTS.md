@@ -10,7 +10,6 @@ side by side as Bun workspace packages at the repository root.
 | Path | Package | Stack |
 | --- | --- | --- |
 | `prompt-atlas/app` | `prompt-atlas-app` | Svelte 5 + Vite 8 + Svelte Flow |
-| `prompt-atlas/shared` | `prompt-atlas-shared` | Shared TypeScript, consumed by the app |
 | `sd-manga-editor/app` | `sd-manga-editor-app` | Svelte 5 + Vite 8; currently an FSA prototype |
 
 `prompt-atlas` is a graph-based exploration journal for prompt and
@@ -21,11 +20,14 @@ to have was deleted on 2026-10-03 (`prompt-atlas/docs/local-files.md` is the des
 
 ## Toolchain
 
-- **Two TypeScript compilers, on purpose.** `tsc` 7 (the native compiler) is hoisted at
-  the root and runs the CLI checks for `shared` and the root. **The app stays on
-  6.x**, because `svelte-check` refuses 7 and prints the arrangement it supports. The
-  initial `sd-manga-editor/app` package also uses this Svelte-supported TypeScript line. Aligning
-  the app on 7 has been tried once already and reverted.
+- **Two TypeScript compilers, and only one of them runs anything.** `tsc` 7 (the native compiler) is
+  hoisted at the root; **the app stays on 6.x**, because `svelte-check` refuses 7 and prints the
+  arrangement it supports, and `sd-manga-editor/app` uses the same line. Aligning the app on 7 has been
+  tried once already and reverted. Since the fold, **nothing typechecks with 7** — the two packages
+  that did were `shared` and `server`, and both are gone — so what is left of that half of the
+  arrangement is the root's `typescript: ^7` peer and its `tsconfig.json`. They are kept for the next
+  tool that wants a Bun-side TypeScript; an install of a compiler nobody runs is what would bring the
+  decision forward.
 - That split had two consequences while the app imported the *server's* types (Eden did) —
   **Elysia installing once per TypeScript version**, and **Bun's globals entering the app's
   program** so `Bun.*` typechecked in app code and failed in the browser. Both went with the
@@ -35,12 +37,11 @@ to have was deleted on 2026-10-03 (`prompt-atlas/docs/local-files.md` is the des
   than about this repo.
 - All the packages run the same strictness, including `exactOptionalPropertyTypes`. The
   convention that follows: types a **parser** builds declare `?: T | undefined` (see the
-  comment in `prompt-atlas/shared/src/metadata/types.ts`), while **options** objects stay
+  comment in `prompt-atlas/app/src/domain/metadata/types.ts`), while **options** objects stay
   strict and the call site is what changes.
-- Commands: `bun run test` and `bun run check` from the root run all four test lanes, all
-  three typechecks and the app's build. The `run` matters — bare `bun test` is Bun's
-  runner and cannot run the app's lanes, which need Vitest; the two `bunfig.toml` files scope
-  it. `prompt-atlas/TODO.md` holds what is left to build, `docs/api-wiring.md` how an app and a server are
+- Commands: `bun run test` and `bun run check` from the root run all three test lanes, both
+  typechecks and the app's build. The `run` matters — bare `bun test` is Bun's runner and
+  the app's lanes need Vitest; the two `bunfig.toml` files scope it. `prompt-atlas/TODO.md` holds what is left to build, `docs/api-wiring.md` how an app and a server are
   joined, and the design documents in `prompt-atlas/docs/` hold the reasoning: `persistence.md` for
   what is on disk (superseded in part by `local-files.md`, as its own note says), `comparison.md` for
   looking at the images, and `covers.md` for which image stands for a node.

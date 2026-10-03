@@ -1,5 +1,5 @@
-import { describe, expect, test } from 'bun:test';
-import { hashBytes } from '../src/index';
+import { describe, expect, test } from 'vitest';
+import { hashBytes } from '../../src/domain';
 
 const bytes = (...values: number[]) => new Uint8Array(values);
 const text = (value: string) => new TextEncoder().encode(value);
@@ -20,16 +20,11 @@ describe('hashBytes', () => {
     );
   });
 
-  test('agrees with the platform hasher', async () => {
-    // The reason SHA-256 was chosen: the browser's Web Crypto and Bun's own
-    // implementation produce the same value, so hashing wherever the bytes happen
-    // to be cannot split an asset's identity in two.
-    const payload = bytes(1, 2, 3, 4, 250);
-    expect(await hashBytes(payload)).toBe(
-      new Bun.CryptoHasher('sha256').update(payload).digest('hex'),
-    );
-  });
-
+  // One test left here with the fold into the app: "agrees with the platform hasher", which compared
+  // `hashBytes` against `new Bun.CryptoHasher('sha256')`. The claim it was making — that the browser's
+  // Web Crypto and the runtime agree — is what the published vectors below already check, against
+  // `sha256sum` rather than against a second implementation in the same process. Keeping it would have
+  // meant Bun's types in the app's program, which is the trap the guard config existed for.
   test('is 64 lowercase hex characters', async () => {
     expect(await hashBytes(bytes(1, 2, 3, 4))).toMatch(/^[0-9a-f]{64}$/);
   });

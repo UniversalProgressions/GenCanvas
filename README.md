@@ -42,11 +42,13 @@ The two rules that keep it from losing work: **the folder decides where the proj
 write over a file that another tab — or another program — has changed since it was read. Both are decisions
 with reasoning behind them, in `prompt-atlas/docs/persistence.md` and `prompt-atlas/docs/local-files.md`.
 
-### prompt-atlas-shared — shared code
+### The domain, inside the app
 
-Not a tool. The metadata parsing, parameter diffing, prompt-tag diffing and
-batch grouping the app needs. Plain TypeScript, no build step, no framework — it is the part that is
-meant to outlive any particular UI.
+The metadata parsing, parameter diffing, prompt-tag diffing, batch grouping and the shapes a project file
+stores live in `prompt-atlas/app/src/domain/`, behind one barrel — `index.ts` is the whole public surface,
+so what the rest of the app may reach is a list you can read. It was a workspace package until
+2026-10-03, when the server's deletion left it with one consumer; plain TypeScript, no build step, no
+framework, and no DOM.
 
 ## Getting started
 
@@ -64,7 +66,7 @@ Run the app:
 cd prompt-atlas/app && bun run dev
 ```
 
-Run everything — four test lanes, three typechecks and the app's build, from the root:
+Run everything — three test lanes, two typechecks and the app's build, from the root:
 
 ```bash
 bun run test

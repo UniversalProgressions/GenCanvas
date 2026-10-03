@@ -1,4 +1,4 @@
-import type { AtlasAsset, AtlasProjectRecord } from 'prompt-atlas-shared';
+import type { AtlasAsset, AtlasProjectRecord } from '../domain';
 import type { ProjectFile } from './fsa/project';
 
 /**

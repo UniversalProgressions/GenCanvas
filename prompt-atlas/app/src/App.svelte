@@ -1,5 +1,5 @@
 <script lang="ts">
-    import type { AtlasProjectRecord, SkippedFile } from "prompt-atlas-shared";
+    import type { AtlasProjectRecord, SkippedFile } from "./domain";
     import AtlasCanvas from "./lib/canvas/AtlasCanvas.svelte";
     import { releaseBatches } from "./lib/canvas/assets";
     import { ingestFolder, seenHashes } from "./lib/canvas/ingest";

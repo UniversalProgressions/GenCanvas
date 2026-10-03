@@ -12,8 +12,8 @@
     "test:browser": "vitest run --config vitest.browser.config.ts"
   },
   "dependencies": {
-    "@xyflow/svelte": "^1.7.0",
-    "prompt-atlas-shared": "workspace:*"
+    "@enslo/sd-metadata": "^3.3.0",
+    "@xyflow/svelte": "^1.7.0"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.0",

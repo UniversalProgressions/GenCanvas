@@ -4,7 +4,7 @@
         AtlasBatch,
         ProjectViewport,
         SkippedFile,
-    } from "prompt-atlas-shared";
+    } from "../../domain";
     import CanvasStage from "./CanvasStage.svelte";
     import type { AtlasEdge, AtlasNode, AtlasSelection } from "./types";
 

@@ -1,6 +1,6 @@
-import { describe, expect, test } from 'bun:test';
-import { rawEntries } from '../src/index';
-import type { RawMetadata } from '../src/index';
+import { describe, expect, test } from 'vitest';
+import { rawEntries } from '../../src/domain';
+import type { RawMetadata } from '../../src/domain';
 
 const pngWith = (keyword: string, text: string): RawMetadata => ({
   format: 'png',

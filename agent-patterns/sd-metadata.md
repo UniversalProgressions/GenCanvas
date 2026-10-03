@@ -50,7 +50,7 @@ user which of the two it is:
 ```ts
 import { read } from '@enslo/sd-metadata';
 
-// See prompt-atlas/shared/src/metadata/parse.ts for the real implementation.
+// See prompt-atlas/app/src/domain/metadata/parse.ts for the real implementation.
 const result = read(await file.arrayBuffer());
 switch (result.status) {
   case 'success':      /* metadata + raw */ break;

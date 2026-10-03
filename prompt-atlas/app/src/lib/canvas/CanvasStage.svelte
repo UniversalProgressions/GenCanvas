@@ -14,7 +14,7 @@
         type ProjectViewport,
         type SkippedFile,
         createId,
-    } from "prompt-atlas-shared";
+    } from "../../domain";
     import { t } from "../i18n/index.svelte";
     import ArrowMarkers from "./ArrowMarkers.svelte";
     import { canConnect } from "./connections";

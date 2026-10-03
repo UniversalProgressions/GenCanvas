@@ -1,5 +1,5 @@
 <script lang="ts">
-    import type { RawEntry } from "prompt-atlas-shared";
+    import type { RawEntry } from "../../domain";
     import { t } from "../i18n/index.svelte";
 
     interface Props {

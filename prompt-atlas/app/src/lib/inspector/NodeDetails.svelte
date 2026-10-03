@@ -5,7 +5,7 @@
         softwareLabels,
         type ParsedMetadata,
         type RawEntry,
-    } from "prompt-atlas-shared";
+    } from "../../domain";
     import { summarizeComparison } from "../canvas/comparison";
     import AssetView from "../canvas/AssetView.svelte";
     import { localFile } from "../canvas/assets";

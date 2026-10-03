@@ -1,5 +1,5 @@
 <script lang="ts">
-    import type { ParamsComparison } from "prompt-atlas-shared";
+    import type { ParamsComparison } from "../../domain";
     import { t } from "../i18n/index.svelte";
 
     interface Props {

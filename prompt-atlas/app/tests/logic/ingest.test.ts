@@ -45,7 +45,7 @@ function pngFile(name: string, extra = 0): File {
 /** A real fixture, so the parser's output is real too. */
 async function fixture(name: string): Promise<File> {
   const url = new URL(
-    `../../../shared/test-fixtures/batches/comfyui-batch4/${name}`,
+    `../../test-fixtures/batches/comfyui-batch4/${name}`,
     import.meta.url,
   );
   const bytes = await readFile(url);

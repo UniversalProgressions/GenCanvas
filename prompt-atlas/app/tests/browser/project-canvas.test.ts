@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
-import type { AtlasBatch, AtlasImage } from 'prompt-atlas-shared';
+import type { AtlasBatch, AtlasImage } from '../../src/domain';
 import AtlasCanvas from '../../src/lib/canvas/AtlasCanvas.svelte';
 import {
     NODE_TYPE_GENERATION,

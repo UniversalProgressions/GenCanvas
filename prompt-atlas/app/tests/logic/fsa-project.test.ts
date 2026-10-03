@@ -6,7 +6,7 @@ import {
     PROJECT_VERSION,
     hashBytes,
     type AtlasProjectRecord,
-} from 'prompt-atlas-shared';
+} from '../../src/domain';
 import {
     locateIn,
     openProject,

@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { compareParams } from "prompt-atlas-shared";
+    import { compareParams } from "../../domain";
     import { untrack } from "svelte";
     import AssetView from "../canvas/AssetView.svelte";
     import { summarizeComparison } from "../canvas/comparison";

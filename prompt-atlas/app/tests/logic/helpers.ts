@@ -5,7 +5,7 @@ import type {
   MetadataStatus,
   ParsedMetadata,
   SamplingSettings,
-} from '../src/index';
+} from '../../src/domain';
 
 /**
  * Builders for the hand-written cases. Tests should read as differences in the

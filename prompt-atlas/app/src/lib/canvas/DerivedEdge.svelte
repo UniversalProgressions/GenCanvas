@@ -1,7 +1,7 @@
 <script lang="ts">
     import { BaseEdge, getBezierPath, useNodesData } from "@xyflow/svelte";
     import type { EdgeProps } from "@xyflow/svelte";
-    import { compareParams } from "prompt-atlas-shared";
+    import { compareParams } from "../../domain";
     import {
         estimateTextWidth,
         shortenNote,

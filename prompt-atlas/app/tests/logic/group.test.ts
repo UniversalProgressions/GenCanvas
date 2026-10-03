@@ -1,5 +1,5 @@
-import { describe, expect, test } from 'bun:test';
-import { buildBatches } from '../src/index';
+import { describe, expect, test } from 'vitest';
+import { buildBatches } from '../../src/domain';
 import { makeImage, makeParams, makeUnparsedImage } from './helpers';
 
 describe('buildBatches', () => {

@@ -1,5 +1,5 @@
-import { describe, expect, test } from 'bun:test';
-import { compareParams } from '../src/index';
+import { describe, expect, test } from 'vitest';
+import { compareParams } from '../../src/domain';
 import { makeParams } from './helpers';
 
 describe('compareParams', () => {

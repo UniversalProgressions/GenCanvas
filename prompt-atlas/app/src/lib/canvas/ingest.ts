@@ -7,7 +7,7 @@ import {
   hashBytes,
   isImageFileName,
   parseImageMetadata,
-} from 'prompt-atlas-shared';
+} from '../../domain';
 import type { FileHandle, FolderHandle } from '../fsa/surface';
 import { ownLocal } from './assets';
 

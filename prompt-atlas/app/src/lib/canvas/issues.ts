@@ -4,7 +4,7 @@ import {
   type AtlasIssueCode,
   type SkippedFile,
   c2paVendorLabels,
-} from 'prompt-atlas-shared';
+} from '../../domain';
 import { type MessageKey, t } from '../i18n/index.svelte';
 
 const LABEL_KEYS = {

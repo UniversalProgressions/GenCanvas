@@ -1,7 +1,9 @@
-import { describe, expect, test } from 'bun:test';
+/// <reference types="node" />
+import { describe, expect, test } from 'vitest';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
-import { parseImageMetadata } from '../src/index';
+import { fileURLToPath } from 'node:url';
+import { parseImageMetadata } from '../../src/domain';
 import { summarize } from './summarize';
 
 /**
@@ -11,10 +13,8 @@ import { summarize } from './summarize';
  * snapshots rather than hand-written values: the point is that any change in
  * parsing shows up as a reviewable diff, not that I guessed every field right.
  */
-const SAMPLES_DIR = path.join(
-  import.meta.dir,
-  '../../..',
-  'repos/sd-metadata/samples',
+const SAMPLES_DIR = fileURLToPath(
+  new URL('../../../../repos/sd-metadata/samples', import.meta.url),
 );
 
 const SAMPLE_DIRS = ['png', 'jpg', 'webp', 'c2pa/png'];

@@ -2,7 +2,7 @@ import {
     parseImageMetadata,
     type AtlasImage,
     type ParsedMetadata,
-} from "prompt-atlas-shared";
+} from "../../domain";
 import { localFile } from "../canvas/assets";
 
 /**

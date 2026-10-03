@@ -1,11 +1,12 @@
-# Bun's own test runner serves `shared` and `server`. The app's two lanes run under
-# Vitest (Svelte runes need the compiler, and the browser lane needs a browser), and
+# Nothing at the root runs under Bun's own test runner any more: the app's two lanes run
+# under Vitest (Svelte runes need the compiler, and the browser lane needs a browser), and
 # `repos/` is read-only reference material whose own devDependencies were never
-# installed.
+# installed. Until 2026-10-03 this file scoped a lane in `shared` and one in `server`;
+# both are gone.
 #
 # `bun test` is a different command from `bun run test`: the first runs Bun's runner
-# directly and ignores the `test` script, so without this it tries to run all four
-# lanes with the wrong tool and reports failures that are not failures. The real
-# entry point is `bun run test` at the root.
+# directly and ignores the `test` script, so without this it reads the app's tests as
+# plain TypeScript and reports failures that are not failures. The real entry point is
+# `bun run test` at the root.
 [test]
 pathIgnorePatterns = ["prompt-atlas/app/**", "repos/**"]

@@ -1,3 +1,4 @@
+/// <reference types="node" />
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import {
@@ -5,7 +6,7 @@ import {
   type ParsedMetadata,
   parseImageMetadata,
   splitPromptTags,
-} from '../src/index';
+} from '../../src/domain';
 
 /**
  * The comparable essence of a parse: stable, small enough to review in a diff,

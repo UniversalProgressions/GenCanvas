@@ -10,7 +10,7 @@ import {
     type AtlasProjectRecord,
     type BytesDigest,
     type ProjectProblem,
-} from 'prompt-atlas-shared';
+} from '../../domain';
 import type { FileHandle, FolderHandle } from './surface';
 import { temporaryNames, writeDocument } from './write';
 

@@ -1,4 +1,4 @@
-import type { AtlasProjectRecord, ProjectViewport } from 'prompt-atlas-shared';
+import type { AtlasProjectRecord, ProjectViewport } from '../domain';
 import type { AtlasEdge, AtlasNode } from './canvas/types';
 import { PROJECT_BUDGET_MS, deadline, type Deadline } from './deadline';
 import {

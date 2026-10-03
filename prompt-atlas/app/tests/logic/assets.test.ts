@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import type { AtlasBatch, AtlasImage } from 'prompt-atlas-shared';
+import type { AtlasBatch, AtlasImage } from '../../src/domain';
 import {
     displayUrl,
     isUnavailable,

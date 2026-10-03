@@ -1,5 +1,7 @@
-import { describe, expect, test } from 'bun:test';
+/// <reference types="node" />
+import { describe, expect, test } from 'vitest';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   buildBatches,
   compareParams,
@@ -8,7 +10,7 @@ import {
   parseImageMetadata,
   splitPromptTags,
   type TagDiff,
-} from '../src/index';
+} from '../../src/domain';
 import { readFileSync } from 'node:fs';
 import {
   IMAGE_EXTENSIONS,
@@ -25,7 +27,9 @@ import {
  * suite skips when its folder is empty, so the pure-logic suites stay useful
  * before the data lands.
  */
-const FIXTURES = path.join(import.meta.dir, '../test-fixtures');
+const FIXTURES = fileURLToPath(
+  new URL('../../test-fixtures', import.meta.url),
+);
 const isImage = (name: string) => IMAGE_EXTENSIONS.test(name);
 
 describe('fixture: batches', () => {

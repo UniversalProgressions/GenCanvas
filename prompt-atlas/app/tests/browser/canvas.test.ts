@@ -7,7 +7,7 @@ import {
   type AtlasBatch,
   type AtlasImage,
   type AtlasProjectRecord,
-} from 'prompt-atlas-shared';
+} from '../../src/domain';
 import App from '../../src/App.svelte';
 import AtlasCanvas from '../../src/lib/canvas/AtlasCanvas.svelte';
 import { markUnavailable, ownLocal } from '../../src/lib/canvas/assets';

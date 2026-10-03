@@ -4,7 +4,7 @@ import type {
     GenerationSoftware,
     MetadataStatus,
     ParsedMetadata,
-} from 'prompt-atlas-shared';
+} from '../domain';
 
 /**
  * The fields a digest carries, which is everything a node card and its badges read.

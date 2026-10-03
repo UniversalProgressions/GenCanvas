@@ -6,7 +6,7 @@ import {
     type AtlasBatch,
     type AtlasImage,
     type AtlasProjectRecord,
-} from 'prompt-atlas-shared';
+} from '../../src/domain';
 import { toBase64 } from '../../src/lib/base64';
 import { ownLocal, releaseBatches } from '../../src/lib/canvas/assets';
 import { NODE_TYPE_GENERATION, type AtlasNode } from '../../src/lib/canvas/types';

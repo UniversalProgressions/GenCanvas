@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import { userEvent } from 'vitest/browser';
-import type { AtlasBatch, AtlasImage } from 'prompt-atlas-shared';
+import type { AtlasBatch, AtlasImage } from '../../src/domain';
 import AtlasCanvas from '../../src/lib/canvas/AtlasCanvas.svelte';
 import { ownLocal } from '../../src/lib/canvas/assets';
 import {

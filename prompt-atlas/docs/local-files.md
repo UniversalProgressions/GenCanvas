@@ -41,8 +41,8 @@ None of these ever knew about HTTP, so none of them notice it leaving:
 
 | Kept | Where it lives now |
 | --- | --- |
-| `AtlasProjectRecord` and the JSON it becomes | `shared/src/atlas/project.ts` → the app |
-| `parseRecord`'s three refusals, with the offending field named | `server/src/project.ts` → the app. A file a user picked is no more trustworthy than a request body |
+| `AtlasProjectRecord` and the JSON it becomes | `shared/src/atlas/project.ts` → `app/src/domain/atlas/project.ts` |
+| `parseRecord`'s three refusals, with the offending field named | `server/src/project.ts` → `app/src/domain/atlas/record.ts`, where they are `NOT_A_PROJECT`, `VERSION_TOO_NEW` and `MALFORMED`. A file a user picked is no more trustworthy than a request body |
 | The version rule (`persistence.md` §3) | unchanged — it is about what a file means, not who wrote it |
 | Parameters are never stored; opening re-parses every asset | unchanged, and measured at ~1.1 s per 100 images. This is the cost of parameters that cannot drift from the files |
 | Grouping, the parser glue, SHA-256, the issue vocabulary | unchanged |
@@ -337,7 +337,7 @@ the code it belongs to, and arrives already written against Vitest.
 
 | Today | After | Notes |
 | --- | --- | --- |
-| `shared`, 205 tests, `bun test` | moved into the app's logic lane **as the code moves**, Vitest from the first commit | `bun:test` imports become `vitest` on the way in. Check for Bun-only APIs first — `Bun.file`, fixtures, `toMatchSnapshot` differences |
+| `shared`, 205 tests, `bun test` | moved into the app's logic lane **as the code moves**, Vitest from the first commit — **done 2026-10-03, stage 5** | `bun:test` imports become `vitest` on the way in. Check for Bun-only APIs first — `Bun.file`, fixtures, `toMatchSnapshot` differences. Three of those were real here: `import.meta.dir` and `Bun.file` in the fixture loaders, and Vitest keying its snapshots by file path |
 | `server`, 69 tests, `bun test` | **split at the door** | Domain half travels (the refusals, hashing, the round trip, the version rule) and becomes app logic tests; protocol half stays behind (CORS, preflight, the route table, everything driven through `app.handle`) and dies with the routes |
 | app logic, 156 tests, Vitest | unchanged | |
 | app browser, 65 tests, Vitest + Playwright | unchanged | still the only lane that can see layout — it is what caught both flex-squashing bugs |
@@ -375,9 +375,10 @@ Neither is deleted, and neither is silently rewritten:
 
 ## 10. Open questions
 
-- Where the folded-in `shared` code lives: `app/src/lib/` keeps it flat and finds it near the canvas it
-  serves; a `app/src/domain/` says out loud that it is transport-free. The second is more honest and is
-  the one I would try first.
+- Where the folded-in `shared` code lives — **answered 2026-10-03, in stage 5**: `app/src/domain/`, the
+  second option, because saying out loud that the modules are transport-free is worth more than finding
+  them near the canvas. The atlas's own code stays in `app/src/lib/`; `domain/` holds only what arrived
+  from `shared`, behind a barrel.
 - Whether the app should still offer to work from a *folder copy* (`assets/` beside the file, which is
   what makes a project portable between machines). FSA makes both easy; the format already supports both.
 - What a second pick of the *same* folder does — **answered 2026-10-03, while writing the store**: the
@@ -393,7 +394,7 @@ Neither is deleted, and neither is silently rewritten:
 | --- | --- |
 | The tool becomes a pure front end using FSA | Confirmed 2026-10-03 |
 | Opening is a picker plus a remembered handle; the typed path is given up | Confirmed 2026-10-03 |
-| `shared` folds into the app | Confirmed 2026-10-03 |
+| `shared` folds into the app | Confirmed 2026-10-03 — **done 2026-10-03, stage 5**: the modules are at `app/src/domain/`, their 205 tests in the app's logic lane, and nothing outside `repos/` names the package |
 | All tests move to Vitest | Confirmed 2026-10-03 — **and they move with the code, not before it**: a package that is going to fold into the app is not worth converting where it stands (§7) |
 | Atomicity is kept **where `move()` exists**, with verify-then-write as the fallback | Confirmed 2026-10-03 — measured: `move(dirHandle, name)` renamed a real file in the user's Chromium, while the reference says it is flag-gated outside OPFS. So the app detects rather than assumes |
 | The FSA layer sits behind one interface, with a fake for tests and a manual checklist for the real thing | Proposed 2026-10-03 |

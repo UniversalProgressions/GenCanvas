@@ -7,7 +7,7 @@ import {
     type AtlasProjectRecord,
     type ParsedMetadata,
     type ProjectViewport,
-} from 'prompt-atlas-shared';
+} from '../domain';
 import { localFile, markUnavailable, ownLocal } from './canvas/assets';
 import {
     EDGE_TYPE_DERIVED,

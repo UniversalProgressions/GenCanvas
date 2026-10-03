@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { compareParams } from "prompt-atlas-shared";
+    import { compareParams } from "../../domain";
     import { coverImage } from "../canvas/cover";
     import type { AtlasEdge, AtlasNode, AtlasSelection } from "../canvas/types";
     import { t } from "../i18n/index.svelte";

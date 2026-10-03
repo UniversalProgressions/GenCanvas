@@ -1,5 +1,5 @@
 import type { Edge, Node } from '@xyflow/svelte';
-import type { AtlasBatch } from 'prompt-atlas-shared';
+import type { AtlasBatch } from '../../domain';
 
 export const NODE_TYPE_GENERATION = 'generation';
 export const EDGE_TYPE_DERIVED = 'derived';
