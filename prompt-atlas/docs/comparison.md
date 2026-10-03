@@ -20,6 +20,15 @@ seed", `persistence.md` §5). The second need is missing a second picture and a 
 One surface for both needs: an overlay over the canvas, because the canvas is the thing being
 compared *from* and covering it costs nothing — the graph is one `Esc` away.
 
+**Built 2026-10-03** (`6e006a4`, `a25b168`). The arithmetic is a pure module with its own tests and the
+window is a component that owns its slots, its indices and its transforms; the shell decides only that
+it is open and which two nodes it starts on, and it is the shell because covering the canvas is what
+turns the canvas's delete keys off. Two things the browser lane found that the CSS did not say: a flex
+column *shrinks* its items, so forty thumbnails were being squeezed into the column's own height instead
+of scrolling it; and `inset: 0` made the window exactly as wide as the viewport, which in that lane is
+414px — seven pixels per picture. It now has a content-driven minimum width and scrolls below it, which
+is what the rest of this app already does.
+
 ```
 ┌──────┬────────────────────────┬─────────┬────────────────────────┬──────┐
 │ ▢    │  node A's name          │  note   │  node B's name         │  ▢   │
@@ -66,7 +75,9 @@ image's* — because a pane that is scaled differently makes "more detail" ambig
 Three things are therefore part of the feature, not options:
 
 1. **A zoom readout in each half, always visible.** A shared transform would *hide* the mismatch
-   below rather than fix it, and a readout is what makes the independent one honest.
+   below rather than fix it, and a readout is what makes the independent one honest. It is also the way
+   back: clicking it returns that half to the fitted size, because a pan that has pushed the picture out
+   of the box is otherwise unrecoverable.
 2. **A line that says the two scales differ**, when they do. Deliberately not in `--warn`: that colour
    means "this file has a problem", and this is not that.
 3. **One click to copy the focused half's transform onto the other**, for when the question *is*
@@ -163,6 +174,28 @@ were:
 | The same node in both halves, with different images | a slot keyed by node id |
 | Sync copies the focused transform | copying it the other way, or copying the index with it |
 
+**Built 2026-10-03** (`94e576f`), with two rows more than the table above — the entry's two buttons, and
+the column's own scrolling — and all of them mutation-checked by breaking the component and watching
+exactly one assertion fail.
+
+Three came back empty on the first pass, and the reasons are the part worth keeping:
+
+- **two were the fixtures' fault.** The "column switches that half" test only clicked the *left* column,
+  which is the one a window with a single shared index gets right by accident; and the "same node twice"
+  test left the shell's index map empty, so a slot that read that map instead of its own index fell back
+  to the same answer. Both fixtures now include the thing the mistake would show up in.
+- **one was the mutation's fault.** "Unequal flex basis" cannot move anything in a viewport where both
+  halves are pinned at their minimum width, so it was replaced by an unequal minimum — and the assertion
+  failed, which is what says the assertion was fine and the mutation was aimed at a rule that could not
+  speak in that environment.
+
+Two rows also say less than they look like they say, and are written down that way rather than believed:
+"each image is fully visible" reads `object-fit`, which catches the `cover` it names but would pass a
+`contain` picture of the wrong aspect ratio; and the canvas row is a guard rather than a target, because
+the overlay is a sibling of the canvas and no plausible edit to the wheel handler can move its viewport.
+What the wheel mutations *do* hit is the page scrolling underneath the window, asserted directly through
+`defaultPrevented` — the precise question, and one that does not depend on the viewport being short.
+
 ## 9. Decisions of record
 
 | Decision | |
@@ -176,12 +209,13 @@ were:
 | The canvas's delete keys are off while the window is open | Confirmed 2026-10-03 — the library's input guard does not cover this window |
 | Pinning a cover (which image represents a node on the canvas) is a separate decision | Confirmed 2026-10-03 — it changes the project file, so it gets its own step and its own reasoning |
 | `←`/`→` wraps at the ends of a column | Confirmed 2026-10-03 — the list is short and both ends are in sight, decided while building the sidebar's image |
+| The overlay is dismissed by `Esc` alone; a click on the backdrop does nothing | Confirmed 2026-10-03 — a click is easy to do by accident, and what it costs is the position of two transforms |
+| The window has a content-driven minimum width and scrolls below it | Confirmed 2026-10-03 — measured: following a 414px viewport gave each picture 7px |
 
 ## 10. Still open
 
 - Which edge's note to show when several edges join the same pair of nodes.
-- The image column wraps at its ends when `←`/`→` is pressed: **it does** (§9), so this is no longer a
-  question.
-- Whether the overlay's backdrop is dismissed by a click, or only by `Esc` (a click is easy to do by
-  accident, and what it costs here is the position of two transforms).
+- There is no focus trap, so Tab can leave the window and reach the header behind it. What makes that
+  safe today is that `Esc` is bound to `window` and the canvas's delete keys are off while the window is
+  up; a trap would be the tidier answer and is not needed for the two problems it would otherwise cause.
 - True optical equality (pixels-per-source-pixel) — see §4; not needed for this feature, and larger.

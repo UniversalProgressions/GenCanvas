@@ -32,8 +32,8 @@ the page now calls all of them. The half that speaks to them is `app/src/lib/api
 everything above it is written against `app/src/lib/project-source.ts` instead, which is what
 keeps the server's types — and Bun's — out of the rest of the app.
 
-442 tests in four lanes, all green: `bun test` (shared, 204), `bun test` (server, 67),
-`bun run test` (app logic, 134) and `bun run test:browser` (37) in `prompt-atlas/app`; or
+470 tests in four lanes, all green: `bun test` (shared, 204), `bun test` (server, 67),
+`bun run test` (app logic, 146) and `bun run test:browser` (53) in `prompt-atlas/app`; or
 `bun run test` and `bun run check` from the root, which run all of them.
 
 ## Next: persistence
@@ -216,10 +216,17 @@ you *look* at what it saved.
       panel's content width — 316 px measured, in a square box that is the same box for every image in
       the batch — `contain` rather than `cover`, with `←`/`→` on the focused picture. The two keyboard
       findings from this step are in §5 of the design, because the window needs both.
-- [ ] **3. The comparison window** — two halves, an image column on each outer edge, a middle column
-      carrying `compareParams` and the edge's note, independent zoom with its three honesty patches
-      (readout, mismatch line, one-click sync), and the event ownership the design lists. The six
-      browser assertions it needs are the table in §8 of the design.
+- [x] **3. The comparison window** — done in `6e006a4` (the arithmetic), `a25b168` (the window and
+      the way in) and `94e576f` (the assertions). Two equal halves, an image column on each outer edge,
+      the diff and the edge's note between them, independent zoom with its three honesty patches, and
+      every gesture owned. The six assertions it needed are in the browser lane, and they found two
+      things reading the CSS had not: a long batch was being **squashed** rather than scrolled, and the
+      window — `fixed; inset: 0` — was following the lane's 414px viewport down to a 7px picture.
+
+All three are done. What this document leaves behind is the decision it deliberately did not take:
+**pinning a cover** — which image represents a node on the canvas. It changes the project file, so it
+gets its own step and its own reasoning (§9), and it is the only thing left here that is *missing*
+rather than *waiting for a symptom*.
 
 ## Running the toolbox
 
