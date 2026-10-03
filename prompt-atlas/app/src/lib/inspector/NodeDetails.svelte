@@ -548,6 +548,18 @@
          * the layout version of a lie: the page would twitch to say "this one is portrait".
          */
         aspect-ratio: 1;
+        /*
+         * And it may not be squeezed. The panel is a flex column, and a flex column shrinks its items
+         * to fit; every other item stops at the height of its own text, while this one's height is
+         * derived from `aspect-ratio` and its width from the panel — so its minimum is nothing, and it
+         * is the one item with nothing to stop at.
+         *
+         * Measured on a real node, in the panel and not on paper: with a Forge parameter set the box
+         * came out **2px** high, and with no parameters at all it was the full 315. That is why it was
+         * reported as a picture area that appears on the nodes whose parameters *cannot* be read — the
+         * correlation is with how much the panel has to say, not with the metadata.
+         */
+        flex: 0 0 auto;
         border: 1px solid var(--border);
         border-radius: 8px;
         overflow: hidden;

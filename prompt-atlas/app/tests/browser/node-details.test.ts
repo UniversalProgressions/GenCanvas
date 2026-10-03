@@ -3,7 +3,7 @@ import { flushSync, mount, unmount } from 'svelte';
 import type { AtlasBatch, AtlasImage, GenerationParams } from 'prompt-atlas-shared';
 import { ownLocal } from '../../src/lib/canvas/assets';
 import { NODE_TYPE_GENERATION, type AtlasNode } from '../../src/lib/canvas/types';
-import NodeDetails from '../../src/lib/inspector/NodeDetails.svelte';
+import Inspector from '../../src/lib/inspector/Inspector.svelte';
 
 /**
  * The picture area in the node panel, for both kinds of image.
@@ -87,24 +87,38 @@ afterEach(() => {
 function mountPanel(node: AtlasNode): void {
   window.scrollTo(0, 0);
   host = document.createElement('div');
-  // The panel's own content width: 340px less its 12px of padding on both sides.
-  host.style.width = '316px';
+  // A flex *row*, which is what `App`'s `.body` is: the panel is a flex item of it, stretched to the
+  // body's height and scrolling inside that. A plain block host is not the same shape at all — it lets
+  // the panel grow to its content, so there is nothing for the flex column inside it to shrink.
+  host.style.display = 'flex';
+  host.style.width = '1200px';
   host.style.height = '800px';
   document.body.append(host);
 
-  mounted = mount(NodeDetails, {
+  /*
+   * The whole inspector, not `NodeDetails` on its own — and that is the point of this file.
+   *
+   * The panel the picture is squashed out of is `Inspector`'s `aside`: a flex *column*, which shrinks
+   * its items to fit. `NodeDetails` renders no such column, so mounting it alone cannot reproduce the
+   * fault at all — which is why the three assertions below passed while the picture was invisible on a
+   * real node. The host is the shape of a real one: the panel is 340px of the window's width, and 800px
+   * of its height is already generous for a laptop.
+   */
+  mounted = mount(Inspector, {
     target: host,
     props: {
-      node,
+      selection: { kind: 'node', id: node.id },
       nodes: [node],
       edges: [],
       imageIndex: 0,
       onimageindex: () => {},
       onselect: () => {},
+      oncompare: () => {},
       onnote: () => {},
+      onnodenote: () => {},
       onpivot: () => {},
       ondelete: () => {},
-      oncompare: () => {},
+      onnodedelete: () => {},
     },
   });
   flushSync();
@@ -125,18 +139,20 @@ function picture():
 }
 
 /**
- * The frame is the panel's content width — 316, not 314: that is the *picture* inside it, which is one
- * pixel in from the frame on each side.
+ * The frame is the panel's content width — 315, because the panel is 340px with 12px of padding on both
+ * sides and a 1px border on the left — and the picture inside it is one pixel smaller again. Measured,
+ * not read: the first version of this helper said 316 and 314, which was the number the *image* happened
+ * to be when the panel was mounted on its own.
  */
 function expectArea(area: ReturnType<typeof picture>): void {
   expect(area).toBeDefined();
-  expect(area!.box.width).toBeCloseTo(316, 0);
-  expect(area!.box.height).toBeCloseTo(316, 0);
+  expect(area!.box.width).toBeCloseTo(315, 0);
+  expect(area!.box.height).toBeCloseTo(315, 0);
   expect(area!.inside).not.toBeNull();
   // And the thing in it fills it: a picture with no height of its own would leave the frame empty,
-  // which is what "there is no area for the image" would look like from the outside.
-  expect(area!.insideBox?.width).toBeCloseTo(314, 0);
-  expect(area!.insideBox?.height).toBeCloseTo(314, 0);
+  // which is what "there is no area for the image" looks like from the outside.
+  expect(area!.insideBox?.width).toBeCloseTo(313, 0);
+  expect(area!.insideBox?.height).toBeCloseTo(313, 0);
 }
 
 describe('the node panel', () => {
@@ -204,6 +220,51 @@ describe('the node panel', () => {
     // what somebody looking at a real project *sees* is this panel's leftover DOM, not the exception.
     expectArea(picture());
     expect(threw, 'the panel rendered without throwing').toBe(false);
+  });
+
+  test('keeps the picture when the panel is taller than the space for it', () => {
+    /*
+     * The report, reproduced — and the reason this file now mounts the whole inspector.
+     *
+     * A node with this much to say about itself overflows the panel, and the panel is a flex column,
+     * which shrinks its items to fit. Every other item stops shrinking at its own text; the picture's
+     * height comes from `aspect-ratio: 1` and its width from the panel, so its minimum is nothing, and
+     * it was the one item with nothing to stop at. Measured on a real project: four WebP images with a
+     * Forge parameter set had no picture at all, while four AVIF images — which the parser cannot read
+     * at all, so their node has no parameters and its panel does not overflow — kept theirs. That is
+     * the whole of the two panels somebody compared, and it was never about the metadata.
+     */
+    const node = nodeOf('long', {
+      images: [loadedImage()],
+      params: {
+        prompt: 'a girl, single braid, sundress, straw hat, masterpiece',
+        negativePrompt: 'flat color',
+        model: { name: 'anima_aestheticV11', hash: '3c1868387a' },
+        sampling: {
+          sampler: 'ER SDE',
+          scheduler: 'Beta',
+          steps: 32,
+          cfg: 4,
+          seed: 3312834266,
+        },
+        hires: {
+          scale: 1.5,
+          upscaler: 'RealESRGAN_x4plus_anime_6B.pth',
+          steps: 32,
+          denoise: 0.6,
+        },
+        width: 896,
+        height: 1152,
+      },
+    });
+    mountPanel(node);
+
+    // The panel really is taller than its space: without that there is nothing to squash, and this
+    // test would pass against the broken code the way the three above did.
+    const panel = document.querySelector<HTMLElement>('.inspector')!;
+    expect(panel.scrollHeight).toBeGreaterThan(panel.clientHeight);
+
+    expectArea(picture());
   });
 
   test('shows it for an image that cannot be loaded either', async () => {
