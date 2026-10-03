@@ -15,6 +15,8 @@ const LABEL_KEYS = {
   corrupt: 'issue.corrupt',
   'unverified-batch': 'issue.unverified-batch',
   'params-differ': 'issue.params-differ',
+  'asset-missing': 'issue.asset-missing',
+  'asset-changed': 'issue.asset-changed',
 } as const satisfies Record<AtlasIssueCode, MessageKey>;
 
 const DETAIL_KEYS = {
@@ -25,6 +27,8 @@ const DETAIL_KEYS = {
   corrupt: 'issue.corrupt.detail',
   'unverified-batch': 'issue.unverified-batch.detail',
   'params-differ': 'issue.params-differ.detail',
+  'asset-missing': 'issue.asset-missing.detail',
+  'asset-changed': 'issue.asset-changed.detail',
 } as const satisfies Record<AtlasIssueCode, MessageKey>;
 
 export const SKIPPED_REASON_KEYS = {
@@ -67,15 +71,22 @@ export function issueDetail(issue: AtlasIssue): string {
   if (issue.code === 'corrupt') {
     return t(DETAIL_KEYS.corrupt, { detail: issue.detail ?? '—' });
   }
+  if (issue.code === 'asset-missing' || issue.code === 'asset-changed') {
+    return t(DETAIL_KEYS[issue.code], { path: issue.detail ?? '—' });
+  }
   return t(DETAIL_KEYS[issue.code]);
 }
 
 export function issueTone(issue: AtlasIssue): IssueTone {
   switch (issue.code) {
     case 'corrupt':
+    case 'asset-missing':
+      // Danger rather than a warning: something is gone, and the user has to decide what to
+      // do about it. A changed file is only a warning — nothing is lost, the picture is different.
       return 'danger';
     case 'unsupported-format':
     case 'unrecognized-metadata':
+    case 'asset-changed':
     case 'params-differ':
       return 'warn';
     default:

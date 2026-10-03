@@ -84,6 +84,10 @@ const zh = {
   'issue.unverified-batch.detail': '这些图没有参数，无法确认它们属于同一次生成',
   'issue.params-differ': '{count} 处参数不同',
   'issue.params-differ.detail': '与本次拖入中最大的那一组相比：',
+  'issue.asset-missing': '文件不在',
+  'issue.asset-missing.detail': '项目记录的位置上没有文件：{path}',
+  'issue.asset-changed': '已改动',
+  'issue.asset-changed.detail': '磁盘上的这个文件不是保存时的同一张图：{path}',
 } as const;
 
 export type MessageKey = keyof typeof zh;
@@ -180,6 +184,11 @@ const en: Record<MessageKey, string> = {
     'These files carry no parameters, so grouping them is an assumption',
   'issue.params-differ': '{count} parameter(s) differ',
   'issue.params-differ.detail': 'Compared to the largest group in this drop:',
+  'issue.asset-missing': 'File missing',
+  'issue.asset-missing.detail': 'There is no file at {path}',
+  'issue.asset-changed': 'Changed',
+  'issue.asset-changed.detail':
+    'The file at {path} is not the image this project was saved with',
 };
 
 export const messages: Record<Locale, Record<MessageKey, string>> = { zh, en };

@@ -54,7 +54,21 @@ export type AtlasIssue =
   /** Images we could not verify belong together, because params are missing. */
   | { code: 'unverified-batch' }
   /** This group differs from the rest of the drop; see `differences`. */
-  | { code: 'params-differ'; differences: ParamDifference[] };
+  | { code: 'params-differ'; differences: ParamDifference[] }
+  /**
+   * The file this batch's images point at is not there.
+   *
+   * `detail` is the **path**, not a sentence about it: the badge is rendered in whatever
+   * language the user is reading, and the server's own note about the failure is English.
+   */
+  | { code: 'asset-missing'; detail?: string | undefined }
+  /**
+   * The file is there, but it is not the image the project was saved with.
+   *
+   * The chart still shows what the file holds now — parameters are re-read from the bytes —
+   * so this is a badge rather than a failure. `detail` is again the path.
+   */
+  | { code: 'asset-changed'; detail?: string | undefined };
 
 export type AtlasIssueCode = AtlasIssue['code'];
 
