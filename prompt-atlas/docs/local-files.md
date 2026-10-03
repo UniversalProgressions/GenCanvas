@@ -337,13 +337,39 @@ are cheap; the comparison is what the user gets told.
 the browser does not support FSA, say so as soon as the page opens".* The decision below has been the same
 since the cutover; what changed is where it is said. It used to be a small amber sentence in the header's
 count row — found by whoever happened to read that row — and it is now **the first thing on the page**: a
-bar above the header that names the missing API and the browser to open instead (desktop Chrome), and it is
-**not dismissible**, because it is a fact about where the page is running rather than a message about
-something that happened. **Both folder entries are closed with it**, which is one more than before: the
-import door stayed enabled and, pressed, did nothing at all (`pickFolder` answers `cancelled` when there
-is no picker to show), which is the worst of the three available answers to "you cannot do this here".
-The warning is not a substitute for the API check either — the entries are closed by `supported()`, so a
-browser that has the picker and refuses it for another reason is still a browser that gets to try.
+bar above the header that names the browser to open instead (desktop Chrome) and the API members this one
+does not have, and it is **not dismissible**, because it is a fact about where the page is running rather
+than a message about something that happened. **Both folder entries are closed with it**, which is one
+more than before: the import door stayed enabled and, pressed, did nothing at all (`pickFolder` answers
+`cancelled` when there is no picker to show), which is the worst of the three available answers to "you
+cannot do this here".
+
+**One boolean was not enough, and the second sentence is the one that matters.** *Added 2026-10-03, the
+same day, from the same instruction carried one step further: "if a browser does not support some of the
+functions, warn that its support is incomplete and suggest Chrome".* `supported()` answered "is
+`showDirectoryPicker` here", which is not the question a user has. The question is **which of the members
+this app calls is missing, and what that costs** — and the code already knew the difference, because two
+of the four have documented fallbacks:
+
+| Member | Without it | |
+| --- | --- | --- |
+| `showDirectoryPicker` | No door at all | **required** |
+| `queryPermission` / `requestPermission` | Nothing can be granted or renewed — and the surface reads absence as `denied`, so every open and every save would report "the browser will not give this page write access", which is a false statement about a browser that simply was never asked | **required** |
+| `move()` on a file handle | The save is a plain write instead of a rename (§5.1's stated downgrade) | warned |
+| `getAsFileSystemHandle()` on a drag item | A folder can be picked but not dropped (§4's second door) | warned |
+
+The shell renders two bars from that report — a refusal for the first pair with the missing member named
+underneath, and a **dismissible** sentence per member in the second pair, since the app works and there is
+nothing to decide. The sentences talk about the *feature* rather than the member, because "no `move()`" is
+not something a person can act on while "saving overwrites the project file directly" is. This is also
+where the dropped `project.notice.notAtomic` promise comes back, in a better place than it left: the fact
+is now knowable at **load**, instead of after a save that nobody could see was not atomic.
+
+**The probe is a measurement, not a guess.** `browser.ts` records where each member actually lives, in the
+lane that has a real Chromium: `queryPermission`/`requestPermission` are on `FileSystemHandle.prototype`
+and **`move` is not** — it is on `FileSystemFileHandle.prototype`, and a directory handle has none at all
+(`HeadlessChrome/153.0.8010.12`, 2026-10-03). Both prototypes are still checked for `move`, because a
+browser that moves the member up the chain is a browser whose rename works.
 
 ## 6. The browser-only surface, behind an interface
 
@@ -515,6 +541,7 @@ Neither is deleted, and neither is silently rewritten:
 | Atomicity is kept **where `move()` exists**, with verify-then-write as the fallback | Confirmed 2026-10-03 — measured: `move(dirHandle, name)` renamed a real file in the user's Chromium, while the reference says it is flag-gated outside OPFS. So the app detects rather than assumes |
 | **A refused write asks for the permission and finishes the save** | Confirmed 2026-10-03 — it replaces the JSON download §6 had planned, on the user's argument that a record without its pictures is not worth handing over (§6). The ask is placed at the click, because a prompt needs the gesture the click makes |
 | **A browser with no File System Access API is told so above the header, and neither folder entry is offered** | Confirmed 2026-10-03 — the sentence existed since the cutover and lived in the header's count row; it is now the first thing on the page, and the import door is closed with the open door (§5.4) |
+| **The support question is a report of four members, not one flag**, and half of it is a warning rather than a refusal | Confirmed 2026-10-03 — `showDirectoryPicker` and the permission members are required (without either, nothing can be opened or written); `move()` and `getAsFileSystemHandle()` are members the app has a fallback for, and their absence is a sentence the user can read and dismiss (§5.4). This is `project.notice.notAtomic`'s promise, kept at load instead of after a save |
 | The FSA layer sits behind one interface, with a fake for tests and a manual checklist for the real thing | Proposed 2026-10-03 |
 | **The folder is the unit**, and one `showDirectoryPicker` is the only picker | Confirmed 2026-10-03 — a file picker cannot reach the `assets/` beside the file, so opening by file is not a narrower version of opening by folder; it is not an open project. §5.3 |
 | Remembered folders are keyed by name | Confirmed 2026-10-03, in `store.ts` — see §10 |

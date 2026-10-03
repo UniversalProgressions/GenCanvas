@@ -380,7 +380,15 @@ export function fakeFs(options: { move?: boolean } = {}): FakeFs {
 
     return {
         fs: {
-            supported: () => true,
+            support: () => ({
+                // A folder that answers without a disk has the members the app calls, and `move()`
+                // only where the test asked for a browser that has it — the same option that decides
+                // whether a save renames or writes in place (§5.1).
+                picker: true,
+                permission: true,
+                atomic: options.move === true,
+                dragFolder: true,
+            }),
 
             async pickFolder(): Promise<Picked> {
                 picks += 1;

@@ -182,10 +182,50 @@ export interface DropItem {
     getAsFileSystemHandle?(): Promise<unknown>;
 }
 
+/**
+ * What this browser has, as the four questions the app can act on.
+ *
+ * `supported()` was one boolean, and the user's objection to it was right: "this browser has no File
+ * System Access API" and "this browser has an older half of it" are different things, and only one of
+ * them means the app cannot run. So the answer is a report rather than a flag, and the shell decides
+ * what to say from it (2026-10-03). The split is the code's own: two members are **required** —
+ * without them a folder cannot be opened or written at all — and two are members the app has a
+ * documented fallback for, which is what makes them worth a warning rather than a refusal.
+ */
+export interface Support {
+    /** `showDirectoryPicker`. Required: it is the door. */
+    readonly picker: boolean;
+    /**
+     * `queryPermission` and `requestPermission` on a handle. Required.
+     *
+     * Not a nicety: `writable()` asks rather than assumes, and the surface reads absence as `prompt`
+     * and then as `denied` (`browser.ts`) — so a browser with the picker and without these would
+     * refuse every open and every save with "the browser will not give this page write access",
+     * which is a false statement about a browser that simply never learned to be asked.
+     */
+    readonly permission: boolean;
+    /**
+     * `move()` on a file handle: whether a save can be a rename rather than a plain write.
+     *
+     * Optional — §5.1's downgrade is exactly this member being absent, and the save still lands.
+     */
+    readonly atomic: boolean;
+    /**
+     * `getAsFileSystemHandle()` on a drag item: whether a folder can be **dropped** in as well as
+     * picked. Optional — the picker is the other door (§4).
+     */
+    readonly dragFolder: boolean;
+}
+
 /** Everything this app does with the File System Access API. */
 export interface Fsa {
-    /** Whether the API is here at all. Chromium only (§5.3); elsewhere the app has to say so first. */
-    supported(): boolean;
+    /**
+     * What this browser has of the API, asked **before** anything is attempted.
+     *
+     * Chromium only (§5.3), and told to the user at load rather than after a button that does
+     * nothing — which is what this member exists for.
+     */
+    support(): Support;
     /**
      * Ask the user for a folder, with read *and* write access in one prompt.
      *

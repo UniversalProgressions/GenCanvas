@@ -13,7 +13,7 @@ import {
     type ProjectPresence,
     type SaveProblem,
 } from './fsa/project';
-import type { FolderHandle, Fsa, RememberedFolder } from './fsa/surface';
+import type { FolderHandle, Fsa, RememberedFolder, Support } from './fsa/surface';
 import type { MessageKey } from './i18n/messages';
 import { graphFromProject, withWritten, type PendingUpload } from './project';
 
@@ -110,8 +110,14 @@ export interface ProjectSession {
     readonly refused: RefusedUpload[];
     /** The folders this browser has been given before, newest first. */
     readonly recent: RememberedFolder[];
-    /** Whether this browser has the API at all (§5.4). */
-    readonly supported: boolean;
+    /**
+     * What this browser has of the API, asked at load rather than after a button does nothing.
+     *
+     * Forwarded rather than derived: `browser.ts` is the only module that touches a global, and the
+     * shell renders this answer (§5.4). Four members rather than a flag since 2026-10-03 — "no API" and
+     * "an older half of it" are different things, and the shell says a different sentence for each.
+     */
+    readonly support: Support;
 
     /**
      * Open a folder the user has just handed over — picked, or dropped.
@@ -349,8 +355,8 @@ export function projectSession(
         get recent() {
             return recent;
         },
-        get supported() {
-            return fs.supported();
+        get support() {
+            return fs.support();
         },
 
         open: take,

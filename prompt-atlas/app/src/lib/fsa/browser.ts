@@ -8,6 +8,7 @@ import type {
     Permission,
     Picked,
     RememberedFolder,
+    Support,
 } from './surface';
 import { allFolders, forgetFolder, putFolder } from './store';
 
@@ -259,7 +260,7 @@ export function fsa(): Fsa {
     const pick = picker();
 
     return {
-        supported: () => pick !== undefined,
+        support: supportOf,
 
         async pickFolder(): Promise<Picked> {
             if (pick === undefined) return 'cancelled';
@@ -382,6 +383,54 @@ export async function carriesFolder(
     }
 
     return false;
+}
+
+/** The browser's own constructors, as far as this module needs them to answer `support()`. */
+interface Prototypes {
+    showDirectoryPicker?: unknown;
+    FileSystemHandle?: { prototype?: Record<string, unknown> };
+    FileSystemFileHandle?: { prototype?: Record<string, unknown> };
+    DataTransferItem?: { prototype?: Record<string, unknown> };
+}
+
+/**
+ * What this browser has of the API — asked before anything is attempted, not after.
+ *
+ * It is a check of **the four members the app actually calls**, rather than of the API's name, because
+ * what the user needs to be told is what will not work here: a browser with a picker and without
+ * `move()` saves differently (§5.1), and one without `getAsFileSystemHandle()` cannot have a folder
+ * dropped into it (§4).
+ *
+ * ## Where each member lives, measured rather than assumed
+ *
+ * In Chromium (`HeadlessChrome/153.0.8010.12`, 2026-10-03, in this lane): `queryPermission` and
+ * `requestPermission` are on `FileSystemHandle.prototype`, and **`move` is not** — it is on
+ * `FileSystemFileHandle.prototype`, and a *directory* handle has none at all. That is consistent with
+ * this module's own use: the only `move()` the app calls renames a *file*. Both prototypes are still
+ * checked, because a browser that moves the member up the chain is a browser whose rename works, and
+ * reading that as "no `move()`" would send the user a warning about a browser that is fine.
+ *
+ * Everything is read through optional chaining and `typeof`: this is the one function that runs in a
+ * browser which may have none of these names at all, and a probe that throws would take the app down
+ * with the very browser it is trying to describe.
+ */
+function supportOf(): Support {
+    const globals = globalThis as unknown as Prototypes;
+
+    const handle = globals.FileSystemHandle?.prototype;
+    const file = globals.FileSystemFileHandle?.prototype;
+    const item = globals.DataTransferItem?.prototype;
+
+    return {
+        picker: typeof globals.showDirectoryPicker === 'function',
+        permission:
+            typeof handle?.queryPermission === 'function' &&
+            typeof handle?.requestPermission === 'function',
+        atomic:
+            typeof file?.move === 'function' ||
+            typeof handle?.move === 'function',
+        dragFolder: typeof item?.getAsFileSystemHandle === 'function',
+    };
 }
 
 /** `AbortError` and `SecurityError` both mean "there is no folder", by different routes. */

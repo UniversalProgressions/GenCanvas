@@ -362,13 +362,20 @@ describe('the project entries', () => {
     });
 
     test('a browser without the API says so at load, and offers nothing that needs it', async () => {
-        mountShell({ supported: () => false });
+        mountShell({
+            support: () => ({
+                picker: false,
+                permission: false,
+                atomic: false,
+                dragFolder: false,
+            }),
+        });
 
         // The sentence is the first thing on the page, above the header, and it stays there: a warning
         // that arrives after somebody has started working is a warning they have already spent time
         // ignoring (2026-10-03, at the user's insistence).
-        const bar = document.querySelector('.notice.unsupported');
-        expect(bar?.textContent?.trim()).toBe(t('project.unsupported'));
+        const bar = document.querySelector('.bar.unsupported');
+        expect(text('.bar.unsupported')).toContain(t('project.unsupported'));
         // Asserted by its parts, because naming them is the whole job of the sentence: what is
         // missing, and what to open instead. "Not supported" alone sends a user looking for a
         // setting that does not exist.
@@ -393,6 +400,52 @@ describe('the project entries', () => {
         ];
         expect(entries[0]?.disabled).toBe(true);
         expect(entries[1]?.disabled).toBe(true);
+        // And the detail names what is missing, in the API's own words: "not supported" on its own
+        // leaves a user looking for a setting that does not exist.
+        expect(text('.bar.unsupported')).toContain('showDirectoryPicker');
+    });
+
+    test('a browser missing only part of the API is told what will not work, and keeps working', async () => {
+        const { fake } = mountShell({
+            support: () => ({
+                picker: true,
+                permission: true,
+                // The one member §5.1 has a fallback for: the save still lands, written in place.
+                atomic: false,
+                dragFolder: true,
+            }),
+        });
+
+        // A sentence rather than a refusal, and about the *feature* rather than the member: a user
+        // cannot act on "no `move()`" but can on "saving overwrites the file directly".
+        await expect
+            .poll(() => text('.bar.unsupported'))
+            .toContain(t('project.capability.atomic'));
+        expect(text('.bar.unsupported')).not.toContain(
+            t('project.capability.dragFolder'),
+        );
+
+        // Still a working app: both folder entries are offered, and a project opens and saves. The bar
+        // says what is degraded; it does not close the doors.
+        const entries = [
+            ...document.querySelectorAll<HTMLButtonElement>('.project button'),
+        ];
+        expect(entries[0]?.disabled).toBe(false);
+        expect(entries[1]?.disabled).toBe(false);
+        await putProjectWith(fake);
+        await pressOpenFolder();
+        await expect.poll(nodeIds).toEqual(['n_1']);
+        await pressSave();
+        await expect.poll(() => fake.picked.has(PROJECT_FILE)).toBe(true);
+
+        // Read once, and it goes: unlike the bar above, this one is information about a browser the
+        // user cannot change from here, and there is nothing to decide.
+        await userEvent.click(
+            document.querySelector<HTMLButtonElement>(
+                `.bar.unsupported button[aria-label="${t('notice.dismiss')}"]`,
+            )!,
+        );
+        expect(document.querySelector('.bar.unsupported')).toBeNull();
     });
 });
 

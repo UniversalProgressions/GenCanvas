@@ -45,7 +45,13 @@ const zh = {
   'project.action.openProject': '打开项目…',
   'project.action.import': '导入图片…',
   'project.unsupported':
-    '这个浏览器不支持 File System Access API，所以这个应用在这里用不了 —— 请改用桌面版 Chrome 打开这个页面',
+    '这个浏览器缺少这个应用需要的 File System Access API 能力，所以它在这里用不了 —— 请改用桌面版 Chrome 打开这个页面',
+  'project.capability.title':
+    '这个浏览器对 File System Access API 的支持不完整，建议改用桌面版 Chrome：',
+  'project.capability.atomic':
+    '保存不能用「改名到位」的方式（没有 `move()`），只能直接覆写项目文件',
+  'project.capability.dragFolder':
+    '不能把文件夹从别的窗口拖进页面 —— 用「打开项目…」选文件夹',
   'house.action': '整理…',
   'house.title': '文件整理',
   'house.hint': '下面都是打算 —— 保存的时候才会写到磁盘',
@@ -183,7 +189,13 @@ const en: Record<MessageKey, string> = {
   'project.action.openProject': 'Open a project…',
   'project.action.import': 'Import pictures…',
   'project.unsupported':
-    'This browser has no File System Access API, so this app cannot run here — open this page in desktop Chrome',
+    'This browser is missing File System Access API members this app needs, so it cannot run here — open this page in desktop Chrome',
+  'project.capability.title':
+    'This browser supports only part of the File System Access API. Desktop Chrome is the one to use:',
+  'project.capability.atomic':
+    'Saving cannot rename the new file into place (no `move()`), so the project file is overwritten directly',
+  'project.capability.dragFolder':
+    'A folder cannot be dragged in from another window — use "Open a project…" instead',
   'project.notice.stopped': 'Stopped',
   'project.notice.timedOut': 'Gave up waiting',
   'project.notice.hasProject':

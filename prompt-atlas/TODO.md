@@ -135,10 +135,11 @@ rather than to wire them:
   a `.tmp` left in the folder by a failed save, with the app saying nothing about it** — which is what
   the first real failed save left behind (2026-10-03), and the housekeeping panel cannot see it either,
   because that panel lists `assets/` and a leftover sits beside the project file;
-- `project.notice.notAtomic` — `writeDocument` reports `atomic` on every save and no interface reads it,
-  so a browser without `move()` saves through the downgrade in silence. **The symptom that would bring
-  this forward: a save on such a browser, believed to be atomic when it was not** — quieter than the
-  one above, since the data lands either way;
+- `project.notice.notAtomic` — deleted with the rest, and **brought back in a better place the same day**:
+  §5.4's capability report now knows at *load* whether this browser has `move()`, and says so as one of the
+  two sentences a partly-supported browser gets. The promise's own shape — a notice *after* a save — is gone
+  for good, because a fact that can be known at load should not arrive after the work it concerns.
+  `writeDocument` still reports `atomic` on every save, and a test is what reads it;
 - the download fallback, which was never a key — **and which the user replaced with a better answer on
   2026-10-03**: a save the browser refuses for permission now asks for the permission and finishes the
   work, instead of offering the JSON. `local-files.md` §5.4 carries the reasoning and the limit it does
@@ -235,9 +236,10 @@ but never a state where a gate fails.
       canvas, and a lone `*.atlas.json` gets its sentence.
       What is left is not a measurement: §4's three original items — a private window, a folder that
       moved, two tabs on one folder — have answers in the code and have never been exercised, and the
-      same is now true of the two entries 2026-10-03 added: **a save in a tab whose grant has gone**
-      (ask once, then finish) and **a browser with no FSA at all** (the bar at load, both folder entries
-      closed). Neither decides anything today.
+      same is now true of the three entries 2026-10-03 added: **a save in a tab whose grant has gone**
+      (ask once, then finish), **a browser with no FSA at all** (the bar at load, both folder entries
+      closed), and **a browser with only part of the API** (the same bar, dismissible, with the two
+      sentences about what will not work). None of them decides anything today.
       **The download fallback is no longer owed**: the user replaced it with the permission ask on
       2026-10-03 — `local-files.md` §6 says why, and the reason is the one that made the old plan weak,
       that a record without its pictures is not worth handing over.

@@ -50,8 +50,93 @@ describe('the picker door', () => {
 
         const browser = fsa();
 
-        expect(browser.supported()).toBe(false);
+        expect(browser.support().picker).toBe(false);
         await expect(browser.pickFolder()).resolves.toBe('cancelled');
+    });
+});
+
+/**
+ * What the browser is asked about itself, before anything is attempted.
+ *
+ * The four members are asserted one at a time because the whole point of the report is that they are
+ * *not* one fact: a browser can have the picker and not `move()` (§5.1's downgrade), or have both and
+ * not the drag handle (§4's second door). Where Chromium puts each member is not guessed at here —
+ * `browser.ts` records the measurement, and these stubs carry the shape it found.
+ */
+describe('what this browser has', () => {
+    /** A browser with everything, as far as the probe can see. */
+    function fullBrowser() {
+        vi.stubGlobal('showDirectoryPicker', async () => pickedFolder());
+        vi.stubGlobal('FileSystemHandle', {
+            prototype: {
+                queryPermission: async () => 'granted',
+                requestPermission: async () => 'granted',
+            },
+        });
+        // `move` where Chromium has it: on the *file* handle's prototype, not the base one.
+        vi.stubGlobal('FileSystemFileHandle', {
+            prototype: { move: async () => undefined },
+        });
+        vi.stubGlobal('DataTransferItem', {
+            prototype: { getAsFileSystemHandle: async () => null },
+        });
+    }
+
+    test('reports everything a current Chromium has', () => {
+        fullBrowser();
+
+        expect(fsa().support()).toEqual({
+            picker: true,
+            permission: true,
+            atomic: true,
+            dragFolder: true,
+        });
+    });
+
+    test('a browser with no `move()` saves the plain way, and says which member is missing', () => {
+        fullBrowser();
+        vi.stubGlobal('FileSystemFileHandle', { prototype: {} });
+
+        // Only the atomic half changes: this is the browser §5.1's fallback exists for, and the one
+        // that must not be reported as unable to run the app at all.
+        expect(fsa().support()).toEqual({
+            picker: true,
+            permission: true,
+            atomic: false,
+            dragFolder: true,
+        });
+    });
+
+    test('a member that never arrived is absent, not assumed', () => {
+        fullBrowser();
+        vi.stubGlobal('DataTransferItem', { prototype: {} });
+        vi.stubGlobal('FileSystemHandle', { prototype: {} });
+        vi.stubGlobal('FileSystemFileHandle', undefined);
+
+        expect(fsa().support()).toEqual({
+            picker: true,
+            // The picker is there and no grant can ever be asked for, which is a browser that cannot
+            // open or write a project — hence a *required* member rather than a warning.
+            permission: false,
+            atomic: false,
+            dragFolder: false,
+        });
+    });
+
+    test('a browser with none of it answers four times `false` rather than throwing', () => {
+        vi.stubGlobal('showDirectoryPicker', undefined);
+        vi.stubGlobal('FileSystemHandle', undefined);
+        vi.stubGlobal('FileSystemFileHandle', undefined);
+        vi.stubGlobal('DataTransferItem', undefined);
+
+        // The probe is the one function that runs in the browser it is describing, so a missing name
+        // has to be an answer. This is `file://`-in-a-non-Chromium as far as this module can tell.
+        expect(fsa().support()).toEqual({
+            picker: false,
+            permission: false,
+            atomic: false,
+            dragFolder: false,
+        });
     });
 });
 

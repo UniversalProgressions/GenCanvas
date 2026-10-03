@@ -163,6 +163,12 @@ The rest, now that the wiring has landed:
   before 2026-10-03, when import stayed pressable and, pressed, did nothing at all. The browser lane
   asserts the bar and both buttons against a stubbed `supported()`; what a real browser adds is whether
   the sentence is the one a person reads first.
+- **A browser that has only part of the API — owed, 2026-10-03.** The hard case above is a browser with
+  none of it; this one is a browser with the picker and without `move()`, which is what the reference says
+  a non-OPFS context looks like and what §5.1's downgrade exists for. What to look for: a **dismissible**
+  bar saying that saving overwrites the project file directly, both folder entries **enabled**, and a save
+  that really does land. The browser lane covers it against a stubbed report (`support()`); what a run adds
+  is a real browser whose report says `atomic: false` without being told to.
 - **The download fallback — not a measurement, and not code either.** *Found 2026-10-03, while
   answering "is any of this still worth running".* There is nothing here to measure: `src/` has no
   download path at all, so with a refused write the record stays in the tab and **there is no way to

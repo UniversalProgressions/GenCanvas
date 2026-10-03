@@ -247,6 +247,35 @@
     const projectBusy = $derived(projects.busy !== undefined);
 
     /**
+     * What this browser has of the File System Access API (§5.4), asked once and rendered as sentences.
+     *
+     * Two sets rather than one warning, because the difference decides whether the app *runs*: without the
+     * picker or the permission members nothing can be opened or written at all, and without `move()` or
+     * `getAsFileSystemHandle()` the app works in a documentedly worse way — a save that is a plain write
+     * rather than a rename (§5.1), and a folder that can be picked but not dropped (§4). The user's
+     * instruction (2026-10-03) was to say so up front and recommend Chrome, which is why this is derived
+     * at load rather than discovered when a button fails.
+     */
+    const support = $derived(projects.support);
+    const usable = $derived(support.picker && support.permission);
+    /** The members whose absence stops the app, named as the API names them — a detail, not a sentence. */
+    const missingRequired = $derived(
+        [
+            !support.picker ? "showDirectoryPicker" : undefined,
+            !support.permission ? "requestPermission" : undefined,
+        ].filter((name): name is string => name !== undefined),
+    );
+    /** The members the app has a fallback for, each one a sentence about what will not work. */
+    const missingOptional = $derived(
+        [
+            !support.atomic ? "project.capability.atomic" : undefined,
+            !support.dragFolder ? "project.capability.dragFolder" : undefined,
+        ].filter((key): key is MessageKey => key !== undefined),
+    );
+    /** Read once, and the bar stays away: it is information, and the app works without what it names. */
+    let capabilityRead = $state(false);
+
+    /**
      * Open a folder, after deciding what the canvas does with it.
      *
      * A journal is not a document that was saved a moment ago: what is on the canvas may be a drop
@@ -559,19 +588,41 @@
     ondragover={(event) => event.preventDefault()}
     ondrop={dropFolder}
 >
-    {#if !projects.supported}
+    {#if !usable}
         <!--
             Chromium only (§5.4), and said **before anything is attempted** rather than after a button
             that does nothing — the first thing on the page, above the header (2026-10-03, at the user's
             insistence: a warning that arrives after somebody has started working is a warning they have
-            already wasted their time ignoring). It names the missing API and the browser to use instead,
-            and it is not dismissible: it is a fact about where the page is running rather than a message
-            about something that happened, and a page that cannot save anything has no use for a "got it"
+            already wasted their time ignoring). It names the browser to use instead and, underneath, the
+            members this one does not have, so that "not supported" is not all the user is left with.
+
+            Not dismissible: it is a fact about where the page is running rather than a message about
+            something that happened, and a page that cannot save anything has no use for a "got it"
             button. Amber rather than red for the reason the header's old sentence was: this is not a
             fault in the tool, it is a door that is not in this browser.
         -->
-        <div class="notice unsupported" role="alert">
+        <div class="bar unsupported" role="alert">
             <strong>{t("project.unsupported")}</strong>
+            <span class="detail">{missingRequired.join(" · ")}</span>
+        </div>
+    {:else if missingOptional.length > 0 && !capabilityRead}
+        <!--
+            The half of this the user asked for on 2026-10-03: a browser that has *some* of the API is
+            not a browser that cannot run the app, and the person using it still deserves to know what
+            will not work here — "支持的功能不够完善". Dismissible, unlike the bar above: the app works,
+            the sentences are information, and there is nothing to decide.
+        -->
+        <div class="bar unsupported" role="status">
+            <strong>{t("project.capability.title")}</strong>
+            {#each missingOptional as key (key)}
+                <span class="detail">{t(key)}</span>
+            {/each}
+            <button
+                onclick={() => (capabilityRead = true)}
+                aria-label={t("notice.dismiss")}
+            >
+                ×
+            </button>
         </div>
     {/if}
 
@@ -602,14 +653,14 @@
             <button
                 class="entry"
                 onclick={() => void openPicked()}
-                disabled={projectBusy || !projects.supported}
+                disabled={projectBusy || !usable}
             >
                 {t("project.action.openProject")}
             </button>
             <button
                 class="entry"
                 onclick={() => void importFolder()}
-                disabled={projectBusy || importing || !projects.supported}
+                disabled={projectBusy || importing || !usable}
             >
                 {importing ? t("import.working") : t("project.action.import")}
             </button>
@@ -1398,14 +1449,50 @@
     }
 
     /*
-     * The bar for a browser with no File System Access API: the notice's shape in the warning's colour,
-     * because the difference matters — a red bar here would read as a failure of this app rather than as
-     * an absent API. Above the header, so it is the first thing read.
+     * A bar about the page rather than about something that happened. The same shape as `.notice` and
+     * deliberately not the same class: a standing fact about the browser is not an outcome the app is
+     * reporting, and the difference is read by a person *and* by the tests — three of which ask for
+     * `.notice` meaning "the app has just told me something", and one of them was reading this bar
+     * instead the moment it existed (2026-10-03).
+     */
+    .bar {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex: none;
+        padding: 7px 16px;
+        font-size: 13px;
+        border-bottom: 1px solid var(--border);
+    }
+
+    .bar .detail {
+        min-width: 0;
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--text-dim);
+    }
+
+    .bar button {
+        flex: none;
+        margin-left: auto;
+        padding: 0 4px;
+        font: inherit;
+        font-size: 16px;
+        line-height: 1;
+        color: inherit;
+        background: none;
+        border: none;
+        cursor: pointer;
+    }
+
+    /*
+     * The browser's own two bars: amber, because this is not a fault in the tool — it is a door that is
+     * not in this browser. Above the header, so it is the first thing read.
      *
      * This is where the old `.warn` rule went: it coloured a sentence in the header that said the same
      * thing, and the sentence is now the bar.
      */
-    .notice.unsupported {
+    .bar.unsupported {
         color: var(--warn);
         background: var(--warn-soft);
     }
