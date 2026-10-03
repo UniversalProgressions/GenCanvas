@@ -88,6 +88,7 @@ const zh = {
   'inspector.edgeTitle': '这一步',
   'inspector.close': '关闭',
   'inspector.images': '批次图片',
+  'inspector.imageHint': '这张图：← → 切换同组里的图',
   'inspector.file': '当前图片',
   'inspector.params': '参数',
   'inspector.prompt': '正向提示词',
@@ -241,6 +242,8 @@ const en: Record<MessageKey, string> = {
   'inspector.edgeTitle': 'This step',
   'inspector.close': 'Close',
   'inspector.images': 'Batch images',
+  'inspector.imageHint':
+    'This image: ← → switch between the images in this batch',
   'inspector.file': 'Current image',
   'inspector.params': 'Parameters',
   'inspector.prompt': 'Positive prompt',

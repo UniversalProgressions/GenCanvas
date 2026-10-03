@@ -372,13 +372,17 @@ describe('a node cover', () => {
 });
 
 describe('the sidebar filmstrip', () => {
-  test('a thumbnail nobody can fetch is a placeholder, and only that one', () => {
-    const node = makeNode('n_1', {}, 2);
-    markUnavailable(node.data.batch.images[0]!);
-
+  /**
+   * The sidebar on its own, for the assertions that are about its own layout.
+   *
+   * `NodeDetails` is a plain component — no Svelte Flow context, no handles — so it mounts without a
+   * canvas, which is the difference between measuring this panel and measuring the whole app.
+   */
+  function mountNodeDetails(node: AtlasNode): void {
     window.scrollTo(0, 0);
     host = document.createElement('div');
-    host.style.width = '340px';
+    // The panel's own content width: 340px less its 12px of padding, on both sides.
+    host.style.width = '316px';
     host.style.height = '800px';
     document.body.append(host);
     mounted = mount(NodeDetails, {
@@ -394,6 +398,103 @@ describe('the sidebar filmstrip', () => {
       },
     });
     flushSync();
+  }
+
+  /**
+   * The app with one imported batch of `count` images, and its sidebar open.
+   *
+   * Door B rather than a drop, because a batch of several images is what this needs and a drop of
+   * identical bytes is one image: the images are scanned ones, so their bytes are on the server's
+   * side and this lane has no server — which matters for nothing here, since what these tests
+   * measure is a box and two keys.
+   */
+  async function openSidebarWith(count: number): Promise<AtlasBatch> {
+    const batch: AtlasBatch = {
+      id: 'sidebar',
+      software: 'comfyui',
+      images: Array.from({ length: count }, (_, index) =>
+        makeScannedImage(index + 1),
+      ),
+      issues: [],
+    };
+    mountApp(async () => ({ ok: true, batches: [batch], skipped: [] }));
+
+    await submitPath('/renders');
+    await expect
+      .poll(() => document.querySelectorAll('.svelte-flow__node').length)
+      .toBe(1);
+    await userEvent.click(
+      document.querySelector<HTMLElement>('.svelte-flow__node .card')!,
+    );
+    await expect
+      .poll(() => Boolean(document.querySelector('.inspector')))
+      .toBe(true);
+
+    return batch;
+  }
+
+  test('shows the active image at the panel width, and does not crop it', () => {
+    const node = makeNode('n_1', {}, 2);
+    mountNodeDetails(node);
+
+    const main = document.querySelector<HTMLElement>('.main')!;
+    const image = main.querySelector('img')!;
+    const box = main.getBoundingClientRect();
+
+    // Square, and filled by the picture — the box the arrows move through is the same box whatever
+    // comes next, so nothing below it shifts as they are pressed.
+    expect(box.width).toBeCloseTo(316, 0);
+    expect(box.height).toBeCloseTo(316, 0);
+    // The panel's full width, less the 1px frame on each side: the picture fills the frame rather
+    // than sitting in it. (Measured, after an assertion of mine claimed 316 here and was wrong.)
+    expect(image.getBoundingClientRect().width).toBeCloseTo(box.width - 2, 0);
+
+    // `cover` fills a frame by cropping, which is right for a card whose job is recognition and
+    // wrong here: this image exists to be looked at.
+    expect(getComputedStyle(image).objectFit).toBe('contain');
+  });
+
+  test('the arrows step through the batch, and do not move the node', async () => {
+    const batch = await openSidebarWith(3);
+    const transform = () =>
+      document.querySelector<HTMLElement>('.svelte-flow__node')!.style
+        .transform;
+    const shown = () =>
+      document
+        .querySelector('.inspector .file .name')
+        ?.textContent?.trim() ?? '';
+
+    const before = transform();
+    expect(shown()).toBe(batch.images[0]!.asset.name);
+
+    await userEvent.click(document.querySelector<HTMLElement>('.inspector .main')!);
+    await userEvent.keyboard('{ArrowRight}');
+
+    await expect.poll(shown).toBe(batch.images[1]!.asset.name);
+
+    // The library binds the arrows to its own selection element, not to the window, so momentum from
+    // pressing them should stop at this div. Asserted because "should" is how a canvas starts moving
+    // one node at a time.
+    expect(transform()).toBe(before);
+  });
+
+  test('Delete with the picture focused does not delete the node', async () => {
+    await openSidebarWith(2);
+
+    await userEvent.click(document.querySelector<HTMLElement>('.inspector .main')!);
+    await userEvent.keyboard('{Delete}');
+    flushSync();
+
+    // The canvas deletes the *selected* node on `Delete` from a listener on `window`, and its guard
+    // spares inputs, textareas and contenteditable elements — this div is none of those. Without the
+    // stopPropagation in `NodeDetails`, the node this picture belongs to is gone.
+    expect(document.querySelectorAll('.svelte-flow__node')).toHaveLength(1);
+  });
+
+  test('a thumbnail nobody can fetch is a placeholder, and only that one', () => {
+    const node = makeNode('n_1', {}, 2);
+    markUnavailable(node.data.batch.images[0]!);
+    mountNodeDetails(node);
 
     // A component shared by two call sites is only shared where both of them use it: the card's
     // cover and this filmstrip are the two, and this is the second one asserting it.

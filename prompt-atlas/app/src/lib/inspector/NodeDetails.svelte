@@ -121,6 +121,38 @@
             .filter((seed): seed is number => seed !== undefined),
     );
 
+    /**
+     * The two keys this surface owns.
+     *
+     * The element is focusable for the arrows, and the arrows are why the element is focusable at
+     * all: a batch is one recipe run several times, and the difference between its images is the seed
+     * and the picture.
+     *
+     * `Backspace` and `Delete` are *stopped* here rather than passed on, and that is not a detail.
+     * The canvas deletes the selected node on those two keys from a listener on `window`, and it
+     * spares only inputs, textareas and contenteditable elements — a `div` is none of those. A picture
+     * big enough to look at is exactly where the focus is when someone presses one of them.
+     */
+    function onKeydown(event: KeyboardEvent) {
+        if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+            event.preventDefault();
+            step(event.key === "ArrowRight" ? 1 : -1);
+            return;
+        }
+
+        if (event.key === "Backspace" || event.key === "Delete") {
+            event.stopPropagation();
+        }
+    }
+
+    /** Another image in the same batch, wrapping: the list is short and both ends are in sight. */
+    function step(delta: number) {
+        const count = batch.images.length;
+        if (count === 0) return;
+
+        currentIndex = (currentIndex + delta + count) % count;
+    }
+
     interface ContextRow {
         edgeId: string;
         otherName: string;
@@ -218,6 +250,24 @@
         <span class="subtitle"
             >{t("node.seedRange", { seeds: formatSeeds(seeds) })}</span
         >
+    </div>
+{/if}
+
+{#if image}
+    <!--
+        The image itself, at the width of the panel, with the filmstrip under it to switch it. This is
+        the reason the filmstrip exists: at 44px a thumbnail says which image this is and nothing about
+        what it looks like.
+
+        `contain`, not `cover`: a picture worth looking at is a picture worth not cropping.
+    -->
+    <div
+        class="main"
+        tabindex="0"
+        aria-label={t("inspector.imageHint")}
+        onkeydown={onKeydown}
+    >
+        <AssetView {image} fit="contain" />
     </div>
 {/if}
 
@@ -430,6 +480,25 @@
         display: flex;
         flex-wrap: wrap;
         gap: 5px;
+    }
+
+    .main {
+        width: 100%;
+        /*
+         * Square, and the same box for every image in the batch. A box that resized itself to each
+         * picture would move the filmstrip and the facts under it as the arrows are pressed, which is
+         * the layout version of a lie: the page would twitch to say "this one is portrait".
+         */
+        aspect-ratio: 1;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        overflow: hidden;
+        background: var(--surface-2);
+    }
+
+    .main:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
     }
 
     .thumb {

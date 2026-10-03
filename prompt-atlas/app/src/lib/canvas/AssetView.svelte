@@ -1,7 +1,7 @@
 <script lang="ts">
-    import type { AtlasImage } from 'prompt-atlas-shared';
-    import { t } from '../i18n/index.svelte';
-    import { displayUrl, isUnavailable } from './assets';
+    import type { AtlasImage } from "prompt-atlas-shared";
+    import { t } from "../i18n/index.svelte";
+    import { displayUrl, isUnavailable } from "./assets";
 
     /**
      * One image, or the reason there is not one.
@@ -17,9 +17,18 @@
      */
     interface Props {
         image: AtlasImage;
+        /**
+         * How the picture sits in the box its parent gives it.
+         *
+         * `cover` is for a frame the graph sized — a card, a thumbnail — where the job is to
+         * recognise which image this is. `contain` is for looking at one, which is what the sidebar's
+         * own image is for: cropping a picture to fill a box would make looking at it a waste of the
+         * room it took.
+         */
+        fit?: "cover" | "contain";
     }
 
-    let { image }: Props = $props();
+    let { image, fit = "cover" }: Props = $props();
 
     /**
      * The last image whose bytes the browser refused.
@@ -31,7 +40,7 @@
     let failed = $state<string>();
 
     const broken = $derived(failed === image.id || isUnavailable(image));
-    const why = $derived(`${image.asset.name} — ${t('asset.unavailable')}`);
+    const why = $derived(`${image.asset.name} — ${t("asset.unavailable")}`);
 </script>
 
 {#if broken}
@@ -44,6 +53,7 @@
     </span>
 {:else}
     <img
+        class:contain={fit === "contain"}
         src={displayUrl(image)}
         alt={image.asset.name}
         title={image.asset.name}
@@ -64,6 +74,11 @@
         object-fit: cover;
         background: var(--surface-2);
         user-select: none;
+    }
+
+    /* Whether that is still true is the caller's call, not this component's. */
+    img.contain {
+        object-fit: contain;
     }
 
     .placeholder {
