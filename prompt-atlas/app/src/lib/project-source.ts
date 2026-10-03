@@ -1,0 +1,137 @@
+import type {
+    AtlasImage,
+    AtlasProjectRecord,
+    ContainerFormat,
+    GenerationParams,
+    GenerationSoftware,
+    MetadataStatus,
+} from 'prompt-atlas-shared';
+
+/**
+ * What the app is allowed to know about projects on the server.
+ *
+ * The same shape as `directory-source.ts`, for the same reason: this module is compiled in a
+ * program where `Bun` is undeclared, so it may not import the Eden client or anything the server's
+ * types reach. The entry point injects something that satisfies this, which is also what lets the
+ * browser tests hand the UI a source that answers without a server.
+ */
+
+/** One image, as the server described it when the project was opened. */
+export interface OpenedImage {
+    /** The hash the project recorded, which is what the record's nodes refer to. */
+    hash: string;
+    state: 'unchanged' | 'changed' | 'missing';
+    /** Why there was nothing to read, in the server's own words. */
+    note?: string | undefined;
+    /**
+     * The file as it is now, when there is one.
+     *
+     * Its `hash` is the file's own, which for a **changed** image is not the hash above: those
+     * bytes are a different picture, and they are served under the new hash because nothing lives
+     * under the recorded one any more.
+     */
+    digest?:
+        | {
+              hash: string;
+              size: number;
+              mtime: number;
+              status: MetadataStatus;
+              container: ContainerFormat;
+              params?: GenerationParams | undefined;
+              software?: GenerationSoftware | undefined;
+              detail?: string | undefined;
+          }
+        | undefined;
+}
+
+/** One file in the project's `assets/`, as a listing reports it. Nothing reads it yet. */
+export interface ProjectFile {
+    path: string;
+    size: number;
+    mtime: number;
+}
+
+export interface OpenedProject {
+    token: string;
+    record: AtlasProjectRecord;
+    images: OpenedImage[];
+    files: ProjectFile[];
+    /** Another tab already has this folder open. A notice, never a lock. */
+    alreadyOpen: boolean;
+}
+
+/**
+ * Everything that can come back instead of an answer.
+ *
+ * One union rather than one per call, because the UI has one place to say it and the codes are the
+ * ones the design's error table names.
+ */
+export type ProjectFailureCode =
+    // Opening
+    | 'NOT_A_PROJECT'
+    | 'VERSION_TOO_NEW'
+    | 'MALFORMED'
+    | 'ROOT_MISSING'
+    // Saving
+    | 'PATH_OUTSIDE_ROOT'
+    | 'PROJECT_CHANGED_ON_DISK'
+    // Uploading, one image at a time
+    | 'NOT_AN_IMAGE'
+    | 'HASH_MISMATCH'
+    | 'BODY_TOO_LARGE'
+    // The wire itself
+    | 'PROJECT_NOT_OPEN'
+    | 'REQUEST_FAILED'
+    | 'UNREACHABLE';
+
+export interface ProjectFailure {
+    ok: false;
+    code: ProjectFailureCode;
+    message: string;
+}
+
+/** An image whose bytes are still only in the browser, and the bytes themselves. */
+export interface PendingUpload {
+    image: AtlasImage;
+    file: File;
+}
+
+export interface SavedProject {
+    /** The record as written: a different `root`, a fresh `savedAt`, collected paths rewritten. */
+    record: AtlasProjectRecord;
+}
+
+/**
+ * How the app reaches projects. Injected by the entry point rather than imported.
+ *
+ * `upload` takes one image at a time on purpose. The design says batches and gives the reasons —
+ * progress, and no 128 MB request body — and one image per request satisfies both while making
+ * every refusal about exactly one thing: a save where image 27 hashes wrong still writes the other
+ * ninety-nine. A batch size is a knob for later, and it is a knob on this side.
+ */
+export interface ProjectSource {
+    open(
+        path: string,
+    ): Promise<{ ok: true; project: OpenedProject } | ProjectFailure>;
+
+    upload(
+        token: string,
+        pending: PendingUpload,
+    ): Promise<
+        { ok: true; path: string; mtime: number } | ProjectFailure
+    >;
+
+    save(
+        token: string,
+        record: AtlasProjectRecord,
+        savedAt: string,
+    ): Promise<{ ok: true; saved: SavedProject } | ProjectFailure>;
+
+    /**
+     * Give the token back on the way out.
+     *
+     * Deliberately `void`: it is sent with `sendBeacon` while the page is going away, and nothing
+     * can be reported to a page that is no longer there. The route behind it never fails anyway.
+     */
+    close(token: string): void;
+}

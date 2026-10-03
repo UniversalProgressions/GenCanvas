@@ -16,7 +16,7 @@ export type AtlasNodeData = {
    * Edges describe transitions, so this is the only place a node can explain
    * itself — and a node with no incoming edge has no edge to explain it.
    */
-  note?: string;
+  note?: string | undefined;
   /**
    * A new direction begins here, rather than a tweak of what came before.
    *
@@ -24,7 +24,7 @@ export type AtlasNodeData = {
    * gating it on "has no incoming edge" would make the field appear and vanish
    * as edges are drawn.
    */
-  pivot?: boolean;
+  pivot?: boolean | undefined;
 };
 
 export type AtlasNode = Node<AtlasNodeData, typeof NODE_TYPE_GENERATION>;
@@ -35,7 +35,7 @@ export type AtlasNode = Node<AtlasNodeData, typeof NODE_TYPE_GENERATION>;
  */
 export type AtlasEdgeData = {
   /** Why this change was made. The whole point of the atlas. */
-  note?: string;
+  note?: string | undefined;
 };
 
 export type AtlasEdge = Edge<AtlasEdgeData, typeof EDGE_TYPE_DERIVED>;
