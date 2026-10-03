@@ -37,8 +37,8 @@ barrel, with the atlas's own code left in `src/lib/`.
 with it, and the root scripts no longer run its lane. What is left of the backend in the tree is
 `docs/api-wiring.md`, which now carries a dated note saying it is about the next tool that has one.
 
-**461 tests green in three lanes**, both gates run from the root and both exit 0 — app logic 388 in 31
-files, app browser 72 in 5 files, and the manga editor's single test, which the root script also runs.
+**479 tests green in three lanes**, both gates run from the root and both exit 0 — app logic 402 in 31
+files, app browser 76 in 5 files, and the manga editor's single test, which the root script also runs.
 The `run` matters, because bare `bun test` is Bun's runner and cannot run the app's lanes; the two
 `bunfig.toml` files are what say so.
 
@@ -48,9 +48,11 @@ and the fold left 451. `hash.test.ts` had a test comparing `hashBytes` against
 `new Bun.CryptoHasher('sha256')` — a second implementation in the same process, and a `Bun.*` type
 inside the app's program, which is the trap the guard config existed for and which the guard config went
 with. The three published vectors in that file already make the same claim, against `sha256sum` instead
-of against ourselves, so the test was dropped rather than ported. Stage 6 has added ten since — two for
-the picker's argument, four for the presence query, four for the browser buttons — and each is counted
-in the lane it landed in.
+of ourselves, so the test was dropped rather than ported. Stage 6 has added **twenty-eight** since the
+fold: the ten named in the sentence above, and eighteen more since this paragraph was written — the
+recents mark, the permission ask, the capability report and the dead-key guard, each counted in the lane
+it landed in. (This is a snapshot rather than a ledger: the numbers above are the gate's own output on
+2026-10-03, and nothing keeps them in step automatically.)
 
 ## What stage 3 found on the way through
 
@@ -147,11 +149,15 @@ rather than to wire them:
 
 The `atomic` flag stays and so does the leftover listing: both are facts the layers report, both are
 read by tests, and what was deleted is the interface that was never built. Two things the audit did
-*not* reach, found by the same scan and left alone for now: `import.error.refused` and
-`import.error.unreachable` are **named** by the shell's code map while nothing produces those codes any
-more (the import door is local now), and the same is true of `project.error.*` codes nothing raises.
-That is an audit of the **codes**, not of the keys, and the guard above deliberately does not claim to
-find it.
+*not* reach, found by the same scan and left alone for now: **four of the import door's five failure
+codes are unreachable** — `DIR_TOO_LARGE`, `REQUEST_FAILED`, `UNREACHABLE` and `ABORTED` are named in
+`IMPORT_ERROR_KEYS` while `ingestFolder` can only ever answer `DIR_UNREADABLE` (it is a local walk now,
+with no cap, no wire and no signal to abort) — so four sentences and four union members are dead
+vocabulary of exactly the kind this section deleted, kept alive by being *named* rather than used. The
+one code that is reachable has **no test**: not one lane covers a folder that cannot be listed. That is
+an audit of the **codes**, not of the keys, and the guard above deliberately does not claim to find it.
+**Brought forward by**: anyone reading `IMPORT_ERROR_KEYS` and believing the app can report four
+failures it cannot.
 
 ## The cutover, in six stages
 
@@ -229,17 +235,20 @@ but never a state where a gate fails.
       - **One test was dropped rather than ported**, and the arithmetic in "Where things stand" says
         which and why.
 - [ ] **6. The checklist.** `docs/fsa-checklist.md` is answered, and what it listed as measurable was
-      measured in a real browser: the picker's `readwrite` and its **one prompt**, the cancelled picker
-      saying nothing, a system folder (Chrome warns itself; the app stays quiet on purpose), `assets/`
-      appearing on the first save, §3's `move()` with the **version line** it was owed, and the whole
-      **drop door** — a folder on the canvas opens it with no bogus skip row, pictures still land on the
-      canvas, and a lone `*.atlas.json` gets its sentence.
-      What is left is not a measurement: §4's three original items — a private window, a folder that
-      moved, two tabs on one folder — have answers in the code and have never been exercised, and the
-      same is now true of the three entries 2026-10-03 added: **a save in a tab whose grant has gone**
-      (ask once, then finish), **a browser with no FSA at all** (the bar at load, both folder entries
-      closed), and **a browser with only part of the API** (the same bar, dismissible, with the two
-      sentences about what will not work). None of them decides anything today.
+      measured — most of it in the user's own Chrome, and two of the entries in browsers that are **not**
+      Chromium: the picker's `readwrite` and its **one prompt**, a system folder (Chrome warns itself; the
+      app stays quiet on purpose), `assets/` appearing on the first save, §3's `move()` with the **version
+      line** it was owed, the whole **drop door** — a folder on the canvas opens it with no bogus skip row,
+      pictures still land on the canvas, and a lone `*.atlas.json` gets its sentence — and, since
+      2026-10-03, **a browser with none of the API** (Firefox 155 through Playwright: the bar is the first
+      thing on the page, all four entries closed, no console error on the way up) and **a browser with only
+      part of it** (Chromium with `FileSystemFileHandle.prototype.move` deleted before the app booted: a
+      dismissible bar, both folder entries still open).
+      What is left needs either a person or a decision, and none of it decides anything today: **the
+      cancelled picker** (§2 — a native dialog, so only a person can close it), §4's three original items
+      (a private window, a folder that moved, two tabs on one folder — answers in the code, never
+      exercised), and **a save in a tab whose grant has gone** (asserted in the logic lane, never watched;
+      the question a run would answer is whether Chrome still prompts for a click a moment old).
       **The download fallback is no longer owed**: the user replaced it with the permission ask on
       2026-10-03 — `local-files.md` §6 says why, and the reason is the one that made the old plan weak,
       that a record without its pictures is not worth handing over.

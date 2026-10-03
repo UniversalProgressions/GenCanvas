@@ -111,7 +111,7 @@ What each line decides, so that the code can be written to the answer rather tha
 | `stored — reload this page for the second half` | That a dropped folder can join the recents list — the same structured-clone question the picker's handle already answers |
 | `remembered … read: … readwrite: …`, on load | That §4 is right that permission does not survive the session, and therefore that the button offering a recent project has to be a button |
 
-## 2. The picker — one answered end to end, the rest owed to a run
+## 2. The picker — answered, except the dialog only a person can close
 
 **One prompt, not two — answered 2026-10-03, by the user, in their own Chromium.** They pressed `保存`
 with work on the canvas and picked a folder; **the browser asked once, at the picker**, and nothing was
@@ -156,26 +156,34 @@ The rest, now that the wiring has landed:
   §1's table reproduced outside the probe page — the handles in IndexedDB (`stored`/`remembered`)
   doing in the app what they did in the probe. What the same session did *not* exercise is §4's
   second and third entries: a moved folder, and the re-ask for permission on a remembered handle.
-- **A browser that has no File System Access API — owed, and cheap to run.** Firefox and Safari have
-  none of it (§5.4), and a private window of a Chromium is close enough to try the shape. What to look
-  for: **the bar above the header before anything is pressed**, naming the missing API and Chrome, and
-  **no folder entry that looks pressable** — open *and* import are both disabled, which is one more than
-  before 2026-10-03, when import stayed pressable and, pressed, did nothing at all. The browser lane
-  asserts the bar and both buttons against a stubbed `supported()`; what a real browser adds is whether
-  the sentence is the one a person reads first.
-- **A browser that has only part of the API — owed, 2026-10-03.** The hard case above is a browser with
-  none of it; this one is a browser with the picker and without `move()`, which is what the reference says
-  a non-OPFS context looks like and what §5.1's downgrade exists for. What to look for: a **dismissible**
-  bar saying that saving overwrites the project file directly, both folder entries **enabled**, and a save
-  that really does land. The browser lane covers it against a stubbed report (`support()`); what a run adds
-  is a real browser whose report says `atomic: false` without being told to.
-- **The download fallback — not a measurement, and not code either.** *Found 2026-10-03, while
-  answering "is any of this still worth running".* There is nothing here to measure: `src/` has no
-  download path at all, so with a refused write the record stays in the tab and **there is no way to
-  get the JSON out**. §5.4 decided this — "the record is already a string, so a refused save can be
-  offered as a download of the same JSON rather than thrown away … the plan should take it" — and the
-  plan did not. It is the third item of that kind, beside the leftover offer and the non-atomic notice,
-  and `TODO.md` holds all three with the symptom that would bring each forward.
+- **A browser that has no File System Access API — answered 2026-10-03, in Firefox.** Not by hand: this
+  one is reproducible, because Playwright can launch a browser that is not Chromium (`bunx playwright
+  install firefox`, then a script against the running dev server, watching the page's console as well).
+  What it found:
+  - `showDirectoryPicker` absent and `DataTransferItem.prototype.getAsFileSystemHandle` absent — and
+    **`FileSystemHandle` *present***, because Firefox has the Origin Private File System without either
+    the picker or the permission members. So the bar names **both** required members, and that is the
+    finding worth keeping: "no picker" and "nothing can be granted" are independent, and a real browser
+    is missing exactly one of them;
+  - the bar is the **first child of `.app`**, `role="alert"`, 1280×35 in a 1280-wide window: visible,
+    above the header, not dismissible;
+  - **all four entries disabled**, and **no console error and no uncaught exception** on the way up —
+    which is the check that an unguarded `FileSystemHandle` read somewhere would fail, in the one browser
+    that has the constructor and none of the doors.
+- **A browser that has only part of the API — answered 2026-10-03, by taking the member away.** A Chromium
+  cannot be told to lack the picker, but the member §5.1's downgrade is about can be removed **before the
+  app boots**: an init script doing `delete FileSystemFileHandle.prototype.move`. Verified gone
+  (`typeof …move === 'undefined'`) and then the page loaded. What it found: a bar with `role="status"`,
+  **dismissible**, saying that saving overwrites the project file directly; **both folder entries
+  enabled** — the app works, and the bar says what is degraded rather than closing the doors. Stronger
+  than the browser lane's version, which stubs `support()`: here the real probe, the derived sentences and
+  the code that decides whether a save renames all ran.
+- **The download fallback — closed 2026-10-03, by replacement rather than by building it.** The plan was a
+  download of the same JSON when a write was refused; the user's argument ended it — a record without its
+  pictures is not worth handing over — and what the app does instead is **ask for the permission and
+  finish the save** (§4 above, and `local-files.md` §6). The two items it had been listed beside are
+  closed too: the non-atomic fact is now known at **load** (the two bars above) rather than reported after
+  a save, and the leftover *offer* was dropped with the dead keys, its symptom kept in `TODO.md`.
 
 ## 3. `move()` — measured 2026-10-03, on the user's Chromium
 
@@ -190,8 +198,10 @@ reference says `move()` is "behind a flag for files if the source or destination
 OPFS"; on this browser it is not. The app therefore **detects** rather than assumes (§5.1).
 
 Re-run it after a browser major version, and note the version line this time — the drop probe prints
-it. What to look for: with `move()` gone, a save still lands (the fallback), and the notice
-says it was not atomic.
+it. What to look for: with `move()` gone, a save still lands (the fallback), and — since 2026-10-03 —
+the bar at **load** says the save overwrites the project file directly. That sentence exists because of
+this measurement, and it is the one §5.1's fallback had been missing: before it, a browser without
+`move()` saved the plain way in silence.
 
 ## 4. What a refusal looks like
 
