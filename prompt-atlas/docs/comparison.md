@@ -104,6 +104,18 @@ has to pin.
   guard only spares input, textarea, select and contenteditable elements, and none of this window is
   one of those: a `Delete` aimed at nothing would otherwise delete the node being looked at.
 
+Two facts about those keys were measured while building the sidebar's image (`971c7bb`), and both
+apply here:
+
+- **The library's arrows are bound to its own `NodeSelection` element, not to the window.** So a
+  focusable surface elsewhere on the page cannot move a node with `←`/`→`, and neither `←`/`→` needs
+  `Esc`-style ownership handling. It is asserted anyway — the sidebar's test compares the node's
+  transform before and after pressing them — because "cannot" is how a canvas starts moving one node
+  at a time.
+- **`Delete` is bound to the window**, which is why the sidebar's picture stops those two keys at
+  itself. That is the same guard this window needs, and it is worth doing in both places rather than
+  relying on one of them.
+
 ## 6. The middle column
 
 It is the diff between the two batches, which is `compareParams` — the same function the edges already
@@ -126,12 +138,15 @@ This document used to say the browser's broken-image glyph was playing the part 
 At 44 px, with an issue badge beside it, that was survivable. At the size of the window below it would
 not have been, and that is the whole reason this was a prerequisite rather than a detail.
 
-**Before this: the single image, in the sidebar.** Independent of everything above, the sidebar's
-active image can be shown at the panel's own width (≈316 px, `contain`, not `cover`), with the
-filmstrip below it and `←`/`→` on it. It fixes "44 px is too small to see anything" on its own, and it
-is where the per-image facts (seed, name, size) already live. One small defect comes with it: the
-panel is keyed on the node id, so the active index resets every time another node is selected;
-remembering it per node is a few lines in the shell.
+**Before this: the single image, in the sidebar.** Independent of everything above, and **built
+2026-10-03** (`971c7bb`, `a8d007e`): the active image is shown at the panel's own width — 316 px
+measured, in a square box, `contain` — with the filmstrip below it to switch it, `←`/`→` on the focused
+picture, and the index remembered per node by the shell. The panel keys on the node id, so that index
+used to die on every selection.
+
+Two things it settled that this document then inherited: `AssetView` takes `fit` from its caller
+(`cover` for a frame the graph sized, `contain` for one that exists to be looked at), and the two keys
+in §5 were measured rather than assumed.
 
 ## 8. Verification
 
@@ -160,11 +175,13 @@ were:
 | No pairing across the halves | Confirmed 2026-10-03 — image *i* of two different recipes has no shared meaning |
 | The canvas's delete keys are off while the window is open | Confirmed 2026-10-03 — the library's input guard does not cover this window |
 | Pinning a cover (which image represents a node on the canvas) is a separate decision | Confirmed 2026-10-03 — it changes the project file, so it gets its own step and its own reasoning |
+| `←`/`→` wraps at the ends of a column | Confirmed 2026-10-03 — the list is short and both ends are in sight, decided while building the sidebar's image |
 
 ## 10. Still open
 
 - Which edge's note to show when several edges join the same pair of nodes.
+- The image column wraps at its ends when `←`/`→` is pressed: **it does** (§9), so this is no longer a
+  question.
 - Whether the overlay's backdrop is dismissed by a click, or only by `Esc` (a click is easy to do by
   accident, and what it costs here is the position of two transforms).
-- Whether `←`/`→` should wrap at the ends of a column.
 - True optical equality (pixels-per-source-pixel) — see §4; not needed for this feature, and larger.

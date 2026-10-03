@@ -211,9 +211,11 @@ you *look* at what it saved.
       nobody can fetch shows a surface and a glyph, filling the same box a picture would, in the card
       and the sidebar's filmstrip both. It was a prerequisite because the window below it is big enough
       that the browser's broken-image icon stops being survivable.
-- [ ] **2. The sidebar's own image, bigger** — the panel's width (≈316 px), `contain` rather than
-      `cover`, `←`/`→` on it, and the active index remembered per node: the panel is keyed on the node
-      id, so today it resets every time another node is selected. Independent of everything below.
+- [x] **2. The sidebar's own image, bigger** — done in `971c7bb` (the image and the two keys) and
+      `a8d007e` (the index, remembered per node). The active image sits above the filmstrip at the
+      panel's content width — 316 px measured, in a square box that is the same box for every image in
+      the batch — `contain` rather than `cover`, with `←`/`→` on the focused picture. The two keyboard
+      findings from this step are in §5 of the design, because the window needs both.
 - [ ] **3. The comparison window** — two halves, an image column on each outer edge, a middle column
       carrying `compareParams` and the edge's note, independent zoom with its three honesty patches
       (readout, mismatch line, one-click sync), and the event ownership the design lists. The six
