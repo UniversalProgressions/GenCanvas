@@ -15,7 +15,6 @@
       "name": "prompt-atlas-app",
       "version": "0.0.0",
       "dependencies": {
-        "@elysiajs/eden": "^1.4.9",
         "@xyflow/svelte": "^1.7.0",
         "prompt-atlas-shared": "workspace:*",
       },
@@ -25,23 +24,11 @@
         "@types/node": "^24.13.3",
         "@vitest/browser-playwright": "^5.0.3",
         "playwright": "^1.63.0",
-        "prompt-atlas-server": "workspace:*",
         "svelte": "^5.57.0",
         "svelte-check": "^4.7.6",
         "typescript": "~6.0.2",
         "vite": "^8.3.0",
         "vitest": "^5.0.3",
-      },
-    },
-    "prompt-atlas/server": {
-      "name": "prompt-atlas-server",
-      "version": "0.0.0",
-      "dependencies": {
-        "elysia": "^1.4.30",
-        "prompt-atlas-shared": "workspace:*",
-      },
-      "devDependencies": {
-        "@types/bun": "latest",
       },
     },
     "prompt-atlas/shared": {
@@ -357,8 +344,6 @@
     "postcss": ["postcss@8.5.28", "", { "dependencies": { "nanoid": "^3.3.18", "picocolors": "^1.1.1", "source-map-js": "^1.2.1" } }, "sha512-RRuzqDtt5Y9h3quz5hWhK+TPnsmVs6WwSU6LkJMeY4HstUEDuYTG8UJSdawMRzmzAtV+KEoG8N3Qg2qLy5vM/A=="],
 
     "prompt-atlas-app": ["prompt-atlas-app@workspace:prompt-atlas/app"],
-
-    "prompt-atlas-server": ["prompt-atlas-server@workspace:prompt-atlas/server"],
 
     "prompt-atlas-shared": ["prompt-atlas-shared@workspace:prompt-atlas/shared"],
 

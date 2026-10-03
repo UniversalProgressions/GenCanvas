@@ -131,8 +131,8 @@
     /**
      * The heavy members for the image on screen, from wherever they are.
      *
-     * `null` means the bytes could not be read at all — the asset has gone, or the backend is
-     * not running — so a section can say that instead of claiming there is nothing to show.
+     * `null` means the bytes could not be read at all — the asset has gone, or this tab never
+     * held them — so a section can say that instead of claiming there is nothing to show.
      */
     async function heavyMetadata(): Promise<ParsedMetadata | null> {
         if (!image) return null;

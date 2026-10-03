@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import {
+    ASSETS_DIR,
     PROJECT_FORMAT,
     PROJECT_SUFFIX,
     PROJECT_VERSION,
@@ -10,8 +11,10 @@ import {
     locateIn,
     openProject,
     saveProject,
+    writeAsset,
     type OpenResult,
 } from '../../src/lib/fsa/project';
+import type { FolderHandle } from '../../src/lib/fsa/surface';
 import { fakeFs, type FakeFs } from '../fake-fs';
 
 /**
@@ -381,5 +384,211 @@ describe('saving', () => {
         // And the next open will offer it, because it is found by shape rather than by a fixed name.
         const reopened = opened(await openProject(fake.picked));
         expect(reopened.leftovers).toEqual([saved.leftover]);
+    });
+});
+
+/**
+ * The folder, with one file inside `assets/` that is there and cannot be read.
+ *
+ * §5.4's real shape of this: a `File` stops being readable when the bytes under it change, and a
+ * read that throws has to arrive as "not this one" rather than as a failed open.
+ */
+function unreadable(fake: FakeFs, name: string): FolderHandle {
+    return {
+        ...fake.picked,
+        async folder(part: string) {
+            const inner = await fake.picked.folder(part);
+            if (inner === undefined || part !== ASSETS_DIR) return inner;
+
+            return {
+                ...inner,
+                async file(leaf: string) {
+                    const handle = await inner.file(leaf);
+                    if (handle === undefined || leaf !== name) return handle;
+
+                    return {
+                        ...handle,
+                        blob: async () => {
+                            throw new Error('the bytes changed under us');
+                        },
+                    };
+                },
+            };
+        },
+    };
+}
+
+/**
+ * The write's own refusals, and the two ways an asset can be missing.
+ *
+ * These came across with the FSA layer rather than being written here: they are the half of the
+ * server's `asset.ts` that was never about a route — the re-hash, the basename rule, and saying which
+ * kind of absence a picture is. `local-files.md` §7 says they must move rather than vanish with the
+ * file, and the route-shaped half (`GET /asset/<hash>`, the 404 and the 410) went with the server.
+ */
+describe('writing an image into the folder', () => {
+    test('lands under a name carrying the hash, and the bytes are the ones claimed', async () => {
+        const fake = fakeFs();
+        const bytes = encode('the picture');
+        const hash = await hashBytes(bytes);
+
+        const written = await writeAsset(
+            fake.picked,
+            bytes,
+            'render-0001.png',
+            hash,
+        );
+
+        expect(written.ok).toBe(true);
+        if (!written.ok) return;
+
+        // `render-0001.png` and `71c480df…` → `assets/render-0001-71c480df.png`.
+        expect(written.path).toBe(`assets/render-0001-${hash.slice(0, 8)}.png`);
+        expect(written.size).toBe(bytes.byteLength);
+        // The trip is the thing being tested: identity is the hash, and the bytes really went in.
+        expect(fake.picked.text(written.path)).toBe('the picture');
+    });
+
+    test('refuses bytes that are not the asset they claim to be', async () => {
+        const fake = fakeFs();
+
+        const refused = await writeAsset(
+            fake.picked,
+            encode('the bytes'),
+            'render-0001.png',
+            '0'.repeat(64),
+        );
+
+        expect(refused).toEqual({ ok: false, code: 'HASH_MISMATCH' });
+        // A refusal that leaves a file behind is not a refusal, so nothing was created — not even
+        // the folder, which is made only once the bytes have been accepted.
+        expect(await fake.picked.folder(ASSETS_DIR)).toBeUndefined();
+    });
+
+    test('cannot be talked out of the folder by its name', async () => {
+        const fake = fakeFs();
+        const bytes = encode('the picture');
+        const hash = await hashBytes(bytes);
+
+        const written = await writeAsset(
+            fake.picked,
+            bytes,
+            '../../escape.png',
+            hash,
+        );
+
+        expect(written.ok).toBe(true);
+        if (!written.ok) return;
+
+        // The name on disk is built from the basename and the hash, so a name that tried to walk
+        // out is not a name at all — and the proof is where the file is.
+        expect(written.path.startsWith(`${ASSETS_DIR}/`)).toBe(true);
+        expect(written.path).not.toContain('..');
+        const assets = await fake.picked.folder(ASSETS_DIR);
+        expect((await assets?.files()) ?? []).toEqual([
+            `escape-${hash.slice(0, 8)}.png`,
+        ]);
+    });
+
+    test('does not write an asset it has already written', async () => {
+        const fake = fakeFs();
+        const bytes = encode('the picture');
+        const hash = await hashBytes(bytes);
+
+        const first = await writeAsset(
+            fake.picked,
+            bytes,
+            'render-0001.png',
+            hash,
+        );
+        if (!first.ok) throw new Error('the first write should have succeeded');
+
+        // Leave a mark: a second write would put the bytes back and take the mark with it. This is a
+        // save retried after a failure it has no record of, and the name it would write under is the
+        // same string both times.
+        fake.picked.put(first.path, 'junk');
+
+        const second = await writeAsset(
+            fake.picked,
+            bytes,
+            'render-0001.png',
+            hash,
+        );
+        if (!second.ok) throw new Error('the second write should have succeeded');
+
+        expect(second.path).toBe(first.path);
+        expect(fake.picked.text(first.path)).toBe('junk');
+    });
+
+    test('refuses a name that is not an image, before it hashes anything', async () => {
+        const fake = fakeFs();
+
+        // A hash that matches nothing, with a name that is not an image: the name is refused first,
+        // which is the order the two checks have to run in — a file that is not a picture is not a
+        // corrupted picture.
+        expect(
+            await writeAsset(
+                fake.picked,
+                encode('notes'),
+                'notes.txt',
+                '0'.repeat(64),
+            ),
+        ).toEqual({ ok: false, code: 'NOT_AN_IMAGE' });
+        expect(await fake.picked.folder(ASSETS_DIR)).toBeUndefined();
+    });
+});
+
+describe('an asset the folder cannot hand over', () => {
+    test('a record with no path for it is missing, and says so', async () => {
+        const fake = fakeFs();
+        put(
+            fake,
+            record({
+                assets: [{ hash: 'b'.repeat(64), name: 'dropped.png', size: 1 }],
+            }),
+        );
+
+        const open = opened(await openProject(fake.picked));
+
+        // No path means no home on disk — an image that was dropped and never written — and that is
+        // not the same absence as a file that has gone, which is why each has its own note.
+        expect(open.images[0]).toMatchObject({ hash: 'b'.repeat(64), state: 'missing' });
+        expect(open.images[0]?.note).toMatch(/path/);
+        expect(open.images[0]?.file).toBeUndefined();
+    });
+
+    test('a file the folder does not have is missing, and names the path', async () => {
+        const fake = fakeFs();
+        put(
+            fake,
+            record({
+                assets: [
+                    {
+                        hash: 'c'.repeat(64),
+                        name: 'gone.png',
+                        size: 1,
+                        path: 'assets/gone.png',
+                    },
+                ],
+            }),
+        );
+
+        const open = opened(await openProject(fake.picked));
+
+        expect(open.images[0]?.state).toBe('missing');
+        expect(open.images[0]?.note).toContain('assets/gone.png');
+    });
+
+    test('a file that cannot be read is missing, with the reason', async () => {
+        const fake = fakeFs();
+        const asset = await linked(fake, 'broken.png', 'the bytes');
+        put(fake, record({ assets: [asset] }));
+
+        const open = opened(await openProject(unreadable(fake, 'broken.png')));
+
+        // There *is* a file at the path, and reading it failed — the one case where "missing" would
+        // be a lie without the note beside it, and the reason it is not a failed open.
+        expect(open.images[0]?.state).toBe('missing');
+        expect(open.images[0]?.note).toContain('the bytes changed under us');
     });
 });

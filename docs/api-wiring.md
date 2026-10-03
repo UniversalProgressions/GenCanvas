@@ -289,10 +289,13 @@ the very thing it forbids.
 
 ## Trap 4: `bun test` is not `bun run test`
 
-The repo has four test lanes and two runners. `shared` and `server` run under Bun's own
-runner. The app runs under Vitest, because its logic lane reads runes — which exist only
-after the Svelte compiler has been through the file — and its browser lane needs a
-browser.
+The repo has four test lanes and two runners. `shared` runs under Bun's own runner. The app runs
+under Vitest, because its logic lane reads runes — which exist only after the Svelte compiler has
+been through the file — and its browser lane needs a browser.
+
+> **2026-10-03** — this said "`shared` and `server`", and the second of those is deleted: the atlas
+> has no server and `shared` is the only lane left on Bun's runner. The trap is unchanged, and it is
+> the reason the two `bunfig.toml` files exist.
 
 `bun run test` runs the `test` script and so drives all four. Bare `bun test` invokes Bun's
 runner directly and ignores the script entirely, which means it reads the app's test files
@@ -356,6 +359,19 @@ Worth deciding on purpose, because the reflex is to add one:
 - **The bytes behind `<img>`.** A cover is a URL, not a call.
 
 ## Running the tools together
+
+> **2026-10-03 — the tool this was written for no longer has a backend, so this section's premise has
+> lost a tool.** Prompt Atlas reads its projects through the File System Access API
+> (`prompt-atlas/docs/local-files.md`), `prompt-atlas/server` has been deleted, and there is no
+> `bun run dev` on two terminals any more. The rest of this document still describes the shape a *new*
+> tool with a backend should take, which is why it is kept rather than rewritten — but nothing here is
+> a description of the atlas.
+>
+> One open question becomes a different one. **What `/` serves** was about mounting a second Elysia;
+> with this tool static it is about static hosting: one built front end per segment, Vite's `base` per
+> segment, and a fallback so `/atlas/anything` still answers that tool's `index.html`. The other items
+> — where each built front end is found, and how the paths line up — survive unchanged, and the idle
+> timeout below is now only a composer's question for tools that have servers to compose.
 
 The shape above is per tool — one app, one server, one segment — and composing them is meant to
 stay this cheap, because **every tool's backend is Elysia**. A root `server.ts` can import each

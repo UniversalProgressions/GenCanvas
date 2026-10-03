@@ -1,8 +1,9 @@
 # Prompt Atlas — persistence
 
 How a project is saved, opened, and kept consistent with the files on disk.
-Agreed 2026-10-02. Nothing in the app talked to the backend yet when this was written; asset identity is
-the one part built so far (`shared/src/atlas/hash.ts`).
+Agreed 2026-10-02. **Superseded in part — see the note at §0.** Nothing in the app talked to the
+backend yet when this was written; asset identity is the one part built so far
+(`shared/src/atlas/hash.ts`).
 
 The backend is `prompt-atlas-server`. It is needed because a page cannot read or
 write arbitrary paths on disk: a dropped file carries no path at all (see
@@ -10,6 +11,19 @@ write arbitrary paths on disk: a dropped file carries no path at all (see
 wherever they live.
 
 ## 0. Two doors, one format
+
+> **2026-10-03 — the transport this document describes is gone; the format is not.** It was written
+> for a tool with a backend — including the paragraph above, which names the package — and several
+> sections are about how bytes *travelled*: §0's two doors, §5's directory import, §6's token, §8's
+> routes, §10's sessions. All of that was replaced by `local-files.md`: the tool is a pure front end
+> using the File System Access API, `prompt-atlas-server` has been deleted, and **nothing in those
+> sections describes the code any more**. They are kept rather than rewritten, because a document
+> that quietly edits its own starting point is worse than one that dates it.
+>
+> What still stands is everything about what a file **is**: §1's folder layout, §2's asset identity,
+> §3's JSON shape, §4's grouping and §9's line between stored and derived. Those were never about a
+> transport. So where the two documents disagree about the format, this one is right; where they
+> disagree about how a byte reaches the disk, `local-files.md` is.
 
 The way images arrive decides how they can be saved, and that pairing is the
 whole design. There is no "crippled" path.

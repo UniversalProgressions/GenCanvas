@@ -25,35 +25,28 @@ can be picked up again.
 | Notes | On a node: why it exists, which is the only place a starting point or a dead end can explain itself. On an edge: why this change. |
 | Turning points | A node can be marked as where a new direction begins, rather than a tweak of what came before. Shown on the card and on the minimap. |
 | Issues | Files with no readable parameters, unsupported formats, or a batch that cannot be verified are badged rather than quietly dropped. |
-| Projects | `New`, `Open…` and `Save` in the header. A project is a `*.atlas.json` beside the images it uses; reopening one restores the nodes, the edges, the notes and where the viewport was looking. Images that have no copy beside the file yet travel with the save. |
+| Projects | `Open a folder…`, `Import a folder…` and `Save` in the header. A project is a `*.atlas.json` inside a folder you picked, beside the images it uses; reopening one restores the nodes, the edges, the notes and where the viewport was looking. Images that have no copy beside the file yet are written in by the next save. |
 | Tidying | `Tidy…` answers four questions about the files behind the canvas — which have no location yet, which live outside the folder, which of `assets/` nothing refers to, and which are recorded but gone — as a live diff. Copying the outside ones in and deleting the unreferenced ones are decisions for the next save, not actions of their own. |
-| Back to it | The projects this browser has opened are offered under the field, so a reload has somewhere to start from. The list lives in the browser rather than on the server, and a project whose folder has moved is offered the folder the file is in. |
+| Back to it | The projects this browser has been given are offered in the header, so a reload has somewhere to start from. The list is File System Access handles in IndexedDB, and an entry asks for permission again because a grant does not outlive the session. |
 | Looking at an image | The sidebar shows the batch's active image at the panel's own width, with `←`/`→` through the batch, and remembers which image of which node you were looking at. |
 | Comparing two | A window over the canvas: two equal halves, each carrying its image column on its **outer** edge and its own zoom and pan, the parameter diff between them, and the edge's note when the two nodes are joined. Either half can hold any node — including the same one twice, which is the direct way to put four seeds side by side. |
 | Covers | Which image stands for a node. Pin any image of a batch from the panel and the card, the sidebar's context rows, the ends of every edge and the comparison window all name that node by it. |
 
-Saving and opening are one call in two directions. A **relative** path is a name under the server's
-projects root (`~/atlas-projects/`, or `ATLAS_PROJECTS_ROOT`); an **absolute** one is wherever you
-point. A name that does not exist yet starts a new project, and nothing is written until the first
-save. The header also says which call is running, with a way to stop it.
+The tool is a pure front end: it reads and writes the files themselves through the browser's File System Access
+API, so there is no backend to run and no port to remember. **A folder is the unit** — one picker, with read
+*and* write in one prompt — because a file handle has no parent, so a project opened from a file would carry
+the record and no way to reach the `assets/` beside it. A folder with no project file in it starts a new one.
 
-The two rules that keep it from losing work: a save lands where the **token** from `open` says, so
-no request can name a path to write to; and a save is refused rather than allowed to write over a
-file that another tab — or another program — has changed since it was read. Both are decisions with
-reasoning behind them, in `prompt-atlas/docs/persistence.md`.
-
-### prompt-atlas-server — the backend
-
-Reads and writes projects on the machine the server runs on: scanning a directory, reading and
-hashing the images a project references, taking the bytes of images that exist only in the browser,
-and writing the `*.atlas.json` itself. Elysia on Bun, reached through Eden typed from the routes
-themselves.
+The two rules that keep it from losing work: **the folder decides where the project lives**, never the record
+(a file's `root` is overwritten with the folder's own name), and a save is refused rather than allowed to
+write over a file that another tab — or another program — has changed since it was read. Both are decisions
+with reasoning behind them, in `prompt-atlas/docs/persistence.md` and `prompt-atlas/docs/local-files.md`.
 
 ### prompt-atlas-shared — shared code
 
 Not a tool. The metadata parsing, parameter diffing, prompt-tag diffing and
-batch grouping that the app and the server both need. Plain TypeScript, no build
-step, no framework — it is the part that is meant to outlive any particular UI.
+batch grouping the app needs. Plain TypeScript, no build step, no framework — it is the part that is
+meant to outlive any particular UI.
 
 ## Getting started
 
@@ -93,9 +86,11 @@ failures.
   their public API and cost real time to establish. Read the relevant one before
   writing code against that dependency.
 - `docs/api-wiring.md` — how a tool's app and its server are joined, and what to
-  watch for. Meant to be reused when the next tool is built.
-- `prompt-atlas/docs/` — design notes for a tool: what is on disk (`persistence.md`),
-  looking at the images (`comparison.md`), and which image stands for a node (`covers.md`).
+  watch for. Prompt Atlas no longer has one (`prompt-atlas/docs/local-files.md` replaced that
+  transport); this is kept for the next tool that does, as its dated note says.
+- `prompt-atlas/docs/` — design notes for a tool: what is on disk (`persistence.md`,
+  superseded in part by `local-files.md`), looking at the images (`comparison.md`), and which image
+  stands for a node (`covers.md`).
 - `repos/` — external repositories vendored with `git subtree`, read-only.
 - `research/manga-editor-source-anatomy/` — source-level analysis of upstream
   Manga Editor Desu, separate from any future project or package design.

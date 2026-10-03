@@ -15,6 +15,12 @@ own `recordFromGraph → graphFromProject` test passes. That is the door that dr
 heard of, seen happening, and it is why the test for it lives in the server lane rather than beside the
 conversions it looks like it belongs to.
 
+> **2026-10-03 — that test moved, and the lane it names is gone.** `parseRecord` left the server in
+> stage 1 of the cutover and its reader's tests came with it (`app/tests/logic/record.test.ts`), and
+> `prompt-atlas/server` itself was deleted in stage 4. The finding above is kept because the reason
+> still holds — the reader is the door that drops what it has never heard of, which is why its test
+> sits beside the reader rather than beside the conversions.
+
 The second is the cost of four places agreeing: five of the seven mutations behind the browser
 assertions are one-line changes to a single call site, each of which makes exactly one assertion fail.
 A pin that only the card honoured would have looked finished.

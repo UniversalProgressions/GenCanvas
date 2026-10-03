@@ -31,13 +31,13 @@ about the project layer, two of them checked by breaking the code rather than by
 are `shared/src/atlas/stored-name.ts`; `describeBytes` is `shared/src/atlas/digest.ts`. The first test
 left a `bun test` lane and arrived in the app's Vitest lane on the way (`819ffd1`).
 
-**The server is still in the tree and nothing imports it.** `app/src/lib/api/**` is gone,
-`@elysiajs/eden` and `prompt-atlas-server` are out of `package.json`, and `paths.elysia` and
-`tsconfig.guard.json` went with the reason that asked for them. Stage 4 deletes `server/` itself.
+**The server is gone and nothing imports it.** `prompt-atlas/server` is deleted, `app/src/lib/api/**`
+with it, and the root scripts no longer run its lane. What is left of the backend in the tree is
+`docs/api-wiring.md`, which now carries a dated note saying it is about the next tool that has one.
 
-501 tests green in four lanes — `shared` 205, `server` 58, app logic 170, app browser 68 — and
-`bun run check` exit 0. Run both from the root; the `run` matters, because bare `bun test` cannot run
-the app's lanes.
+451 tests green in three lanes — `shared` 205, app logic 178, app browser 68 — plus the manga editor's
+single test, which the root script also runs; and `bun run check` exit 0. Run both from the root; the
+`run` matters, because bare `bun test` cannot run the app's lanes.
 
 ## What stage 3 found on the way through
 
@@ -93,13 +93,23 @@ but never a state where a gate fails.
       loses `displayUrl`'s second branch and `setCoverHash` with it; `inspector/heavy.ts` stops fetching
       `/asset/<hash>` and parses the bytes it is holding; `App.svelte` gains the picker, the drop target
       and one sentence for a browser without FSA; `main.ts` hands over the FSA sources.
-- [ ] **4. Cut.** `server/` goes; `app/src/lib/api/**` goes with it; `prompt-atlas-server` and
-      `@elysiajs/eden` leave `package.json`; the `elysia` tsconfig path goes; `tsconfig.guard.json`,
-      `app/guard/bun-canary.ts` and the second `svelte-check` pass go — the guard existed because the
-      app imported the server's types, and that is the whole of its reason; the server lane leaves the
-      root `test` script. `docs/api-wiring.md` gets its dated note (§9), and the three "Known" items
-      below marked *dies here* are struck with that reason rather than deleted.
-- [ ] **5. Fold `shared` into `app/src/domain/`.** One move, not two (§7): `shared/src/**` moves, the
+- [x] **4. Cut.** `server/` is deleted, and the root scripts no longer run its lane; the rest of this
+      bullet had already happened in stage 3 (`app/src/lib/api/**`, `prompt-atlas-server` and
+      `@elysiajs/eden`, the `elysia` path, `tsconfig.guard.json` and the second `svelte-check` pass).
+      `docs/api-wiring.md` and `persistence.md` §0 both got their dated notes, and every "dies in stage
+      4" item below is struck with its reason. Two things came out of it:      - **the refusals the design said had to move, moved *before* the file was deleted.** §7 of
+        `local-files.md` names them: `writeAsset`'s re-hash, the basename rule that keeps a name from
+        walking out of the folder, and the rule that an asset already written is not written again —
+        plus the two ways an asset can be missing (no path recorded, and a file the folder does not
+        have). None had a home in the app lanes, so they arrived in `fsa-project.test.ts` first, and
+        the re-hash and the basename rule were each checked by putting the defect back. The
+        route-shaped half (`GET /asset/<hash>`, its 404 and its 410) went with the server, as it should;
+      - **the lockfile was stale and needed a hand edit rather than a regeneration.** Stage 3 took
+        `@elysiajs/eden` and `prompt-atlas-server` out of `package.json` and did not run `bun install`,
+        so `bun.lock` still declared the server workspace — which Bun refuses to parse once the folder
+        is gone. A full `bun install` fixes that and also rewrites every entry's resolved URL to this
+        machine's npm mirror (`~/.npmrc`), which is 150 lines of noise about nothing. The 15 lines the
+        deletion actually owes were removed by hand, and `bun install --frozen-lockfile` passes.- [ ] **5. Fold `shared` into `app/src/domain/`.** One move, not two (§7): `shared/src/**` moves, the
       barrel becomes `app/src/domain/index.ts`, the ~45 `prompt-atlas-shared` import specifiers become
       relative paths (`../domain`, `../../domain`, `../../src/domain` — three depths, because that is
       where the consumers are), and `shared/tests/**` — 205 tests — arrives in the app's Vitest lane,
@@ -134,14 +144,9 @@ the picked handle is what reads them.
 
 ## Known, and waiting for the problem
 
-The two that are open are **not a backlog**: neither can produce a wrong result today. Each says what
-would ask for it. One of them dies in stage 4, which is why it is named here rather than quietly
-forgotten.
+The one that is open is **not a backlog**: it cannot produce a wrong result today. It says what would
+ask for it.
 
-- [ ] **The error surface is not exhaustive.** Eden types the statuses a route *declares*, and an
-      undeclared 500 falls back to `EdenFetchError<number, unknown>`. *Dies in stage 4* with Eden. What
-      replaces it is smaller and stricter: refusal codes come from this app's own code, so they can be
-      a closed union — the shape `project-source.ts` already had, without a wire in the middle.
 - [ ] **Four accessibility warnings, on two surfaces.** `svelte-check` reports the same pair for the
       sidebar's picture (`NodeDetails.svelte`) and for each half of the comparison window
       (`CompareWindow.svelte`): a focusable `div` that owns a gesture. *Survives the cutover
@@ -157,25 +162,36 @@ Closed, and kept because each is a measurement someone would otherwise repeat:
   no second TypeScript behind it any more either. The finding stays worth reading
   (`docs/api-wiring.md` trap 3) because it is about composing apps and servers, which the toolbox will
   do again.
+- **The error surface was not exhaustive.** Closed 2026-10-03, stage 4 — not fixed but *gone*: Eden
+  typed the statuses a route declared, and an undeclared 500 fell back to
+  `EdenFetchError<number, unknown>`. What replaced it is the shape the item predicted and smaller: the
+  refusal codes come from this app's own code, so `FailureCode` is a closed union and a code without a
+  sentence does not compile.
 - **A property that keeps a foreign page out of the API was accidental.** Nothing answered a CORS
   preflight and a non-JSON body was refused before any handler ran, held in place by two assertions in
-  `server/tests/upload.test.ts`. *Also dies in stage 4* — a tool with no server has no API to keep
-  anyone out of, which is the biggest single simplification of this whole change.
+  `server/tests/upload.test.ts`. *Closed 2026-10-03, stage 4*: both files went with the server, and a
+  tool with no server has no API to keep anyone out of — the biggest single simplification of this
+  whole change.
 - **Bun globals sat in the app's program, so the compiler enforced nothing.** Closed 2026-10-02 with
   `app/tsconfig.guard.json` (the app's config minus the one module allowed to import the server) and a
-  canary that makes it fail rather than disarm in silence. *Dies in stage 4* with the server it was
-  guarding against.
+  canary that makes it fail rather than disarm in silence. *Closed 2026-10-03*: the config and the
+  canary went in stage 3, when the app stopped importing the server, and the server itself is deleted
+  as of stage 4.
 - **The server's idle timeout was the wrong number.** Elysia's Bun adapter defaults to 30 s and the
   design's worst case was ~53 s; measured, a 45 s handler was cut off at 32.7 s and the caller saw a
   **503** — indistinguishable from a refused connection, so the app would have said "the backend is not
-  running" about a server that was running fine. *Dies in stage 4.*
+  running" about a server that was running fine. *Closed 2026-10-03, stage 4*: there is no runtime to
+  have a default and no composer to take a maximum. The measurement stays because the next tool with a
+  backend inherits the question.
 - **The client had no deadline and no way to stop.** `app/src/lib/deadline.ts` holds the budgets.
   *Survives*, and it is the only thing keeping a long open or a long save honest now: with no wire there
   is no fetch to abort, and the loop over a project's assets is the work the budget bounds. **Corrected
   2026-10-03**: stage 3 found that nothing read the signal at all, so a stop was ignored and a budget
   bounded nothing — see "What stage 3 found on the way through".
 - **The route prefix showed up in the client chain.** Fixed by making the tool's routes prefix-free and
-  keeping `/api/atlas` in one constant. *Dies in stage 4* — the constant is the first thing deleted.
+  keeping `/api/atlas` in one constant. *Closed 2026-10-03, stage 4*: the constant went with
+  `lib/api/**` and the routes it prefixed are deleted. The reasoning stays, because it is a property of
+  composing two Elysias rather than of this tool.
 
 ## Deliberately not doing
 

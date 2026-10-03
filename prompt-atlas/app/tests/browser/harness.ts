@@ -102,6 +102,29 @@ export function nodeIds(): string[] {
     return cards().map((node) => node.dataset.id ?? '');
 }
 
+/**
+ * Select one card, among however many there are.
+ *
+ * Not `userEvent.click(card)` directly, and the reason is not style. `userEvent.click(element)` hands
+the element to the provider's *simple* selector generator, which picks a strategy — a role is one of
+them — without checking that its answer is unique. Two cards are two `article` elements, so the click
+then dies as a Playwright strict-mode violation, and whether it does is not stable: measured, this
+passed in a full-file run and failed three times in a row when the same test was run alone.
+ *
+ * An id is the one strategy that cannot be ambiguous, and the element belongs to the test that is
+ * about to click it — nothing in the app styles or queries an id.
+ */
+export async function clickCard(index: number): Promise<void> {
+    const card = cards()[index]?.querySelector<HTMLElement>('.card');
+    if (card === null || card === undefined) {
+        throw new Error(`no card at ${index}`);
+    }
+
+    card.id = `atlas-probe-card-${index}`;
+    await userEvent.click(card);
+    flushSync();
+}
+
 /** One element's text, whitespace collapsed so an assertion can contain it. */
 export function text(selector: string): string {
     return (

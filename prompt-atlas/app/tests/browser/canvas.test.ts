@@ -23,6 +23,7 @@ import { projectSession } from '../../src/lib/project-session.svelte';
 import { fakeFs, type FakeFs } from '../fake-fs';
 import {
   cards,
+  clickCard,
   nodeCount,
   pixelPngBytes,
   pressImport,
@@ -535,14 +536,14 @@ describe('the sidebar filmstrip', () => {
 
     // The first node, walked to its third image. The first assertion is also how this test knows
     // which card is which batch.
-    await userEvent.click(cards()[0]!.querySelector('.card')!);
+    await clickCard(0);
     await expect.poll(shown).toBe(first[0]!);
     await focusPicture();
     await userEvent.keyboard('{ArrowRight}{ArrowRight}');
     await expect.poll(shown).toBe(first[2]!);
 
     // The second node is its own place: nothing has been looked at there, so it starts at its first.
-    await userEvent.click(cards()[1]!.querySelector('.card')!);
+    await clickCard(1);
     await expect.poll(shown).toBe(second[0]!);
     await focusPicture();
     await userEvent.keyboard('{ArrowRight}');
@@ -550,9 +551,9 @@ describe('the sidebar filmstrip', () => {
 
     // And going back finds what was left there — the whole point, because `Inspector` remounts this
     // panel on every selection and the index used to die with it.
-    await userEvent.click(cards()[0]!.querySelector('.card')!);
+    await clickCard(0);
     await expect.poll(shown).toBe(first[2]!);
-    await userEvent.click(cards()[1]!.querySelector('.card')!);
+    await clickCard(1);
     await expect.poll(shown).toBe(second[1]!);
   });
 
@@ -976,7 +977,7 @@ describe('deleting a node', () => {
     await settle();
     expect(document.querySelectorAll('.svelte-flow__edge')).toHaveLength(1);
 
-    await userEvent.click(cards()[0]!.querySelector('.card')!);
+    await clickCard(0);
     await expect
       .poll(() => Boolean(document.querySelector('.inspector .delete')))
       .toBe(true);
@@ -1002,7 +1003,7 @@ describe('deleting a node', () => {
     mountApp();
     await dropImages();
 
-    await userEvent.click(cards()[0]!.querySelector('.card')!);
+    await clickCard(0);
     await expect
       .poll(() => Boolean(document.querySelector('.inspector')))
       .toBe(true);
@@ -1019,7 +1020,7 @@ describe('deleting a node', () => {
     mountApp();
     await dropImages();
 
-    await userEvent.click(cards()[0]!.querySelector('.card')!);
+    await clickCard(0);
     await expect
       .poll(() => Boolean(document.querySelector('.inspector textarea')))
       .toBe(true);

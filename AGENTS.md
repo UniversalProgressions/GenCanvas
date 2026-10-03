@@ -10,48 +10,43 @@ side by side as Bun workspace packages at the repository root.
 | Path | Package | Stack |
 | --- | --- | --- |
 | `prompt-atlas/app` | `prompt-atlas-app` | Svelte 5 + Vite 8 + Svelte Flow |
-| `prompt-atlas/server` | `prompt-atlas-server` | Elysia on Bun |
-| `prompt-atlas/shared` | `prompt-atlas-shared` | Shared TypeScript, consumed by both |
+| `prompt-atlas/shared` | `prompt-atlas-shared` | Shared TypeScript, consumed by the app |
 | `sd-manga-editor/app` | `sd-manga-editor-app` | Svelte 5 + Vite 8; currently an FSA prototype |
 
 `prompt-atlas` is a graph-based exploration journal for prompt and
 Stable Diffusion parameter tuning: dropped images become nodes, and the
-parameter changes between them are recorded along the edges.
+parameter changes between them are recorded along the edges. It is a pure front end — it reads and
+writes projects through the browser's File System Access API, and **has no server**; the one it used
+to have was deleted on 2026-10-03 (`prompt-atlas/docs/local-files.md` is the design that replaced it).
 
 ## Toolchain
 
 - **Two TypeScript compilers, on purpose.** `tsc` 7 (the native compiler) is hoisted at
-  the root and runs the CLI checks for `shared`, `server` and the root. **The app stays on
+  the root and runs the CLI checks for `shared` and the root. **The app stays on
   6.x**, because `svelte-check` refuses 7 and prints the arrangement it supports. The
   initial `sd-manga-editor/app` package also uses this Svelte-supported TypeScript line. Aligning
   the app on 7 has been tried once already and reverted.
-- That split has two consequences when the app imports the server's types (Eden does).
-  **Elysia installs twice**, because it declares `typescript` as an optional peer and Bun
-  makes one install per TypeScript version; `app/tsconfig.app.json` maps `elysia` to the
-  server's copy so the app's program holds only one. And **Bun globals enter the app's
-  program**, because Elysia's types reference `bun-types` — so `Bun.*` typechecks in app
-  code and fails in the browser. Both are written up in `docs/api-wiring.md`, which is
-  the reference to read before wiring a new tool's app to its server.
-- **The app's `check` therefore runs two configs.** The ordinary one, and
-  `app/tsconfig.guard.json`, which is the same minus the one module allowed to import the
-  server — so the rest of `src/` is still compiled in a program where `Bun` is undeclared.
-  An `import` of `lib/api/client` from app code disarms that guard without failing
-  anything; the canary under `app/guard/` is what notices.
-- All three packages run the same strictness, including `exactOptionalPropertyTypes`. The
+- That split had two consequences while the app imported the *server's* types (Eden did) —
+  **Elysia installing once per TypeScript version**, and **Bun's globals entering the app's
+  program** so `Bun.*` typechecked in app code and failed in the browser. Both went with the
+  server and the `elysia` path that worked around them. They are traps 2 and 3 in
+  `docs/api-wiring.md`, which is still the reference to read before wiring a new tool's app to its
+  server — read them there, not here, because they are about composing an app with a server rather
+  than about this repo.
+- All the packages run the same strictness, including `exactOptionalPropertyTypes`. The
   convention that follows: types a **parser** builds declare `?: T | undefined` (see the
   comment in `prompt-atlas/shared/src/metadata/types.ts`), while **options** objects stay
   strict and the call site is what changes.
 - Commands: `bun run test` and `bun run check` from the root run all four test lanes, all
-  three typechecks (the app's being two `svelte-check` passes) and the app's build, which is
-  what catches a runtime import of the server. The `run` matters — bare `bun test` is Bun's
+  three typechecks and the app's build. The `run` matters — bare `bun test` is Bun's
   runner and cannot run the app's lanes, which need Vitest; the two `bunfig.toml` files scope
   it. `prompt-atlas/TODO.md` holds what is left to build, `docs/api-wiring.md` how an app and a server are
   joined, and the design documents in `prompt-atlas/docs/` hold the reasoning: `persistence.md` for
-  what is on disk, `comparison.md` for looking at the images, and `covers.md` for which image stands
-  for a node. `prompt-atlas/docs/local-files.md` is the one document about a tool with **no** server —
-  the File System Access design being built on the `dev` branch — and its companion
-  `fsa-checklist.md` holds the checks that only a real browser can run, including the measurements
-  still owed.
+  what is on disk (superseded in part by `local-files.md`, as its own note says), `comparison.md` for
+  looking at the images, and `covers.md` for which image stands for a node.
+  `prompt-atlas/docs/local-files.md` is the design of the tool as it now is — where the bytes live and
+  who may write them, with no backend — and its companion `fsa-checklist.md` holds the checks that
+  only a real browser can run, including the measurements still owed.
 
 ## Dependencies with a pattern file
 
@@ -68,7 +63,8 @@ dependency.
 ## Agent skills
 
 `.agents/skills/` holds installed agent skills — the reference material for the
-libraries they cover, currently Elysia for the server. `skills-lock.json` pins
+libraries they cover, currently Elysia, which is kept for a tool that has a
+server (Prompt Atlas no longer does). `skills-lock.json` pins
 the source repository and the hash each one was installed from. Both are
 committed on purpose; treat the contents as reference rather than editable
 source, the same way as `repos/`.
