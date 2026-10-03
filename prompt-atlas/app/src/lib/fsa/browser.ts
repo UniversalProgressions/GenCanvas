@@ -1,0 +1,310 @@
+import type {
+    FileBytes,
+    FileHandle,
+    FolderHandle,
+    Fsa,
+    Permission,
+    Picked,
+    RememberedFolder,
+} from './surface';
+import { allFolders, forgetFolder, putFolder } from './store';
+
+/**
+ * The File System Access API, in the browser.
+ *
+ * The only module here that touches a global. It is deliberately thin — every member is a
+ * pass-through with the API's own permission semantics intact — because thin is what makes the
+ * manual checklist short enough to actually be run.
+ *
+ * ## Two of its members are not in `lib.dom`
+ *
+ * `move()` is declared in some versions of TypeScript's DOM library and not in others, and
+ * Chromium's `FileSystemHandle.remove()` is not declared at all. The types below are therefore
+ * **written out** rather than taken from `lib.dom`: a structural type naming exactly the calls this
+ * module makes is a shorter list to audit than a handle interface with OPFS, sync access and
+ * `isSameEntry` on it, and it is the only way to say "this member may not be there" in one place.
+ * The casts happen once, at the boundary, where the raw handle is wrapped.
+ *
+ * ## What this module cannot do
+ *
+ * Nothing here can be tested off a real disk, which is why `tests/fake-fs.ts` exists and why §6 of
+ * the design keeps the surface this narrow. The picker is native; no driver can click it.
+ */
+
+/** What the browser's own folder handle offers, as far as this module is concerned. */
+interface RawFolder {
+    readonly name: string;
+    getFileHandle(
+        name: string,
+        options?: { create?: boolean },
+    ): Promise<RawFile>;
+    getDirectoryHandle(
+        name: string,
+        options?: { create?: boolean },
+    ): Promise<RawFolder>;
+    removeEntry(name: string, options?: { recursive?: boolean }): Promise<void>;
+    keys(): AsyncIterable<string>;
+    queryPermission?(descriptor?: { mode?: string }): Promise<Permission>;
+    requestPermission?(descriptor?: { mode?: string }): Promise<Permission>;
+}
+
+/** The same, for a file. `move` is optional here because it is optional in the API. */
+interface RawFile {
+    readonly name: string;
+    getFile(): Promise<File>;
+    createWritable(): Promise<FileSystemWritableFileStream>;
+    move?(into: RawFolder, name: string): Promise<void>;
+}
+
+/** The wrapper, back to the handle it wraps. Needed by `move`, which takes a folder we handed out. */
+const raws = new WeakMap<object, RawFolder | RawFile>();
+
+function rawOf(handle: FolderHandle): RawFolder;
+function rawOf(handle: FileHandle): RawFile;
+function rawOf(handle: FolderHandle | FileHandle): RawFolder | RawFile {
+    const raw = raws.get(handle);
+    // Unreachable through the surface — every handle the app holds came out of `folderHandle`
+    // below, and the fake is a separate implementation — but a `!` here would make the day it stops
+    // being true a crash somewhere else entirely.
+    if (raw === undefined) throw new Error(`${handle.name} is not a handle from this module`);
+    return raw;
+}
+
+/**
+ * The picker, if this browser has it.
+ *
+ * Reached through `globalThis` rather than called by name, and that is what `supported()` answers:
+ * on Firefox and Safari the member is simply absent, and `local-files.md` §5.3 says the app has to
+ * say so rather than throw.
+ */
+function picker(): (() => Promise<RawFolder>) | undefined {
+    const candidate = (
+        globalThis as unknown as { showDirectoryPicker?: unknown }
+    ).showDirectoryPicker;
+    return typeof candidate === 'function'
+        ? (candidate as () => Promise<RawFolder>)
+        : undefined;
+}
+
+/** One file, wrapped. */
+function fileHandle(raw: RawFile): FileHandle {
+    const handle: FileHandle = {
+        get name() {
+            return raw.name;
+        },
+
+        async read(): Promise<FileBytes> {
+            const file = await raw.getFile();
+            return {
+                bytes: new Uint8Array(await file.arrayBuffer()),
+                lastModified: file.lastModified,
+                size: file.size,
+            };
+        },
+
+        async write(bytes): Promise<void> {
+            // No `keepExistingData`, and that is the point: this call replaces the file. The stream
+            // is what the API hands out, so a failure has to be *discarded* rather than left open —
+            // an aborted stream writes nothing, which is the guarantee the caller is asking for.
+            const stream = await raw.createWritable();
+            try {
+                await stream.write(bytes);
+                await stream.close();
+            } catch (error) {
+                await stream.abort().catch(() => undefined);
+                throw error;
+            }
+        },
+    };
+
+    raws.set(handle, raw);
+
+    // Attached only where the browser has it. `exactOptionalPropertyTypes` is not the reason —
+    // `undefined` would be legal there — the reason is that every caller asks
+    // `typeof handle.move === 'function'`, and a member that is always present but sometimes
+    // `undefined` is the shape that makes that check easy to forget.
+    if (typeof raw.move === 'function') {
+        const move = raw.move.bind(raw);
+        handle.move = (into, name) => move(rawOf(into), name);
+    }
+
+    return handle;
+}
+
+/** One folder, wrapped. */
+function folderHandle(raw: RawFolder): FolderHandle {
+    const handle: FolderHandle = {
+        get name() {
+            return raw.name;
+        },
+
+        async permission() {
+            return (await raw.queryPermission?.({ mode: 'readwrite' })) ?? 'prompt';
+        },
+
+        async request() {
+            return (
+                (await raw.requestPermission?.({ mode: 'readwrite' })) ?? 'denied'
+            );
+        },
+
+        async file(name) {
+            const found = await raw
+                .getFileHandle(name)
+                .catch((error: unknown) => {
+                    if (isMissing(error)) return undefined;
+                    throw error;
+                });
+            return found === undefined ? undefined : fileHandle(found);
+        },
+
+        async createFile(name) {
+            return fileHandle(await raw.getFileHandle(name, { create: true }));
+        },
+
+        async folder(name) {
+            const found = await raw
+                .getDirectoryHandle(name)
+                .catch((error: unknown) => {
+                    if (isMissing(error)) return undefined;
+                    throw error;
+                });
+            return found === undefined ? undefined : folderHandle(found);
+        },
+
+        async createFolder(name) {
+            return folderHandle(
+                await raw.getDirectoryHandle(name, { create: true }),
+            );
+        },
+
+        async remove(name) {
+            // `removeEntry` rather than Chromium's own `handle.remove()`: the standard call, on the
+            // folder that already knows the name, and no second optional member in the surface.
+            await raw.removeEntry(name, { recursive: true });
+        },
+
+        async files() {
+            const names: string[] = [];
+            for await (const name of raw.keys()) {
+                if ((await raw.getFileHandle(name).catch(() => undefined)) !== undefined) {
+                    names.push(name);
+                }
+            }
+            return names.sort();
+        },
+
+        async folders() {
+            const names: string[] = [];
+            for await (const name of raw.keys()) {
+                if (
+                    (await raw.getDirectoryHandle(name).catch(() => undefined)) !==
+                    undefined
+                ) {
+                    names.push(name);
+                }
+            }
+            return names.sort();
+        },
+    };
+
+    raws.set(handle, raw);
+    return handle;
+}
+
+/**
+ * A name that is not there is not an error.
+ *
+ * `NotFoundError` is the API's word for it, and the app asks for files by name all the time — the
+ * project file itself, `assets/`, a temporary. Turning that one case into `undefined` here is what
+ * keeps every caller from writing the same `try`/`catch`.
+ */
+function isMissing(error: unknown): boolean {
+    return error instanceof DOMException && error.name === 'NotFoundError';
+}
+
+/** The browser as this app reaches it. */
+export function fsa(): Fsa {
+    const pick = picker();
+
+    return {
+        supported: () => pick !== undefined,
+
+        async pickFolder(): Promise<Picked> {
+            if (pick === undefined) return 'cancelled';
+
+            try {
+                // `readwrite` at the picker rather than at the first write, so one prompt covers
+                // reading the project and saving it back (§4). The folder is going to be written
+                // to anyway, and asking twice is asking about something already decided.
+                return folderHandle(await pick());
+            } catch (error) {
+                // `AbortError` is the user closing the picker, which is an answer rather than a
+                // failure. Anything else — `SecurityError` when the gesture was spent — is also
+                // reported as a cancelled pick, and deliberately: there is no second picker to
+                // offer, and the caller's choice is the same either way.
+                if (isCancelled(error)) return 'cancelled';
+                throw error;
+            }
+        },
+
+        async recents(): Promise<RememberedFolder[]> {
+            const kept: RememberedFolder[] = [];
+
+            for (const entry of await allFolders()) {
+                const handle = asFolder(entry.handle);
+                // A row whose handle is no longer a handle is dropped here rather than at the call
+                // that would have used it. What comes back out of IndexedDB is input, like anything
+                // else that outlives a version of this code — the same reason `allFolders` checks
+                // the row before this ever sees it.
+                if (handle === undefined) continue;
+
+                kept.push({
+                    name: entry.name,
+                    at: entry.at,
+                    handle: folderHandle(handle),
+                });
+            }
+
+            return kept;
+        },
+
+        async remember(handle) {
+            await putFolder({
+                name: handle.name,
+                at: Date.now(),
+                handle: rawOf(handle),
+            });
+        },
+
+        async forget(name) {
+            await forgetFolder(name);
+        },
+    };
+}
+
+/**
+ * A value out of IndexedDB, as a folder handle — or nothing, when it is not one.
+ *
+ * The check is by shape rather than by `instanceof`, and it has to be: a handle that comes back
+ * from the store is a *fresh* structured clone, so it is a new object that no `instanceof` this
+ * module could have written would recognise. Two members stand in for "this is a folder": the name
+ * every handle has, and the one call below that only a folder answers.
+ */
+function asFolder(value: unknown): RawFolder | undefined {
+    if (typeof value !== 'object' || value === null) return undefined;
+
+    const candidate = value as Partial<RawFolder>;
+    return typeof candidate.name === 'string' &&
+        typeof candidate.getFileHandle === 'function' &&
+        typeof candidate.getDirectoryHandle === 'function' &&
+        typeof candidate.keys === 'function'
+        ? (candidate as RawFolder)
+        : undefined;
+}
+
+/** `AbortError` and `SecurityError` both mean "there is no folder", by different routes. */
+function isCancelled(error: unknown): boolean {
+    if (!(error instanceof DOMException)) return false;
+    return error.name === 'AbortError' || error.name === 'SecurityError';
+}

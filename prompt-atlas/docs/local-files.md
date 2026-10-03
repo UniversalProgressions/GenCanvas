@@ -31,7 +31,7 @@ was walked through, and what it establishes is mostly **what not to lean on**:
 | --- | --- |
 | The backend goes | No server, no routes, no port, no process to start. |
 | FSA replaces it | `showOpenFilePicker` / `showSaveFilePicker` / `showDirectoryPicker`, chosen **by the user**, never by a path. |
-| Opening is a picker | The typed path — the field, the recents list keyed by path, `ROOT_MISSING`'s offer — is replaced by "choose a file or folder", with the handle remembered (see §5). |
+| Opening is a picker | The typed path — the field, the recents list keyed by path, `ROOT_MISSING`'s offer — is replaced by "choose the project's folder", with the handle remembered (see §5). A **folder**, not a file: §5.3 |
 | `shared` folds in | With one consumer left, a package boundary buys nothing. Its modules move into the app. |
 | Tests are Vitest, all of them | The two `bun test` lanes go with the package and the server — but **not before they have to**; see §7 |
 
@@ -86,7 +86,7 @@ without a picker click. Three consequences to design rather than discover:
 
 Three things, and each needs a replacement that is written down rather than assumed.
 
-### 5.1 Atomic saves — the one real downgrade
+### 5.1 Atomic saves — kept, with a fallback
 
 `persistence.md` §3 promises: "Written atomically (temp file + rename), so a crash mid-save cannot corrupt
 a project". **Measured 2026-10-03, and the promise can be kept.**
@@ -103,12 +103,22 @@ Where the reference and the browser disagree, the browser wins — **for the bro
 That is why the implementation detects rather than assumes: `typeof handle.move === 'function'` decides
 between two paths, and the second one is the plan as it stood before.
 
-1. write the whole record to `name.atlas.json.tmp` and close it;
+1. write the whole record to `name.atlas.json.<token>.tmp` and close it;
 2. **read it back and run it through `parseRecord`** — a file we cannot read is not written to the target;
 3. **`await tmpHandle.move(dirHandle, 'name.atlas.json')`** — the atomic step, and the destination is the
 directory handle we already hold with write permission, which is the only shape in which a rename means
 anything (`move()` needs write access to the folder, not just the file);
 4. delete nothing until the target's own read-back parses.
+
+The `<token>` is in the name on purpose, and it is the server's own reasoning kept rather than simplified
+away: `atomic.ts` used a random suffix "so two writers of one target cannot collide in the temp file and
+end up with the halves of different writes renamed over each other", and two tabs of this app holding
+handles to one folder are still two writers — there is no registry to tell them about each other any more
+(§5.4). A constant `name.atlas.json.tmp` would be easier to find and would also be the file two
+concurrent saves write into. So the unique part stays, and discoverability is bought back a different way:
+**the temporary is found by its shape**, `<target>.<anything>.tmp` in the folder's own listing, which is
+what the next open offers the user. A listing is a thing FSA can do; a fixed filename is not required for
+one.
 
 **When `move()` is absent** — a browser where the reference is right — step 3 becomes a plain write to the
 target, and the plan degrades to what it was before this was measured: the `.tmp` from step 1 is still
@@ -121,19 +131,6 @@ not a reading one: the first attempt called `move()` on a *file* handle from `sh
 rename needs write access to the *parent directory*. Had it failed there, it would have failed on
 permission while looking exactly like a platform limit. Raised by the user, before it produced a wrong
 conclusion.
-
-What FSA does allow, and what this design proposes:
-
-1. write the whole record to `name.atlas.json.tmp` and close it;
-2. **read it back and run it through `parseRecord`** — a file we cannot read is not written to the target;
-3. write the target from the verified bytes;
-4. delete the `.tmp` only after the target's own read-back parses.
-
-This is a *downgrade*, and it is stated as one: step 3 is not atomic, and a crash inside it can still
-leave a half-written project file. What makes it survivable is that the `.tmp` from step 1 is still there
-and **the next open offers it** — so the worst case is "the last save is recoverable by hand" rather than
-"the journal is gone". `assets/` copies are never the thing being rewritten, so images cannot be lost this
-way at all.
 
 **Checked against the prototype, and it is stronger than it** (§1). The prototype writes straight into
 the target and calls the save good when the JSON parses; there is no temp file, no comparison against what
@@ -150,7 +147,32 @@ Gone, and not recoverable: **an absolute path** is not something FSA ever hands 
 `/home/you/renders` and the server reads it — becomes "pick the folder", which is what a user has to do
 on a machine without a server. Accepted 2026-10-03.
 
-### 5.3 One browser
+### 5.3 Choosing a *file* — also gone, and for a platform reason
+
+§2 said "choose a file or folder" and §6 listed `showOpenFilePicker` first among the calls. Writing the
+layer showed that the first half of that is not available: **FSA gives out no parent for a file handle.**
+`FileSystemDirectoryHandle.resolve()` answers "where is this, relative to a folder I hold" — the other
+direction — and nothing goes from `foo.atlas.json` to the folder around it. A project opened from a picked
+file would therefore come back with its record and **no way to reach `assets/`**, which for any project
+with images in it is not an open project at all.
+
+**The folder is the unit**, and picking one gives the project file and the images in a single gesture.
+Three consequences, each smaller than it sounds:
+
+- the project file inside a picked folder is found by the rule the server already had — the one named
+  after the folder, or the only candidate, or a refusal when there are several and none is named after it.
+  `open.ts`'s `fromFolder` moves into the app unchanged;
+- `ROOT_MISSING` **changes meaning rather than disappearing.** There is no path in the record that can be
+  gone any more; what can be gone is the folder a remembered handle pointed at, or a grant that is no
+  longer held — and both are settled *before* anything is read, by asking for the folder again;
+- an asset whose `path` is **absolute** becomes unreachable, and that is a real loss rather than a
+  footnote. The format allowed one: a directory import that was never collected recorded where the file
+  sat on the machine that read it, and `collect` is what turned it into a copy. Such a project still
+  opens — the asset reads as `missing`, with a note, exactly as it already did when the file had gone —
+  and the way out is to add the image again, or to collect it. Nothing in the format changes; what changes
+  is that this app can no longer read a path nobody gave it permission for, which is the point.
+
+### 5.4 One browser
 
 `showDirectoryPicker` is Chromium-only; Safari does not have it and Firefox has none of FSA — both
 confirmed by the compatibility tables in the reference. So the tool becomes Chromium-only, and the PWA
@@ -180,13 +202,24 @@ tests and a layer behind an interface — and the repository already has the sec
 injected `importDirectory` and "renders the outcome and is not allowed to know there is a server"
 (`directory-source.ts`).
 
-So: one module owns every FSA call and exports the narrow surface the app needs — open a project
-(`showOpenFilePicker`), open a folder for scanning (`showDirectoryPicker({ mode: 'readwrite' })`, §4), save
-a record (`showSaveFilePicker` with `suggestedName`, a `types` entry for `application/json`, `startIn` the
-project's directory handle and a distinct `id`), write a file (`createWritable`, `write`, `close`), remove
-one (`FileSystemHandle.remove()`, or `removeEntry` on the parent), and ask for permission again
-(`queryPermission` / `requestPermission`). Tests use a **fake** that implements the same surface over an
-in-memory tree, and the real one is checked by hand, in a browser, with a checklist written beside it.
+So: one module owns every FSA call and exports the narrow surface the app needs — ask for a **folder**
+(`showDirectoryPicker({ mode: 'readwrite' })`, §4), list one, read and write a file inside it
+(`getFileHandle`, `createWritable`/`write`/`close`), create a subfolder (which is how the first save makes
+`assets/`), remove a file or a folder (`removeEntry` on the folder that already knows the name — so
+Chromium's own `FileSystemHandle.remove()` is not needed and is not in the surface), rename one (`move()`,
+where the browser has it), and ask for permission again (`queryPermission` / `requestPermission`). Tests
+use a **fake** that implements the same surface over an in-memory tree, and the real one is checked by
+hand, in a browser, with a checklist written beside it.
+
+**Corrected 2026-10-03, while writing it: two of the pickers listed here were not needed, and a third
+could not do the job.** §2 said "choose a file or folder", and `showOpenFilePicker` plus
+`showSaveFilePicker` were listed beside the folder picker. The folder picker is the whole of it. A file
+picker cannot open a project (§5.3); a save picker cannot save one either, because the file goes into the
+folder this session picked and already holds write permission for, and asking again is asking about
+something already decided. What is left is one prompt, one handle, and a surface small enough to run a
+checklist against — which is what §1's prototype lesson was asking for all along, since it used a plain
+`<input type="file">` for images precisely to keep its FSA surface as small as it could be, and it is the
+same reasoning that declined `browser-fs-access` below.
 
 **One implementation trap, from the reference and worth repeating in the design:** the picker must be
 called *before* any slow work. Building a project's record, or hashing a batch, takes long enough that the
@@ -204,7 +237,7 @@ their work — and the plan should take it.
 
 **Library, considered and declined:** the reference points at `browser-fs-access`, which falls back to
 input elements and downloads elsewhere. Declined for §6's reason — the seam here has to own the handle
-lifecycle (§4's IndexedDB store, §5.3's freshness check, §5.1's temp file), and a library that abstracts
+lifecycle (§4's IndexedDB store, §5.4's freshness check, §5.1's temp file), and a library that abstracts
 the picker would own all three.
 
 Two facts from the prototype make this more than a preference. Its FSA calls are **inline in
@@ -215,7 +248,7 @@ something that could have been automated: it is the only way this has ever been 
 
 What the fake has to be able to do, decided here because it is what makes the tests worth having:
 truncate mid-write (to prove the §5.1 recovery path), refuse permission (to prove the re-prompt), and
-return a file whose `lastModified` moved (to prove §5.3's check).
+return a file whose `lastModified` moved (to prove §5.4's check).
 
 ## 7. The test migration
 
@@ -270,8 +303,12 @@ Neither is deleted, and neither is silently rewritten:
   the one I would try first.
 - Whether the app should still offer to work from a *folder copy* (`assets/` beside the file, which is
   what makes a project portable between machines). FSA makes both easy; the format already supports both.
-- What a second pick of the *same* folder does — a duplicate handle, or a "you already have this open"
-  check by comparing names. Cheap either way, and the answer decides whether §5.3's loss matters at all.
+- What a second pick of the *same* folder does — **answered 2026-10-03, while writing the store**: the
+  recents are keyed by the folder's **name**, so a folder opened twice is one row moved to the front.
+  `isSameEntry` would be the identity-correct comparison and is not worth a second listing for a personal
+  tool's short list; the cost is that two genuinely different folders with one name are one row. It does
+  *not* decide §5.4's loss, which is about two tabs at the same moment — a picker answered twice in one
+  session is a different question from a save that happened while this tab was not looking.
 
 ## 11. Decisions of record
 
@@ -283,4 +320,6 @@ Neither is deleted, and neither is silently rewritten:
 | All tests move to Vitest | Confirmed 2026-10-03 — **and they move with the code, not before it**: a package that is going to fold into the app is not worth converting where it stands (§7) |
 | Atomicity is kept **where `move()` exists**, with verify-then-write as the fallback | Confirmed 2026-10-03 — measured: `move(dirHandle, name)` renamed a real file in the user's Chromium, while the reference says it is flag-gated outside OPFS. So the app detects rather than assumes |
 | The FSA layer sits behind one interface, with a fake for tests and a manual checklist for the real thing | Proposed 2026-10-03 |
+| **The folder is the unit**, and one `showDirectoryPicker` is the only picker | Confirmed 2026-10-03 — a file picker cannot reach the `assets/` beside the file, so opening by file is not a narrower version of opening by folder; it is not an open project. §5.3 |
+| Remembered folders are keyed by name | Confirmed 2026-10-03, in `store.ts` — see §10 |
 | `persistence.md` and `api-wiring.md` get dated notes rather than edits | Proposed 2026-10-03 |
