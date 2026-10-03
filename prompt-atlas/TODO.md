@@ -89,9 +89,10 @@ needed one:
   which call. Fixed, and the argument is now pinned by a test that fails when it is taken back out;
 - **the app could make work it had nowhere to keep, and offering it a folder destroyed it.** Two nodes
   dropped on the canvas left Save grey (`projects.project === undefined`), and the only way to hand it a
-  folder — 「打开文件夹…」 — asked "this replaces what is on the canvas" about an *empty* folder too, and
-  then emptied it. A folder with no project file of its own now adopts the canvas, and Save with no
-  folder asks for one; the whole decision is the dated paragraph in §4 of `local-files.md`.
+  folder — 「打开项目…」, which was called 「打开文件夹…」 until the two entries were renamed the same day —
+  asked "this replaces what is on the canvas" about an *empty* folder too, and then emptied it. A folder
+  with no project file of its own now adopts the canvas, and Save with no folder asks for one; the whole
+  decision is the dated paragraph in §4 of `local-files.md`.
 
 Both were found by pressing buttons rather than by driving the checklist, which is the argument for
 doing the checklist *after* using the tool and not instead of it.

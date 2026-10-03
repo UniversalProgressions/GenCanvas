@@ -138,7 +138,7 @@ asks for a folder.** *Added 2026-10-03, after using the tool: two nodes dropped 
 Save button that was grey with nothing said about it.* The rule above was written for the order "choose
 a folder, then work in it", and the app's own front door is the other order — the canvas invites a drop
 before there is anywhere to put it. Nothing was written down for that state, and what the app did with
-it was worse than the grey button: 「打开文件夹…」 asked "this replaces what is on the canvas" about an
+it was worse than the grey button: 「打开项目…」 asked "this replaces what is on the canvas" about an
 **empty** folder too, and then emptied it. So:
 
 - **a folder with no project file of its own is a new project, and a new project adopts the canvas.**
@@ -147,7 +147,7 @@ it was worse than the grey button: 「打开文件夹…」 asked "this replaces
 - **with no folder open, 「保存」 asks for one first** — the same picker, the same `readwrite` — and the
   canvas becomes that folder's new project. A folder that already holds a project is refused, with a
   sentence naming the file it found, rather than adopted: `保存` writing over a journal this tab has
-  never read is the one thing it must not do, and 「打开文件夹…」 is the button for that;
+  never read is the one thing it must not do, and 「打开项目…」 is the button for that;
 - so Save is disabled only when there is **nothing to write** — no folder *and* an empty canvas — or
   while an operation is running.
 
@@ -417,6 +417,7 @@ Neither is deleted, and neither is silently rewritten:
 | Opening is a picker plus a remembered handle; the typed path is given up | Confirmed 2026-10-03 |
 | `shared` folds into the app | Confirmed 2026-10-03 — **done 2026-10-03, stage 5**: the modules are at `app/src/domain/`, their 205 tests in the app's logic lane, and nothing outside `repos/` names the package |
 | A folder with no project file adopts the canvas; with no folder open, 「保存」 asks for one | Confirmed 2026-10-03 — from the state the app's own front door produces: work on the canvas and nowhere to write it. §4 |
+| The two folder entries are named for their **outcome** rather than for the gesture: 「打开项目…」 and 「导入图片…」 | Confirmed 2026-10-03 — both picked a folder, so both labels ended in 文件夹 and read as one action; the doors themselves stay two (§5.2). Merging them was the alternative, and it would have had to ask a question about **every folder with no project file in it**, which is every import |
 | All tests move to Vitest | Confirmed 2026-10-03 — **and they move with the code, not before it**: a package that is going to fold into the app is not worth converting where it stands (§7) |
 | Atomicity is kept **where `move()` exists**, with verify-then-write as the fallback | Confirmed 2026-10-03 — measured: `move(dirHandle, name)` renamed a real file in the user's Chromium, while the reference says it is flag-gated outside OPFS. So the app detects rather than assumes |
 | The FSA layer sits behind one interface, with a fake for tests and a manual checklist for the real thing | Proposed 2026-10-03 |

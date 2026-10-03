@@ -34,7 +34,7 @@ const zh = {
   'project.error.targetUnverified': '文件已经换上了，但读不回来',
   'project.notice.stopped': '已停止',
   'project.notice.timedOut': '等得太久，已经放弃',
-  'project.notice.hasProject': '这个文件夹里已经有项目 —— 要打开它用「打开文件夹…」，要保存现在这份就选一个空文件夹',
+  'project.notice.hasProject': '这个文件夹里已经有项目 —— 要打开它用「打开项目…」，要保存现在这份就选一个空文件夹',
   'notice.dismiss': '知道了',
   'project.action.new': '新建',
   'project.action.open': '打开…',
@@ -57,8 +57,8 @@ const zh = {
   'project.action.overwrite': '覆盖',
   'project.action.reload': '重新载入',
   'project.action.folder': '打开它所在的文件夹',
-  'project.action.openFolder': '打开文件夹…',
-  'project.action.import': '导入一个文件夹…',
+  'project.action.openProject': '打开项目…',
+  'project.action.import': '导入图片…',
   'project.drop': '把项目文件夹拖到这里',
   'project.unsupported':
     '这个浏览器没有 File System Access API —— 目前只有 Chromium 系能用',
@@ -210,8 +210,8 @@ const en: Record<MessageKey, string> = {
   'project.error.notVerified':
     'What went down does not read back; the project file was not touched',
   'project.error.targetUnverified': 'The file was replaced, and does not read back',
-  'project.action.openFolder': 'Open a folder…',
-  'project.action.import': 'Import a folder…',
+  'project.action.openProject': 'Open a project…',
+  'project.action.import': 'Import pictures…',
   'project.drop': 'Drop a project folder here',
   'project.unsupported':
     'This browser has no File System Access API — for now it is Chromium only',
@@ -222,7 +222,7 @@ const en: Record<MessageKey, string> = {
   'project.notice.stopped': 'Stopped',
   'project.notice.timedOut': 'Gave up waiting',
   'project.notice.hasProject':
-    'That folder already holds a project. Open it with "Open a folder…", or pick an empty folder to save this canvas',
+    'That folder already holds a project. Open it with "Open a project…", or pick an empty folder to save this canvas',
   'notice.dismiss': 'Got it',
   'project.action.new': 'New',
   'project.action.open': 'Open…',

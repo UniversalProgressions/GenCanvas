@@ -561,13 +561,18 @@
                 out no parent for a file handle, so a project opened from a file would have the record
                 and no way to reach the `assets/` beside it (§5.3). An empty folder is a new project —
                 the picker's own "New folder" button is where one comes from (§4).
+
+                Named for what it leaves you with, **not for the gesture**: this entry and the import
+                entry under it both pick a folder, so calling them "a folder" twice made them read as
+                one action (measured 2026-10-03, by the user who then asked why there were two). One is
+                the project; the other is only a place to read pictures from (§5.2).
             -->
             <button
                 class="entry"
                 onclick={() => void openPicked()}
                 disabled={projectBusy || !projects.supported}
             >
-                {t("project.action.openFolder")}
+                {t("project.action.openProject")}
             </button>
             <button
                 class="entry"
