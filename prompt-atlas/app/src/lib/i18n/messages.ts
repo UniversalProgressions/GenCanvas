@@ -41,6 +41,10 @@ const zh = {
   'project.confirm.yes': '替换',
   'project.confirm.no': '取消',
   'project.refused.title': '服务器没收下的图：{count}',
+  'project.busy.open': '正在打开…',
+  'project.busy.save': '正在保存 {done}/{total}',
+  'project.stop': '停止',
+  'project.alreadyOpen': '另一个标签页也开着它',
 
   'canvas.drop': '把图片拖到这里',
   'canvas.dropHint': '除 seed 外参数相同的图会合并成同一个节点',
@@ -168,6 +172,10 @@ const en: Record<MessageKey, string> = {
   'project.confirm.yes': 'Replace',
   'project.confirm.no': 'Cancel',
   'project.refused.title': 'Images the server would not take: {count}',
+  'project.busy.open': 'Opening…',
+  'project.busy.save': 'Saving {done}/{total}',
+  'project.stop': 'Stop',
+  'project.alreadyOpen': 'also open in another tab',
 
   'canvas.drop': 'Drop images here',
   'canvas.dropHint':

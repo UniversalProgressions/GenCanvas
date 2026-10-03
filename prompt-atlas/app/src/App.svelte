@@ -312,7 +312,10 @@
                 <span class="count"
                     >{t("project.current", {
                         name: projects.project.record.name,
-                    })}</span
+                    })}{#if projects.project.alreadyOpen}
+                        <span class="warn"
+                            >· {t("project.alreadyOpen")}</span
+                        >{/if}</span
                 >
             {/if}
 
@@ -349,12 +352,16 @@
             <input
                 type="text"
                 bind:value={field}
-                placeholder={t(asking === "new"
-                    ? "project.field.name"
-                    : "project.field.path")}
-                aria-label={t(asking === "new"
-                    ? "project.field.name"
-                    : "project.field.path")}
+                placeholder={t(
+                    asking === "new"
+                        ? "project.field.name"
+                        : "project.field.path",
+                )}
+                aria-label={t(
+                    asking === "new"
+                        ? "project.field.name"
+                        : "project.field.path",
+                )}
                 spellcheck="false"
                 autocomplete="off"
             />
@@ -381,6 +388,28 @@
             >
             <button onclick={() => (confirming = undefined)}
                 >{t("project.confirm.no")}</button
+            >
+        </div>
+    {/if}
+
+    {#if projects.busy}
+        <!--
+            What is running, and the way out of it. Deliberately not the notice's danger tone: a
+            save in flight is not a failure, and the colour would say it was. Stopping is the
+            client's deadline spent early — the same ending as running out of time, which is why
+            the notice afterwards is the thing that says which of the two it was.
+        -->
+        <div class="notice busy" role="status">
+            <strong
+                >{projects.busy.kind === "open"
+                    ? t("project.busy.open")
+                    : t("project.busy.save", {
+                          done: projects.busy.done,
+                          total: projects.busy.total,
+                      })}</strong
+            >
+            <button class="stop" onclick={() => projects.stop()}
+                >{t("project.stop")}</button
             >
         </div>
     {/if}
@@ -830,5 +859,32 @@
         background: none;
         border: none;
         cursor: pointer;
+    }
+
+    /*
+     * Something is running. Same shape as the notice above and deliberately not the same colour:
+     * a save in flight is not a failure.
+     */
+    .notice.busy {
+        color: var(--text-dim);
+        background: var(--surface-2);
+    }
+
+    /* The way out of it, which is a real button rather than the × the others wear. */
+    .notice .stop {
+        flex: none;
+        margin-left: auto;
+        padding: 3px 10px;
+        font-size: 12px;
+        line-height: normal;
+        color: var(--text);
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 7px;
+        cursor: pointer;
+    }
+
+    .warn {
+        color: var(--warn);
     }
 </style>

@@ -84,13 +84,14 @@ interface Fake extends ProjectSource {
     calls: string[];
 }
 
+type UploadResult = { ok: true; path: string; mtime: number } | ProjectFailure;
+
 function fake(options: {
     open?: (path: string, signal?: AbortSignal) => Promise<
         { ok: true; project: OpenedProject } | ProjectFailure
     >;
-    upload?: (
-        hash: string,
-    ) => { ok: true; path: string; mtime: number } | ProjectFailure;
+    /** A promise rather than an answer, so a test can hold one call open and look at the session. */
+    upload?: (hash: string) => UploadResult | Promise<UploadResult>;
 } = {}): Fake {
     const calls: string[] = [];
 
@@ -188,6 +189,31 @@ describe('the project session', () => {
         ]);
         // And the baseline is what the server wrote, not what was sent to it.
         expect(session.project?.record.savedAt).toBe('later');
+    });
+
+    test('a save says what it is doing, and how far it has got', async () => {
+        let release: () => void = () => {};
+        const held = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        const source = fake({
+            upload: async () => {
+                await held;
+                return { ok: true, path: 'assets/aa.png', mtime: 7 };
+            },
+        });
+        const session = projectSession(source, STEADY);
+        await session.open('/proj');
+
+        const saving = session.save(record(), [pending(HASH), pending(OTHER)]);
+
+        // Two uploads, and the write itself counted as the last one: the bar has to reach the end
+        // it promises, and a total that forgot the write would sit at 39/40 through the long part.
+        expect(session.busy).toEqual({ kind: 'save', done: 0, total: 3 });
+
+        release();
+        expect(await saving).toBe(true);
+        expect(session.busy).toBeUndefined();
     });
 
     test('one image the server will not take does not take the save with it', async () => {
