@@ -7,6 +7,9 @@
         selection: AtlasSelection;
         nodes: AtlasNode[];
         edges: AtlasEdge[];
+        /** Which image of the selected node's batch is on screen. Held by the shell: see below. */
+        imageIndex: number;
+        onimageindex: (index: number) => void;
         onselect: (selection: AtlasSelection | null) => void;
         /** The note on an edge: why this step changed. */
         onnote: (edgeId: string, note: string) => void;
@@ -22,6 +25,8 @@
         selection,
         nodes,
         edges,
+        imageIndex,
+        onimageindex,
         onselect,
         onnote,
         onnodenote,
@@ -65,6 +70,8 @@
                 {node}
                 {nodes}
                 {edges}
+                {imageIndex}
+                {onimageindex}
                 {onselect}
                 onnote={(note) => onnodenote(node.id, note)}
                 onpivot={(pivot) => onpivot(node.id, pivot)}

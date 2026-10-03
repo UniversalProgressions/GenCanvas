@@ -23,17 +23,44 @@
         node: AtlasNode;
         nodes: AtlasNode[];
         edges: AtlasEdge[];
+        /**
+         * Which image of this batch is on screen.
+         *
+         * Lifted into the shell rather than kept here, because `Inspector` keys this component on the
+         * node id: the state would be thrown away every time another node was selected, which is the
+         * one thing "which image was I looking at" must survive.
+         */
+        imageIndex: number;
+        onimageindex: (index: number) => void;
         onselect: (selection: AtlasSelection | null) => void;
         onnote: (note: string) => void;
         onpivot: (pivot: boolean) => void;
         ondelete: () => void;
     }
 
-    let { node, nodes, edges, onselect, onnote, onpivot, ondelete }: Props =
-        $props();
+    let {
+        node,
+        nodes,
+        edges,
+        imageIndex,
+        onimageindex,
+        onselect,
+        onnote,
+        onpivot,
+        ondelete,
+    }: Props = $props();
 
     const batch = $derived(node.data.batch);
-    let currentIndex = $state(0);
+
+    /**
+     * The remembered index, straight from the shell.
+     *
+     * There is no clamp here because there is nothing to clamp: the only writer is the shell, the
+     * only values it is given come from this batch's own filmstrip and arrows, and it forgets the
+     * entry when the node goes. A remembered index that could not be reached would need a batch that
+     * shrank, and images are added to batches, never taken away.
+     */
+    const currentIndex = $derived(imageIndex);
 
     const image = $derived(batch.images[currentIndex] ?? batch.images[0]);
 
@@ -150,8 +177,7 @@
         const count = batch.images.length;
         if (count === 0) return;
 
-        currentIndex = (currentIndex + delta + count) % count;
-    }
+        onimageindex((currentIndex + delta + count) % count);    }
 
     interface ContextRow {
         edgeId: string;
@@ -279,7 +305,7 @@
                 <button
                     class="thumb"
                     class:active={index === currentIndex}
-                    onclick={() => (currentIndex = index)}
+                    onclick={() => onimageindex(index)}
                     title={item.asset.name}
                 >
                     <AssetView image={item} />

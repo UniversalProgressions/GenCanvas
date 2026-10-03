@@ -391,6 +391,8 @@ describe('the sidebar filmstrip', () => {
         node,
         nodes: [node],
         edges: [],
+        imageIndex: 0,
+        onimageindex: () => {},
         onselect: () => {},
         onnote: () => {},
         onpivot: () => {},
@@ -489,6 +491,60 @@ describe('the sidebar filmstrip', () => {
     // spares inputs, textareas and contenteditable elements — this div is none of those. Without the
     // stopPropagation in `NodeDetails`, the node this picture belongs to is gone.
     expect(document.querySelectorAll('.svelte-flow__node')).toHaveLength(1);
+  });
+
+  test('remembers which image of which node you were looking at', async () => {
+    const first: AtlasBatch = {
+      id: 'first',
+      software: 'comfyui',
+      images: [makeScannedImage(1), makeScannedImage(2), makeScannedImage(3)],
+      issues: [],
+    };
+    const second: AtlasBatch = {
+      id: 'second',
+      software: 'comfyui',
+      images: [makeScannedImage(11), makeScannedImage(12)],
+      issues: [],
+    };
+    mountApp(async () => ({ ok: true, batches: [first, second], skipped: [] }));
+
+    await submitPath('/renders');
+    await expect
+      .poll(() => document.querySelectorAll('.svelte-flow__node').length)
+      .toBe(2);
+
+    const cards = [
+      ...document.querySelectorAll<HTMLElement>('.svelte-flow__node .card'),
+    ];
+    const shown = () =>
+      document.querySelector('.inspector .file .name')?.textContent?.trim() ??
+      '';
+    const focusPicture = async () =>
+      userEvent.click(
+        document.querySelector<HTMLElement>('.inspector .main')!,
+      );
+
+    // The first node, walked to its third image. The first assertion is also how this test knows
+    // which card is which batch.
+    await userEvent.click(cards[0]!);
+    await expect.poll(shown).toBe(first.images[0]!.asset.name);
+    await focusPicture();
+    await userEvent.keyboard('{ArrowRight}{ArrowRight}');
+    await expect.poll(shown).toBe(first.images[2]!.asset.name);
+
+    // The second node is its own place: nothing has been looked at there, so it starts at its first.
+    await userEvent.click(cards[1]!);
+    await expect.poll(shown).toBe(second.images[0]!.asset.name);
+    await focusPicture();
+    await userEvent.keyboard('{ArrowRight}');
+    await expect.poll(shown).toBe(second.images[1]!.asset.name);
+
+    // And going back finds what was left there — the whole point, because `Inspector` remounts this
+    // panel on every selection and the index used to die with it.
+    await userEvent.click(cards[0]!);
+    await expect.poll(shown).toBe(first.images[2]!.asset.name);
+    await userEvent.click(cards[1]!);
+    await expect.poll(shown).toBe(second.images[1]!.asset.name);
   });
 
   test('a thumbnail nobody can fetch is a placeholder, and only that one', () => {

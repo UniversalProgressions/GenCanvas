@@ -162,6 +162,11 @@
         const node = nodes.find((item) => item.id === nodeId);
         if (node) releaseBatches([node.data.batch]);
 
+        // The image that node was showing goes with it: a later node that reused the id would
+        // otherwise open on an index that meant nothing to it.
+        const { [nodeId]: _forgotten, ...rest } = indices;
+        indices = rest;
+
         nodes = nodes.filter((item) => item.id !== nodeId);
         edges = edges.filter(
             (edge) => edge.source !== nodeId && edge.target !== nodeId,
@@ -247,9 +252,11 @@
         clear();
         canvas?.showProject(graph);
         // Nothing ticked and nothing asked of a project that is no longer open: the two decisions in
-        // the panel belong to the project they were made about.
+        // the panel belong to the project they were made about, and so does which image of which node
+        // was on screen — node ids are the file's, and another project's could collide with them.
         collecting = false;
         removing = [];
+        indices = {};
         // Written down now that it worked rather than when it was asked for — a path that failed is
         // not one to offer again. This is what a reload reopens from; there is nowhere else.
         remember(path, projects.project?.record.name ?? path);
@@ -298,6 +305,15 @@
     let collecting = $state(false);
     /** Orphan paths the user ticked, exactly as the panel showed them. */
     let removing = $state<string[]>([]);
+
+    /**
+     * Which image of each node is on screen.
+     *
+     * In the shell because the inspector remounts on every selection, and this is the one piece of a
+     * node's state that has to survive that: coming back to a node should find the image you were
+     * looking at, not the first one again. Keyed by node id, and forgotten when the node goes.
+     */
+    let indices = $state<Record<string, number>>({});
 
     /**
      * The record as the canvas currently has it.
@@ -719,10 +735,14 @@
         </main>
 
         {#if selection}
+            {@const selected = selection.id}
             <Inspector
                 {selection}
                 {nodes}
                 {edges}
+                imageIndex={indices[selected] ?? 0}
+                onimageindex={(index) =>
+                    (indices = { ...indices, [selected]: index })}
                 onselect={(next) => (selection = next)}
                 onnote={handleNote}
                 onnodenote={handleNodeNote}
