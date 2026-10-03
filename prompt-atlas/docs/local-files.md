@@ -8,13 +8,22 @@ the server-backed tool as it is until this document's plan is walked through.
 rule. This document is about **where the bytes live and who is allowed to write them**, which is the only
 part that changes.
 
-## 1. Read the prototype first
+## 1. Read the prototype first — read 2026-10-03
 
 `sd-manga-editor/app` is described in `AGENTS.md` as "currently an FSA prototype". It is in this
-repository, it was written by the same hand, and it has already met whatever the platform does when you
-pick a directory in anger. **Before writing a line of this, read it.** The value here is not code to copy —
-it is the list of things that surprised somebody, which is exactly the list this document would otherwise
-have to guess at.
+repository, written by the same hand, and it has already met the platform. It was read before this plan
+was walked through, and what it establishes is mostly **what not to lean on**:
+
+| Its fact | What it means here |
+| --- | --- |
+| Saving is a bare `createWritable()` on the target, with no temp file and no read-back of anything but the file it just truncated (`App.svelte`) | §5.1's temp-file plan is **strictly stronger**, not borrowed. There is no better answer to take. |
+| "Saved" means "the JSON parses" — no size or `lastModified` comparison anywhere | The read-back in §5.1 has to be better than this, and cannot copy it |
+| `grep` for `atomic`, `rename`, `truncat`, `keepExistingData` across the package: **no hits**, and neither the README nor the UI mentions the risk | The risk was not unknown; it was out of scope. It is in scope here, because a project file is a journal |
+| It never overwrites an existing *demo* folder, and gets that with random suffixes — but `project.json` is a **fixed name**, truncated in place on every save | Naming tricks protect the thing nobody minds losing. The file at risk is the one with the stable name, which is exactly what a project file has |
+| Every FSA call is inline in `App.svelte`; there is no injectable interface and no fake, and the only test asserts that `showDirectoryPicker` exists | §6's seam has **no precedent to copy** — it is new work, and this is why the prototype could not test its own disk code |
+| Handles live in memory only; a reload means picking the directory again (README) | §4's IndexedDB handles are also new. `research/manga-editor-rebuild-discussion.md` warns that *installing* the app does not guarantee a handle survives a reload or a permission change — so that lifetime is designed for, not assumed |
+| The one end-to-end run was done **by hand**, confirmed by the user, because "自动化浏览器无法独立访问用户选择的目录" (`research/…`) | §6's "cannot be tested end to end" is not a guess. It is what has already happened once in this repository |
+| It uses a plain `<input type="file">` for images, not a picker | Adding an image needs no permission and no handle. Worth keeping: the FSA surface should be as small as it can be |
 
 ## 2. The decision
 
@@ -85,7 +94,13 @@ and **the next open offers it** — so the worst case is "the last save is recov
 "the journal is gone". `assets/` copies are never the thing being rewritten, so images cannot be lost this
 way at all.
 
-If the prototype in §1 has a better answer, take it; this is the part of the plan most worth replacing.
+**Checked against the prototype, and it is stronger than it** (§1). The prototype writes straight into
+the target and calls the save good when the JSON parses; there is no temp file, no comparison against what
+was there before, and no comment acknowledging the window. So there is nothing better to adopt — but one
+of its choices is worth reading twice: it avoids overwriting by giving every demo folder a random suffix,
+while `project.json`, the one file with a **stable name**, is truncated in place on every save. Naming
+does not protect the file that matters. A project file is exactly that file, which is why the `.tmp` here
+is not optional.
 
 ### 5.2 Opening by path
 
@@ -116,6 +131,12 @@ So: one module owns every FSA call and exports the narrow surface the app needs 
 folder for scanning, save a record, write an asset, delete a path, ask for permission again. Tests use a
 **fake** that implements the same surface over an in-memory tree, and the real one is checked by hand, in
 a browser, with a checklist written beside it.
+
+Two facts from the prototype make this more than a preference. Its FSA calls are **inline in
+`App.svelte`** — no seam, no fake, one test that only asserts `showDirectoryPicker` exists — and its one
+end-to-end run was done by hand and confirmed by the user, with the note that an automated browser cannot
+reach a directory the user chose. So the seam is new work, and the manual checklist is not a fallback for
+something that could have been automated: it is the only way this has ever been verified here.
 
 What the fake has to be able to do, decided here because it is what makes the tests worth having:
 truncate mid-write (to prove the §5.1 recovery path), refuse permission (to prove the re-prompt), and
@@ -179,6 +200,6 @@ Neither is deleted, and neither is silently rewritten:
 | Opening is a picker plus a remembered handle; the typed path is given up | Confirmed 2026-10-03 |
 | `shared` folds into the app | Confirmed 2026-10-03 |
 | All tests move to Vitest | Confirmed 2026-10-03 |
-| Atomicity is downgraded to temp-file-plus-verify, and said out loud | Proposed 2026-10-03 — §5.1 is the part most worth replacing with what the prototype knows |
+| Atomicity is downgraded to temp-file-plus-verify, and said out loud | Confirmed 2026-10-03 — §5.1, after reading the prototype, which has nothing stronger and does not acknowledge the window |
 | The FSA layer sits behind one interface, with a fake for tests and a manual checklist for the real thing | Proposed 2026-10-03 |
 | `persistence.md` and `api-wiring.md` get dated notes rather than edits | Proposed 2026-10-03 |
