@@ -1,0 +1,167 @@
+# Looking at the images
+
+How a node's images are shown, and how two nodes' images are put next to each other.
+`persistence.md` is about what is on disk; this is about what is on screen, and it keeps the same
+bias: the numbers are the design, and anything that cannot be measured is not a decision yet.
+
+## 1. Two needs, and one of them is already half-served
+
+| The need | Today |
+| --- | --- |
+| Look at the images in one node — the four seeds of one batch, full frame | 44×44 thumbnails in the sidebar, `object-fit: cover`, so even the thumbnails are **cropped** |
+| Put one node's images beside a neighbour's, to see the difference | Nothing. The sidebar lists the neighbours, and clicking one selects the **edge** — the text diff |
+
+So the first need is missing *size*, not information: switching and per-image facts already work, and
+the parameters are batch-level for a reason (a batch **is** "every parameter the same except the
+seed", `persistence.md` §5). The second need is missing a second picture and a way to look at both.
+
+## 2. The window
+
+One surface for both needs: an overlay over the canvas, because the canvas is the thing being
+compared *from* and covering it costs nothing — the graph is one `Esc` away.
+
+```
+┌──────┬────────────────────────┬─────────┬────────────────────────┬──────┐
+│ ▢    │  node A's name          │  note   │  node B's name         │  ▢   │
+│ ▢    │                 ×1.4    │  for    │                 ×2.0   │  ▢   │
+│ ▣ ←  │      ┌──────────┐       │  this   │       ┌──────────┐     │  → ▢ │
+│ ▢    │      │  image   │       │  edge   │       │  image   │     │  ▢   │
+│ ▢    │      └──────────┘       │         │       └──────────┘     │  ▢   │
+│      │  Anima_00003.png · 8123 │  + the  │  Anima_00007.png · 4471│      │
+│      │                        │  param  │                        │      │
+│      │                        │  diff   │                        │      │
+└──────┴────────────────────────┴─────────┴────────────────────────┴──────┘
+        zoom 不同 · [同步]
+```
+
+**Each half carries its own column, on its outer edge.** Two reasons, and they agree: the two images
+end up adjacent across the middle column, so the eye crosses the shortest distance between them; and
+the column of the half you are *not* looking at never moves.
+
+**The column holds every image in that node's batch** — the same set the sidebar's filmstrip holds —
+and clicking one switches that half. It scrolls when a batch is long.
+
+**One image is still shown as a column of one.** It costs a few pixels and it answers a question the
+window would otherwise not answer (how many images is this node?), and it keeps the two halves from
+changing shape as nodes are swapped.
+
+## 3. Which images, and which way round
+
+Each half is a **slot**: a node, an image index, and a transform. The slots are equal — either side
+can hold any node, and **both can hold the same node**, which is the most direct answer to "show me
+these four seeds": open one node on the left, pick a seed, then the same node on the right and pick
+another.
+
+Deliberately **no pairing across the two sides**: two nodes are different recipes, so image *i* of one
+and image *i* of the other have no shared meaning, and any automatic pairing would be a claim the app
+cannot support. The pairing is the one the user makes.
+
+## 4. Two transforms, and three things that keep it honest
+
+**Each half zooms and pans on its own.** That is the request, and it is the more useful half of the
+pair: one side can hold the composition while the other holds a hand, or a face, or a texture.
+
+It also breaks the first rule of visual comparison — *the only difference you see should be the
+image's* — because a pane that is scaled differently makes "more detail" ambiguous with "more zoom".
+Three things are therefore part of the feature, not options:
+
+1. **A zoom readout in each half, always visible.** A shared transform would *hide* the mismatch
+   below rather than fix it, and a readout is what makes the independent one honest.
+2. **A line that says the two scales differ**, when they do. Deliberately not in `--warn`: that colour
+   means "this file has a problem", and this is not that.
+3. **One click to copy the focused half's transform onto the other**, for when the question *is*
+   "are these the same".
+
+The mismatch that a readout exposes is worth stating, because it already exists:
+
+> Even with two equal boxes, `object-fit: contain` gives different *effective* scale to different
+> aspect ratios. A 1024×1024 and a 1024×1536 in the same box are not at the same pixels-per-source-
+> pixel, whatever the boxes say.
+
+So "same size" was never "same scale" — independent zoom does not introduce the problem, it stops
+pretending it away. If a later step wants true optical equality, it needs the intrinsic dimensions and
+a `scale` readout that says "1 screen pixel = 1 source pixel"; that is a different, larger decision.
+
+### Where a gesture goes
+
+| Gesture | Over the image | Over a column | Over the middle | Over the backdrop |
+| --- | --- | --- | --- | --- |
+| Wheel | zooms that half | scrolls that column | nothing | nothing |
+| Drag | pans that half | scrolls the column | nothing | nothing |
+
+"Nothing" means **nothing reaches the canvas**: the canvas zooms on wheel and pans on drag with the
+library's defaults (`CanvasStage` sets neither `zoomOnScroll` nor `panOnScroll`), so an overlay that
+did not stop these events would move the graph behind it. This is one of the things the browser lane
+has to pin.
+
+## 5. Keys, and the one trap that matters
+
+- The **focused half** takes the arrows: `←`/`→` step that half's image column. Focus follows a click
+  or a keystroke into the half, and the focused half wears the same 1px accent ring a selected card
+  does — one language for "this is the thing you are acting on".
+- `Esc` closes the window.
+- **While the window is open, the canvas's delete keys are off** (`deleteKey={null}`). The library's
+  guard only spares input, textarea, select and contenteditable elements, and none of this window is
+  one of those: a `Delete` aimed at nothing would otherwise delete the node being looked at.
+
+## 6. The middle column
+
+It is the diff between the two batches, which is `compareParams` — the same function the edges already
+use. That function needs no edge, which is what lets the window work for **any** pair of nodes:
+
+- two nodes that really are joined → the edge's note (why the change was made) above the summary;
+- any other pair → the summary alone;
+- several edges between the same pair → the summary alone. Which edge's note to show is not a question
+  with an obvious answer yet, and this is the one place the window would have to guess (§10).
+
+## 7. What is missing, and what is a prerequisite
+
+**There is no placeholder for an image whose bytes cannot be fetched.** The card renders
+`<img src={displayUrl(...)}>` and lets the browser draw its broken-image glyph; `persistence.md` calls
+that a "placeholder cover" and the word is doing more work than the code is. At 44 px that is
+survivable and the issue badge carries the meaning; at the size of this window it is not. So a real
+placeholder — a surface, an icon, the issue's own sentence — is a **prerequisite** of this feature,
+and it belongs to the sidebar and the card too.
+
+**Before this: the single image, in the sidebar.** Independent of everything above, the sidebar's
+active image can be shown at the panel's own width (≈316 px, `contain`, not `cover`), with the
+filmstrip below it and `←`/`→` on it. It fixes "44 px is too small to see anything" on its own, and it
+is where the per-image facts (seed, name, size) already live. One small defect comes with it: the
+panel is keyed on the node id, so the active index resets every time another node is selected;
+remembering it per node is a few lines in the shell.
+
+## 8. Verification
+
+The correctness of this feature is geometry and event ownership, so it is asserted in the browser
+lane, and every assertion is mutation-checked — the way the handle's hit area and the always-1px edge
+were:
+
+| Assertion | The mutation it has to catch |
+| --- | --- |
+| The two panes are the same box, and each image is fully visible | `object-fit: cover`; unequal flex basis |
+| Wheel over the overlay leaves the canvas viewport untouched | not stopping the wheel event |
+| `Delete` with the window open does not remove the node | leaving `deleteKey` at its default |
+| The column switches that half and only that half | wiring both columns to one index |
+| The same node in both halves, with different images | a slot keyed by node id |
+| Sync copies the focused transform | copying it the other way, or copying the index with it |
+
+## 9. Decisions of record
+
+| Decision | |
+| --- | --- |
+| The entry is the neighbour row in the sidebar's context list | Confirmed 2026-10-03 — the neighbours are already there, with their diff summary |
+| Either half can hold any node, and both halves can hold the same node | Confirmed 2026-10-03 |
+| Each half zooms and pans independently, with a readout, a mismatch line and a one-click sync | Confirmed 2026-10-03 — a shared transform would hide a mismatch that already exists |
+| Each half carries its image column on its **outer** edge | Confirmed 2026-10-03 — the images end up adjacent, and the far column never moves |
+| A column of one image is still a column | Confirmed 2026-10-03 — it shows the batch size and keeps the layout stable |
+| No pairing across the halves | Confirmed 2026-10-03 — image *i* of two different recipes has no shared meaning |
+| The canvas's delete keys are off while the window is open | Confirmed 2026-10-03 — the library's input guard does not cover this window |
+| Pinning a cover (which image represents a node on the canvas) is a separate decision | Confirmed 2026-10-03 — it changes the project file, so it gets its own step and its own reasoning |
+
+## 10. Still open
+
+- Which edge's note to show when several edges join the same pair of nodes.
+- Whether the overlay's backdrop is dismissed by a click, or only by `Esc` (a click is easy to do by
+  accident, and what it costs here is the position of two transforms).
+- Whether `←`/`→` should wrap at the ends of a column.
+- True optical equality (pixels-per-source-pixel) — see §4; not needed for this feature, and larger.
