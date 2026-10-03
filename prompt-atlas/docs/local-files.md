@@ -63,13 +63,19 @@ biggest simplification.
 
 **Recents.** Today a `localStorage` list of paths. Now a list of handles in **IndexedDB** —
 `FileSystemHandle` is structured-cloneable, which is what makes "open the last project" possible at all
-without a picker click. Two consequences to design rather than discover:
+without a picker click. Three consequences to design rather than discover:
 
-- a handle's permission does not survive a reload on its own; it needs `queryPermission` and, when it
-  comes back `prompt`, a `requestPermission` **from a user gesture** — so "reopen my last project" is
-  still one click, just a different one, and the button must not look like it will work before it does;
-- a handle has a **name, not a path**. The UI must stop implying it knows where a file is: recents show
-  names, and nothing can say "the folder this file is in".
+- a handle's permission does **not** survive the session: per the reference, a site "can continue to save
+  changes to the file without prompting until all tabs for its origin are closed", and the next visit is
+  prompted again. So a stored handle is worth remembering, but the button that uses it must be ready to
+  ask, with `queryPermission` first and `requestPermission` **from a user gesture**;
+- a handle has a **name, not an absolute path**. Nothing can say "the folder this file is in" — which is
+  what `ROOT_MISSING`'s offer and the path-keyed recents were built on;
+- but `FileSystemDirectoryHandle.resolve(handle)` returns the path *relative to a picked folder* —
+  `['assets', 'render-0001.png']` — and that is exactly the shape the record already stores: `assets[].path`
+  is **relative to the project root**, absolute only for a file outside it. So §5.2's loss is narrower
+  than it first looks, and the housekeeping diff keeps working: it compares the record's relative paths
+  against a listing that comes from walking the picked handle.
 
 ## 5. What is lost
 
@@ -78,8 +84,14 @@ Three things, and each needs a replacement that is written down rather than assu
 ### 5.1 Atomic saves — the one real downgrade
 
 `persistence.md` §3 promises: "Written atomically (temp file + rename), so a crash mid-save cannot corrupt
-a project". **FSA has no rename.** `createWritable()` truncates and writes in place, so a crash during a
-write leaves a half file, and the promise cannot be kept as written.
+a project". **FSA has no rename for a file outside the origin private file system.** `createWritable()`
+truncates and writes in place, and `FileSystemHandle.move()` — the one call that would have been a
+rename — is, per the reference in `docs/`, "behind a flag for files if the source or destination is
+outside of the OPFS", and is not supported for directories at all. So the promise cannot be kept as
+written, and a flag is not something a tool may require of the browser a person actually uses.
+
+**The door stays open.** If `move()` ever ships unflagged outside OPFS, the promise comes back in one
+line of step 3 below. This is a downgrade with a date on it, not a conclusion about the platform.
 
 What FSA does allow, and what this design proposes:
 
@@ -104,15 +116,19 @@ is not optional.
 
 ### 5.2 Opening by path
 
-Gone, and not recoverable: FSA gives handles, not paths, and no API turns one into the other. Door B's
-current shape — type `/home/you/renders` and the server reads it — becomes "pick the folder", which is
-what a user has to do anyway on a machine without a server. Accepted 2026-10-03.
+Gone, and not recoverable: **an absolute path** is not something FSA ever hands out. What survives is the
+*relative* one (§4), because the record stores relative paths anyway. Door B's current shape — type
+`/home/you/renders` and the server reads it — becomes "pick the folder", which is what a user has to do
+on a machine without a server. Accepted 2026-10-03.
 
 ### 5.3 One browser
 
-`showDirectoryPicker` is Chromium-only; Safari does not have it and Firefox has none of FSA. So the tool
-becomes Chromium-only, and the PWA step in §8 inherits that. Acceptable for a personal tool, and written
-down so that nobody later mistakes it for a bug.
+`showDirectoryPicker` is Chromium-only; Safari does not have it and Firefox has none of FSA — both
+confirmed by the compatibility tables in the reference. So the tool becomes Chromium-only, and the PWA
+step inherits that. Acceptable for a personal tool, and written down so that nobody later mistakes it for
+a bug. Two footnotes worth keeping: **Brave has it only behind a flag**, and the reference's polyfill
+section points out that `<input type="file" webkitdirectory>` can *read* a directory in the browsers that
+lack FSA — so a read-only mode is possible later, at the cost of ever writing anything.
 
 Narrower, and worth saying because it is easy to overstate: **the same file open in two tabs is no longer
 *detected*.** There is no registry to share. What can still be done is comparing the target's
@@ -127,10 +143,21 @@ tests and a layer behind an interface — and the repository already has the sec
 injected `importDirectory` and "renders the outcome and is not allowed to know there is a server"
 (`directory-source.ts`).
 
-So: one module owns every FSA call and exports the narrow surface the app needs — open a project, open a
-folder for scanning, save a record, write an asset, delete a path, ask for permission again. Tests use a
-**fake** that implements the same surface over an in-memory tree, and the real one is checked by hand, in
-a browser, with a checklist written beside it.
+So: one module owns every FSA call and exports the narrow surface the app needs — open a project
+(`showOpenFilePicker`), open a folder for scanning (`showDirectoryPicker({ mode: 'readwrite' })`), save a
+record (`showSaveFilePicker` with `startIn` the project's directory handle and a distinct `id`), write a
+file (`createWritable`, `write`, `close`), remove one (`FileSystemHandle.remove()`), and ask for
+permission again (`queryPermission` / `requestPermission`). Tests use a **fake** that implements the same
+surface over an in-memory tree, and the real one is checked by hand, in a browser, with a checklist
+written beside it.
+
+**One implementation trap, from the reference and worth repeating in the design:** the picker must be
+called *before* any slow work. Building a project's record, or hashing a batch, takes long enough that the
+user gesture is spent, and `showSaveFilePicker` then throws `SecurityError: Must be handling a user
+gesture`. So a save asks for the handle first and serialises afterwards — which is also the order that
+lets a cancelled picker cost nothing. And when `createWritable()` is itself refused, the refusal is a
+`DOMException` rather than a silent failure: the app says the save did not happen and why, and keeps the
+canvas.
 
 Two facts from the prototype make this more than a preference. Its FSA calls are **inline in
 `App.svelte`** — no seam, no fake, one test that only asserts `showDirectoryPicker` exists — and its one
