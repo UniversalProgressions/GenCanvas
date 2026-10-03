@@ -77,13 +77,23 @@ function rawOf(handle: FolderHandle | FileHandle): RawFolder | RawFile {
  * Reached through `globalThis` rather than called by name, and that is what `supported()` answers:
  * on Firefox and Safari the member is simply absent, and `local-files.md` §5.3 says the app has to
  * say so rather than throw.
+ *
+ * **The options are in the type on purpose.** They were missing from it, and that is how this call
+ * lost them: `() => Promise<RawFolder>` has no parameter list, so passing `{ mode: 'readwrite' }`
+ * was a type error and omitting it was invisible — the comment at the call site promised one prompt
+ * while the code asked for read only, and the user answered twice. Nothing in the app could see the
+ * difference, because the picker is native. The type now permits the argument; what makes omitting
+ * it a failure is `tests/logic/fsa-browser.test.ts`, since an optional parameter cannot be required
+ * by its own type.
  */
-function picker(): (() => Promise<RawFolder>) | undefined {
+type Picker = (options?: { mode?: 'read' | 'readwrite' }) => Promise<RawFolder>;
+
+function picker(): Picker | undefined {
     const candidate = (
         globalThis as unknown as { showDirectoryPicker?: unknown }
     ).showDirectoryPicker;
     return typeof candidate === 'function'
-        ? (candidate as () => Promise<RawFolder>)
+        ? (candidate as Picker)
         : undefined;
 }
 
@@ -249,7 +259,11 @@ export function fsa(): Fsa {
                 // `readwrite` at the picker rather than at the first write, so one prompt covers
                 // reading the project and saving it back (§4). The folder is going to be written
                 // to anyway, and asking twice is asking about something already decided.
-                return folderHandle(await pick());
+                //
+                // This argument is the whole of that promise. Omitting it is not a visible failure,
+                // it is a second dialog, which is why `tests/logic/fsa-browser.test.ts` asserts the
+                // argument rather than trusting the sentence above.
+                return folderHandle(await pick({ mode: 'readwrite' }));
             } catch (error) {
                 // `AbortError` is the user closing the picker, which is an answer rather than a
                 // failure. Anything else — `SecurityError` when the gesture was spent — is also

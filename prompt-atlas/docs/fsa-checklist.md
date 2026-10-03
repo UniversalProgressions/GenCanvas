@@ -62,10 +62,21 @@ What each line decides, so that the code can be written to the answer rather tha
 | `stored — reload this page for the second half` | That a dropped folder can join the recents list — the same structured-clone question the picker's handle already answers |
 | `remembered … read: … readwrite: …`, on load | That §4 is right that permission does not survive the session, and therefore that the button offering a recent project has to be a button |
 
-## 2. The picker — to be run when the wiring lands
+## 2. The picker — one item answered from the code, the rest owed to a run
 
-- **One prompt, not two.** Opening then saving must ask once. §4's reason for
-  `showDirectoryPicker({ mode: 'readwrite' })`, and the thing a reader of the code cannot see.
+**One prompt, not two — this was broken, found by reading on 2026-10-03, and fixed before the run.**
+The picker was called with no options at all, so it asked for read and the first save asked again.
+What made it invisible is the part worth keeping: `picker()` was typed `() => Promise<RawFolder>` — a
+function type with **no parameter list** — so passing `{ mode: 'readwrite' }` was a *type error* and
+omitting it was not, while the comment directly above the call said the opposite of what the line did.
+The type carries the options now, and `tests/logic/fsa-browser.test.ts` asserts the argument; putting
+the defect back makes that test fail, which is how it was checked. What is still owed to a browser is
+the half no test can reach: that one prompt really is one — the probe's picker button asks for
+`readwrite` as the dialog is shown, and `query readwrite: granted` with no second dialog is §4
+holding.
+
+The rest, now that the wiring has landed:
+
 - **A cancelled picker is not an error.** Close the dialog with Escape and with Cancel: the app must
   say nothing rather than report a failure.
 - **A folder the browser will not write to.** The reference warns that "the browser may limit the
