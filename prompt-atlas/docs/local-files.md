@@ -33,7 +33,7 @@ was walked through, and what it establishes is mostly **what not to lean on**:
 | FSA replaces it | `showOpenFilePicker` / `showSaveFilePicker` / `showDirectoryPicker`, chosen **by the user**, never by a path. |
 | Opening is a picker | The typed path — the field, the recents list keyed by path, `ROOT_MISSING`'s offer — is replaced by "choose a file or folder", with the handle remembered (see §5). |
 | `shared` folds in | With one consumer left, a package boundary buys nothing. Its modules move into the app. |
-| Tests are Vitest, all of them | The two `bun test` lanes go with the package and the server (§7). |
+| Tests are Vitest, all of them | The two `bun test` lanes go with the package and the server — but **not before they have to**; see §7 |
 
 ## 3. What is kept, and why it survives
 
@@ -195,10 +195,16 @@ return a file whose `lastModified` moved (to prove §5.3's check).
 
 ## 7. The test migration
 
+**Nothing is converted in place.** The first version of this plan migrated `shared`'s 205 tests to Vitest
+before touching the server, on the grounds that it would be a behaviour-preserving step. It would have
+been — and it would also have been the same package opened twice, because `shared` folds into the app as
+soon as the server stops importing it (§2). So the work is one move instead of two: a test travels with
+the code it belongs to, and arrives already written against Vitest.
+
 | Today | After | Notes |
 | --- | --- | --- |
-| `shared`, 205 tests, `bun test` | Vitest, same tests, moved with the code | `bun:test` imports become `vitest`. Check for Bun-only APIs first — `Bun.file`, fixtures, `toMatchSnapshot` differences |
-| `server`, 69 tests, `bun test` | **split** | Domain half moves (the refusals, hashing, the round trip, the version rule); protocol half goes with the routes (CORS, preflight, the route table, everything driven through `app.handle`) |
+| `shared`, 205 tests, `bun test` | moved into the app's logic lane **as the code moves**, Vitest from the first commit | `bun:test` imports become `vitest` on the way in. Check for Bun-only APIs first — `Bun.file`, fixtures, `toMatchSnapshot` differences |
+| `server`, 69 tests, `bun test` | **split at the door** | Domain half travels (the refusals, hashing, the round trip, the version rule) and becomes app logic tests; protocol half stays behind (CORS, preflight, the route table, everything driven through `app.handle`) and dies with the routes |
 | app logic, 156 tests, Vitest | unchanged | |
 | app browser, 65 tests, Vitest + Playwright | unchanged | still the only lane that can see layout — it is what caught both flex-squashing bugs |
 
@@ -250,7 +256,7 @@ Neither is deleted, and neither is silently rewritten:
 | The tool becomes a pure front end using FSA | Confirmed 2026-10-03 |
 | Opening is a picker plus a remembered handle; the typed path is given up | Confirmed 2026-10-03 |
 | `shared` folds into the app | Confirmed 2026-10-03 |
-| All tests move to Vitest | Confirmed 2026-10-03 |
+| All tests move to Vitest | Confirmed 2026-10-03 — **and they move with the code, not before it**: a package that is going to fold into the app is not worth converting where it stands (§7) |
 | Atomicity is downgraded to temp-file-plus-verify, and said out loud | Confirmed 2026-10-03 — §5.1, after reading the prototype, which has nothing stronger and does not acknowledge the window |
 | The FSA layer sits behind one interface, with a fake for tests and a manual checklist for the real thing | Proposed 2026-10-03 |
 | `persistence.md` and `api-wiring.md` get dated notes rather than edits | Proposed 2026-10-03 |
