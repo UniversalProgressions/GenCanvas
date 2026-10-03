@@ -148,6 +148,14 @@ The rest, now that the wiring has landed:
   saved into holds `test.atlas.json` **and** `assets/`, with the images that were uploaded as nodes
   before the save inside it. That is `collect` working: what the import door read is copied in rather
   than linked (§5.2).
+- **Three more things were clicked for the first time — 2026-10-03, by the user, all working.**
+  **The import door** read a real folder, **subdirectories included** — §5.2's walk, over a disk
+  rather than an in-memory folder. **The housekeeping panel's deletion** actually deleted: this was
+  the first time any of its four questions reached `removeEntry` on a real folder, and the
+  unreferenced files went. **The recents list** survived a reload *and* a closed tab, which is
+  §1's table reproduced outside the probe page — the handles in IndexedDB (`stored`/`remembered`)
+  doing in the app what they did in the probe. What the same session did *not* exercise is §4's
+  second and third entries: a moved folder, and the re-ask for permission on a remembered handle.
 - **The download fallback — not a measurement, and not code either.** *Found 2026-10-03, while
   answering "is any of this still worth running".* There is nothing here to measure: `src/` has no
   download path at all, so with a refused write the record stays in the tab and **there is no way to

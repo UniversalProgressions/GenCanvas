@@ -934,6 +934,53 @@ describe('the recents list', () => {
         ]);
     });
 
+    test('says which of them this tab has open', async () => {
+        const { fake } = mountShell();
+        fake.second.put(
+            'second.atlas.json',
+            JSON.stringify(
+                record({ nodes: [{ id: 'n_2', x: 5, y: 6, images: [] }] }),
+            ),
+        );
+        await fake.fs.remember(fake.second);
+
+        await putProjectWith(fake);
+        await pressOpenFolder();
+        await expect.poll(nodeIds).toEqual(['n_1']);
+        await expect.poll(() => text('.recents')).toContain('second');
+
+        // The list is keyed by the folder's **name** (§10), so two rows can read alike, and "which
+        // project am I in" was answered by looking at the canvas instead. Exactly one row says it now,
+        // and it is the open one.
+        const pick = (name: string) =>
+            [
+                ...document.querySelectorAll<HTMLButtonElement>(
+                    '.recents .pick',
+                ),
+            ].find((candidate) => candidate.textContent?.trim() === name)!;
+        const marked = () =>
+            [
+                ...document.querySelectorAll<HTMLButtonElement>(
+                    '.recents .pick',
+                ),
+            ]
+                .filter((button) => button.getAttribute('aria-current') === 'true')
+                .map((button) => button.textContent?.trim());
+
+        expect(marked()).toEqual(['picked']);
+        // The class and the attribute are the two halves of the same fact: `aria-current` is what a
+        // screen reader is told, the class is what a person sees.
+        expect(
+            pick('picked').closest('.recent')?.classList.contains('current'),
+        ).toBe(true);
+
+        // And it follows the tab: opening another one moves the mark rather than adding a second.
+        await userEvent.click(pick('second'));
+        await userEvent.click(button(t('project.confirm.yes')));
+        await expect.poll(nodeIds).toEqual(['n_2']);
+        expect(marked()).toEqual(['second']);
+    });
+
     test('does not offer a folder that failed', async () => {
         const { fake } = mountShell();
         // A file that is not one of ours: the open refuses, and the list stays empty — which is the

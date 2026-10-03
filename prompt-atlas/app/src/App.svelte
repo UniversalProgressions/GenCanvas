@@ -675,15 +675,21 @@
                 structured-cloneable (§4). Opening one asks again for permission, because a grant
                 does not survive the session — which is why these are buttons and not something that
                 happens on load.
+
+                The entry this tab has open is marked, which is the one thing the list could not say
+                before (2026-10-03): the recents are keyed by the folder's **name**, so two rows read
+                alike, and "which project am I in" was answered by looking at the canvas.
             -->
             <div class="recents">
                 <span class="label">{t("recent.title")}</span>
                 {#each projects.recent as item (item.name)}
-                    <span class="recent">
+                    {@const here = item.name === projects.project?.name}
+                    <span class="recent" class:current={here}>
                         <button
                             type="button"
                             class="pick"
                             title={item.name}
+                            aria-current={here ? "true" : undefined}
                             onclick={() => openRecent(item)}>{item.name}</button
                         >
                         <button
@@ -1186,6 +1192,18 @@
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
+    }
+
+    /* The project this tab has open. Colour and weight rather than a border: the row already has one,
+       and a second would read as a different kind of thing. */
+    .recent.current {
+        border-color: var(--accent);
+    }
+
+    .recent.current .pick {
+        color: var(--accent);
+        background: var(--accent-soft);
+        font-weight: 600;
     }
 
     .recent .drop {

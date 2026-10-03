@@ -446,7 +446,11 @@ Neither is deleted, and neither is silently rewritten:
   `isSameEntry` would be the identity-correct comparison and is not worth a second listing for a personal
   tool's short list; the cost is that two genuinely different folders with one name are one row. It does
   *not* decide §5.4's loss, which is about two tabs at the same moment — a picker answered twice in one
-  session is a different question from a save that happened while this tab was not looking.
+  session is a different question from a save that happened while this tab was not looking. **That cost
+  is why the row for the project this tab has open is marked — 2026-10-03, at the user's suggestion
+  after using the tool**: two rows reading alike left "which project am I in" to be answered by looking
+  at the canvas. The mark is the button's `aria-current` and the row's class, and it follows the tab to
+  whichever row is opened next.
 
 ## 11. Decisions of record
 
