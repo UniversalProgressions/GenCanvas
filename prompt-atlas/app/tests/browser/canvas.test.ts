@@ -399,6 +399,45 @@ describe('the heavy members, when the bytes are elsewhere', () => {
     // missing `raw` would otherwise be unable to make.
     expect(document.querySelectorAll('.inspector .dump')).toHaveLength(0);
   });
+  test('start fresh when the inspector moves to another image', async () => {
+    const batch: AtlasBatch = {
+      id: 'scanned',
+      software: 'comfyui',
+      images: [makeScannedImage(1), makeScannedImage(2)],
+      issues: [],
+    };
+    mountApp(async () => ({ ok: true, batches: [batch], skipped: [] }));
+
+    await submitPath('/renders');
+    await expect
+      .poll(() => document.querySelectorAll('.svelte-flow__node').length)
+      .toBe(1);
+    await userEvent.click(
+      document.querySelector<HTMLElement>('.svelte-flow__node .card')!,
+    );
+    await expect
+      .poll(() => document.querySelectorAll('.inspector .dump').length)
+      .toBe(2);
+
+    // Read one, so the section holds both a result and an open state that belong to *this*
+    // image.
+    document.querySelector<HTMLElement>('.inspector .dump summary')!.click();
+    await expect
+      .poll(() => document.querySelectorAll('.inspector .dump[open]').length)
+      .toBe(1);
+
+    // Move the inspector to the other image. That dump described the first one, and a
+    // `<details>` that stayed mounted would go on showing it. Waiting for the count to fall
+    // back to zero is what makes this a test of the key: without it, the open state survives
+    // and this times out rather than passing.
+    await userEvent.click(
+      document.querySelectorAll<HTMLElement>('.inspector .thumb')[1]!,
+    );
+
+    await expect
+      .poll(() => document.querySelectorAll('.inspector .dump[open]').length)
+      .toBe(0);
+  });
 });
 
 describe('connection handles', () => {

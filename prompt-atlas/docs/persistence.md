@@ -305,7 +305,8 @@ does, or moved into the browser.
 | `POST /import/scan` | `{dir, recursive}` → `Digest[]`. Read-only: it creates nothing |
 | `GET /asset/<hash>` | the bytes, for `<img src>` and the inspector. No token, for the reason in §6 |
 
-Implemented so far: `POST /import/scan` and `GET /asset/<hash>`.
+Implemented so far: `POST /import/scan` and `GET /asset/<hash>`, and both doors into the app
+— dropping files and importing a directory the server read.
 
 Every path here is a **route path**. The tool serves them under its own segment —
 `/api/atlas` — and the segment lives in the app's client as its base, not on the routes;

@@ -12,8 +12,9 @@ first two endpoints and the client are built, and nothing else).
 
 A working front end and a server that has begun. Drop images and they group into nodes;
 draw an edge between two nodes and the parameter changes appear on it; both kinds of
-element take a note; a node can be marked as a turning point. **Nothing is saved** —
-closing the tab loses the atlas.
+element take a note; a node can be marked as a turning point. A directory on the server's
+machine can be imported as well — the other door — and the covers for those images come from
+the API rather than from blob URLs. **Nothing is saved** — closing the tab loses the atlas.
 
 The model is ready for saving: `AtlasAsset` (`shared/src/atlas/types.ts`) is exactly what a
 project file will store for an image, and everything the browser owns — the object URL, the
@@ -23,8 +24,8 @@ is SHA-256, and the browser and Bun produce identical values for the same bytes.
 `prompt-atlas-server` is no longer the Elysia starter: it builds its app in `src/app.ts`
 and listens in `src/index.ts`, so the app can import its type without side effects.
 
-291 tests in four lanes, all green: `bun test` (shared, 204), `bun test` (server, 10),
-`bun run test` (app logic, 63) and `bun run test:browser` (14) in `prompt-atlas/app`; or
+308 tests in four lanes, all green: `bun test` (shared, 204), `bun test` (server, 12),
+`bun run test` (app logic, 72) and `bun run test:browser` (20) in `prompt-atlas/app`; or
 `bun run test` and `bun run check` from the root, which run all of them.
 
 ## Next: persistence
@@ -53,14 +54,14 @@ endpoints and the reasoning behind each is in `prompt-atlas/docs/persistence.md`
       could never notice a path built wrong — and the proxy was checked against a running
       server. It came with two costs that were not obvious: Elysia installs twice, and
       Bun globals enter the app's program. Both are written up in `docs/api-wiring.md`.
-- [ ] **4. Door B in the UI** — a path field that triggers a scan and builds nodes.
-      Exercises `AtlasAsset.path`, and covers that come from step 2 rather than from a
-      blob URL. Two details that are easy to miss: the digest carries `status`,
-      `container` and `params` but not the heavy `raw`/`comfyNodes`, so the images have
-      to be turned into `AtlasImage`s with a light metadata object (enough for grouping
-      and for the issue badges `buildBatches` attaches), and **the inspector has to parse
-      the heavy parts itself** for any image whose bytes are not in the browser — fetch
-      `/asset/<hash>` and run the shared parser, lazily, when a section is expanded.
+- [x] **4. Door B in the UI** — a path field that triggers a scan and builds nodes. Done in
+      `ea5ece5` (the data path and the field) and `d9e9be5` (the inspector's half). Both
+      easy-to-miss details mattered: the digest also carries `software` and `detail` —
+      grouping reads the first, the badges quote the second — and the inspector parses the
+      heavy parts itself, fetching `/asset/<hash>` when a section is opened. What an absent
+      `raw` means is now decided by one thing: whether `localFile()` has bytes, which is the
+      whole difference between the doors. Drawing the boundary that needed — the shell must
+      not import the module that imports the server — is written up in `docs/api-wiring.md`.
 - [ ] **5. `POST /assets`** — upload, in batches, at save time. This is what fills
       `path` and `mtime`, and gives `localFile()` its first reader. The server recomputes
       the hash and refuses a mismatch.

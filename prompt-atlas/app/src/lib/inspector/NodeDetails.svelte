@@ -60,7 +60,9 @@
     });
 
     const raw = $derived(image?.metadata.raw ?? heavy?.raw);
-    const comfyNodes = $derived(image?.metadata.comfyNodes ?? heavy?.comfyNodes);
+    const comfyNodes = $derived(
+        image?.metadata.comfyNodes ?? heavy?.comfyNodes,
+    );
 
     /**
      * The node count is only known once the graph has been read, so the title gains it then
