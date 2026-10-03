@@ -9,28 +9,35 @@ here, by hand, in a browser. The prototype in this repository already learned th
 one end-to-end run was done by hand and confirmed by the user, with the note that an automated
 browser cannot access a directory the user chose (§1).
 
-**One thing here has been run end to end, and the rest have not.** §2's "one prompt" was measured by
-the user in their own Chromium on 2026-10-03, and the save around it worked; §3's `move()` probe and
-§1's port check carry dates because they are measurements already taken. Everything else is owed, and
-each says what it decides, so that a later change to the code can be checked against an answer rather
-than a guess.
+**Almost all of this has been run now.** §1's drop door and §2's picker items were measured by the user
+in their own Chrome on 2026-10-03, and §3 carries a date because it was measured too. §4's three have
+answers in the code and have not been exercised. What is still owed is written beside each item, so that
+a later change to the code can be checked against an answer rather than a guess.
 
-## 1. The drop door — measured 2026-10-03, and now the only item that decides code
+## 1. The drop door — answered 2026-10-03
 
-**What the probe showed, in the user's Chrome (154.0.8037.97, Windows):** a folder dragged from the file
-manager gives a real handle — `item.kind: file`, `getAsFileSystemHandle: function`,
-`handle: directory`, `name: test` — the drop carries activation (`isActive=true hasBeenActive=true`),
-and the folder it was given was `query readwrite, before asking: granted`. **So the door is
-implementable, and the app's own silence was a bug in the app**: `DropItem` called the member
-`handle()`, with a comment claiming `DataTransferItem` "satisfies this as it stands". It does not, and
-it could not complain — the member is optional, so an item with `kind` and nothing else satisfied the
-type. Every folder drag came back as "cancelled" in silence. Fixed, with a test that fails when the
-name is put back.
+**The three questions, measured in the user's Chrome (154.0.8037.97, Windows), with folders the
+browser had never been given:**
 
-Two questions are still open here, and both are one drag each with a **folder the browser has not been
-given yet** (the run above was confounded — its own warning says so): what a *fresh* drop carries, and
-whether the ask still works after an `await` (the second mode). That decides whether the drop door can
-be opened without a prompt of its own, or whether it has to ask — and where in the drop handler.
+| Question | Answer |
+| --- | --- |
+| Does a dragged folder arrive as a handle? | Yes — `handle: directory`, `name: test2`, beside `item.kind: file`, which is §4's trap as a measurement: `kind` says "file" and the handle is a directory |
+| What does a **fresh** drop carry? | **Read only**: `query read: granted`, `query readwrite, before asking: prompt`. The confounded earlier run is what hid this — the `test` folder had been granted before, so it answered `granted` and proved nothing |
+| Does the ask still work after an `await`? | Yes: `after a read of 2 entries, +12 ms: isActive=true`, then `request readwrite: granted`. The `+24634 ms` on that line is the user reading the dialog and pressing **Save changes** — Chrome's own prompt, "Will be able to edit Files in test2". So the ask may live after a read, and the activation a drop provides is still live 12 ms later |
+| Does the permission survive a reload? | It survived this one (`remembered test \| read: granted \| readwrite: granted`) — and that is the reference's own rule rather than a contradiction of §4: a grant lasts "until all tabs for its origin are closed", so a reload is not a new visit. §4's claim is about the *next visit*, which needs every tab closed before it can be tested at all |
+
+**What this means for the app.** The drop door cannot get its write grant from a dialog the way §4's
+picker door does, so **a folder that arrives by drag is asked for write access when it is opened** — from
+`writable()` inside `openProject`, after the drop handler and `acceptDrop`'s one `await` (and, when the
+canvas has something on it, after the presence query's listing too). The timing above says that is
+comfortable. A user who drags a folder for the first time therefore sees **one** Chrome prompt; that is
+the design working, not a second dialog of the kind `pickFolder` used to cause.
+
+**None of that could be seen until the door itself was fixed.** `DropItem` asked for a member no drag
+item has — `handle()`, where the interface has `getAsFileSystemHandle()` — with a comment claiming
+`DataTransferItem` "satisfies this as it stands". It does not, and it could not complain: the member is
+optional, so an item carrying `kind` and nothing else satisfied the type, and every folder came back as
+"cancelled" in silence. Fixed, with a test that fails when the name is put back.
 
 **And a second bug, found the same way and not yet fixed: two handlers want every drop.** The canvas's
 drop zone sits inside the shell's, and it does not stop propagation, so a dragged *folder* is read as
