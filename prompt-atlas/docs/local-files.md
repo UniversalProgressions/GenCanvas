@@ -69,6 +69,11 @@ without a picker click. Three consequences to design rather than discover:
   changes to the file without prompting until all tabs for its origin are closed", and the next visit is
   prompted again. So a stored handle is worth remembering, but the button that uses it must be ready to
   ask, with `queryPermission` first and `requestPermission` **from a user gesture**;
+- **ask for write access when reading.** `showDirectoryPicker({ mode: 'readwrite' })` means one prompt
+  instead of one to read and another to save — the reference's own reason for doing it: "the user sees one
+  prompt when opening the file, and grants permission to both read and write to it". The project is going
+  to be written back into that folder anyway, so the second prompt is asking about something already
+  decided;
 - a handle has a **name, not an absolute path**. Nothing can say "the folder this file is in" — which is
   what `ROOT_MISSING`'s offer and the path-keyed recents were built on;
 - but `FileSystemDirectoryHandle.resolve(handle)` returns the path *relative to a picked folder* —
@@ -130,10 +135,18 @@ a bug. Two footnotes worth keeping: **Brave has it only behind a flag**, and the
 section points out that `<input type="file" webkitdirectory>` can *read* a directory in the browsers that
 lack FSA — so a read-only mode is possible later, at the cost of ever writing anything.
 
+**A refusal nobody thinks of: some folders are off limits.** The reference: "the browser may limit the
+user's ability to save to certain folders, for example, core operating system folders", and then it asks
+the user to choose another. That is a `NotAllowedError` on a path the picker itself offered, so it has to
+be handled as its own case rather than as "the save failed" — the folder is wrong, not the write.
+
 Narrower, and worth saying because it is easy to overstate: **the same file open in two tabs is no longer
-*detected*.** There is no registry to share. What can still be done is comparing the target's
-`lastModified` (from a fresh `getFile()`) against what was read — which catches a change, but cannot say
-whose. That check is cheap and should stay; the *warning* is what goes.
+*detected*.** There is no registry to share. What can still be done is asking the target for a **fresh**
+`getFile()` and comparing `lastModified` against what was read. The reference is more specific than that,
+and its wording changes the implementation: a `File` "is only readable as long as the underlying file on
+disk hasn't changed. If the file on disk is modified, the `File` object becomes unreadable". So reading a
+stale `File` fails by itself — but a failure cannot say *why* in a sentence, and `lastModified` can. Both
+are cheap; the comparison is what the user gets told.
 
 ## 6. The browser-only surface, behind an interface
 
@@ -144,20 +157,31 @@ injected `importDirectory` and "renders the outcome and is not allowed to know t
 (`directory-source.ts`).
 
 So: one module owns every FSA call and exports the narrow surface the app needs — open a project
-(`showOpenFilePicker`), open a folder for scanning (`showDirectoryPicker({ mode: 'readwrite' })`), save a
-record (`showSaveFilePicker` with `startIn` the project's directory handle and a distinct `id`), write a
-file (`createWritable`, `write`, `close`), remove one (`FileSystemHandle.remove()`), and ask for
-permission again (`queryPermission` / `requestPermission`). Tests use a **fake** that implements the same
-surface over an in-memory tree, and the real one is checked by hand, in a browser, with a checklist
-written beside it.
+(`showOpenFilePicker`), open a folder for scanning (`showDirectoryPicker({ mode: 'readwrite' })`, §4), save
+a record (`showSaveFilePicker` with `suggestedName`, a `types` entry for `application/json`, `startIn` the
+project's directory handle and a distinct `id`), write a file (`createWritable`, `write`, `close`), remove
+one (`FileSystemHandle.remove()`, or `removeEntry` on the parent), and ask for permission again
+(`queryPermission` / `requestPermission`). Tests use a **fake** that implements the same surface over an
+in-memory tree, and the real one is checked by hand, in a browser, with a checklist written beside it.
 
 **One implementation trap, from the reference and worth repeating in the design:** the picker must be
 called *before* any slow work. Building a project's record, or hashing a batch, takes long enough that the
 user gesture is spent, and `showSaveFilePicker` then throws `SecurityError: Must be handling a user
 gesture`. So a save asks for the handle first and serialises afterwards — which is also the order that
-lets a cancelled picker cost nothing. And when `createWritable()` is itself refused, the refusal is a
-`DOMException` rather than a silent failure: the app says the save did not happen and why, and keeps the
-canvas.
+lets a cancelled picker cost nothing.
+
+**And what to do when writing is refused.** `createWritable()` prompts for permission itself and throws a
+`DOMException` if it is not granted, and the reference is explicit that the app "should provide an
+alternative method for the user to save their data, for example by providing a way to 'download' the
+file". That alternative is two lines here: the record is already a string, so a refused save can be
+offered as a download of the same JSON rather than thrown away. This is the one place the old design was
+*stronger* — a server write could only fail loudly, whereas a browser can fail and still hand the user
+their work — and the plan should take it.
+
+**Library, considered and declined:** the reference points at `browser-fs-access`, which falls back to
+input elements and downloads elsewhere. Declined for §6's reason — the seam here has to own the handle
+lifecycle (§4's IndexedDB store, §5.3's freshness check, §5.1's temp file), and a library that abstracts
+the picker would own all three.
 
 Two facts from the prototype make this more than a preference. Its FSA calls are **inline in
 `App.svelte`** — no seam, no fake, one test that only asserts `showDirectoryPicker` exists — and its one
