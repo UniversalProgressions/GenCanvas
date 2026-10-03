@@ -62,9 +62,16 @@ endpoints and the reasoning behind each is in `prompt-atlas/docs/persistence.md`
       `raw` means is now decided by one thing: whether `localFile()` has bytes, which is the
       whole difference between the doors. Drawing the boundary that needed — the shell must
       not import the module that imports the server — is written up in `docs/api-wiring.md`.
-- [ ] **5. `POST /assets`** — upload, in batches, at save time. This is what fills
-      `path` and `mtime`, and gives `localFile()` its first reader. The server recomputes
-      the hash and refuses a mismatch.
+- [ ] **5. `POST /assets`** — upload, in batches, at save time. This is what fills `path` and
+      `mtime`. The server recomputes the hash and refuses a mismatch.
+      **The write itself is done**: `writeAsset` in `server/src/asset.ts`, with tests for the
+      mismatch, for a name that tries to leave the folder, and for the same asset arriving
+      twice. **What is missing is the route, and this list's order is wrong for it.** Writing
+      needs to know *which* project, and that is the token `open` hands out — the alternative,
+      a `root` in the request body, would be an endpoint that writes to any path a caller
+      names, which is exactly what the token exists to prevent. Proposed order instead: the
+      record's shape, then the open-project registry and its token, then this route, then
+      `save`, then the rest of `open`.
 - [ ] **6. `AtlasProjectRecord` and `POST /project/save`** — the file's own shape,
       written atomically (temp file then rename), with `collect` and `removeAssets`, and
       reporting what it copied and removed so the UI can confirm rather than assume.
