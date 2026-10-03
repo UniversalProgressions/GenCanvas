@@ -226,7 +226,10 @@ you *look* at what it saved.
 All three are done. What this document leaves behind is the decision it deliberately did not take:
 **pinning a cover** — which image represents a node on the canvas. It changes the project file, so it
 gets its own step and its own reasoning (§9), and it is the only thing left here that is *missing*
-rather than *waiting for a symptom*.
+rather than *waiting for a symptom*. **Designed 2026-10-03 in `prompt-atlas/docs/covers.md`**, which is
+where the reasoning is: one optional field holding an asset hash, no version bump, four identity sites
+that have to agree, and the fifth door — the server's record reader — that drops a field it has never
+heard of.
 
 ## Running the toolbox
 

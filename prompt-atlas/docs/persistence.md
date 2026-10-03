@@ -178,6 +178,22 @@ makes "moved folder" detectable instead of silently breaking every reference.
 let a parser improvement silently reshape a journal that was written months ago.
 The journal is a record, not a derived view.
 
+**When `version` changes.** Written down here for the first time on 2026-10-03 — while designing the
+cover pin (`covers.md`), which is the first change to the format since there was a format, and there was
+no rule to follow. The code already behaved this way; it had simply never been said.
+
+| The change | Version | What an older build does with it |
+| --- | --- | --- |
+| An **optional** field it has never heard of, whose absence leaves the file meaning exactly what it meant | no bump | ignores it and reads everything else — the record loses that one thing, not a node |
+| A change to what an **existing** field means, or a field the file cannot be read without | bump | refuses the whole file by name (`VERSION_TOO_NEW`) instead of guessing |
+
+The line is "what the file *means*", not "how large the change is", and the cost of getting it wrong is
+what decides it: a needless bump means somebody with two machines cannot open their own journal on the
+older one at all, while a dropped optional field degrades to a feature that is not there. Both halves are
+what the reader in `server/src/project.ts` already does — a newer `version` is refused *before* the fields
+are parsed, and unknown keys are ignored rather than refused, because a journal that half-understands
+itself is how a journal loses a node.
+
 **Not stored:** parameters, prompts, software, seeds, prompt tags, issues — all
 re-derived by parsing on open. The upside is that parameters can never drift from
 the files on disk.
