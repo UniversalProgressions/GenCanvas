@@ -143,6 +143,8 @@ export function projectSourceOn(api: Treaty.Create<App>): ProjectSource {
                         token,
                         record,
                         savedAt: request.savedAt,
+                        collect: request.collect === true,
+                        removeAssets: request.removeAssets ?? [],
                         // Sent as a boolean either way rather than left out when false: a body that
                         // never mentions the flag is one the reader has to go and check, and this
                         // is the field that decides whether a write skips the disk check.
@@ -159,7 +161,16 @@ export function projectSourceOn(api: Treaty.Create<App>): ProjectSource {
             if (answer.error) return refused(answer.error);
             // The record as written, which is what the tab keeps as the baseline for the next
             // save: its `savedAt` is the server's, and a collected path may have been rewritten.
-            return { ok: true, saved: { record: recordFrom(answer.data.record) } };
+            // The other two members are the half the tab cannot see for itself: which files moved
+            // into the folder, and which of the ones it asked to remove were there.
+            return {
+                ok: true,
+                saved: {
+                    record: recordFrom(answer.data.record),
+                    collected: answer.data.collected,
+                    removed: answer.data.removed,
+                },
+            };
         },
 
         close: (token) => {

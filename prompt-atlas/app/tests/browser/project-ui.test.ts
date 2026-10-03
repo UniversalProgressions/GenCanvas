@@ -18,6 +18,7 @@ import type {
     ProjectFailure,
     ProjectSaveRequest,
     ProjectSource,
+    SavedProject,
 } from '../../src/lib/project-source';
 
 /**
@@ -85,9 +86,15 @@ function projectWith(nodeId: string): OpenedProject {
 }
 
 type OpenAnswer = { ok: true; project: OpenedProject } | ProjectFailure;
-type SaveAnswer =
-    | { ok: true; saved: { record: AtlasProjectRecord } }
-    | ProjectFailure;
+type SaveAnswer = { ok: true; saved: SavedProject } | ProjectFailure;
+
+/** What a save answers with when it collected nothing and removed nothing. */
+function saved(
+    record: AtlasProjectRecord,
+    overrides: Partial<SavedProject> = {},
+): SavedProject {
+    return { record, collected: [], removed: [], ...overrides };
+}
 
 interface Script {
     open?: (path: string, signal?: AbortSignal) => OpenAnswer | Promise<OpenAnswer>;
@@ -121,7 +128,7 @@ function scripted(script: Script = {}) {
         async save(_token, next, request) {
             calls.saves.push({ record: next, request });
             if (script.save) return script.save(request);
-            return { ok: true, saved: { record: { ...next, savedAt: 'later' } } };
+            return { ok: true, saved: saved({ ...next, savedAt: 'later' }) };
         },
         close(token) {
             calls.closes.push(token);
@@ -322,7 +329,7 @@ describe('a save', () => {
             open: () => ({ ok: true, project: projectWith('n_1') }),
             save: async () => {
                 await held;
-                return { ok: true, saved: { record: record() } };
+                return { ok: true, saved: saved(record()) };
             },
         });
         mountShell(source);
@@ -357,7 +364,7 @@ describe('a save', () => {
                         message: '/proj/proj.atlas.json',
                     };
                 }
-                return { ok: true, saved: { record: record() } };
+                return { ok: true, saved: saved(record()) };
             },
         });
         mountShell(source);

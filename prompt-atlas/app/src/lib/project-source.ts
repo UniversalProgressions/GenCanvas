@@ -48,7 +48,15 @@ export interface OpenedImage {
 export interface ProjectFile {
     path: string;
     size: number;
-    mtime: number;
+    /**
+     * Modification time on disk.
+     *
+     * Optional although the route always sends it, because the app builds entries of its own when a
+     * save adds a file: the record has the size of what was written, and not always an `mtime`.
+     * Nothing decides anything on it — the listing is compared by path — so an absent one is
+     * unknown rather than zero.
+     */
+    mtime?: number | undefined;
 }
 
 export interface OpenedProject {
@@ -114,6 +122,21 @@ export interface ProjectSaveRequest {
     /** The `savedAt` of the record this tab last read or wrote. Empty for a project never saved. */
     savedAt: string;
     /**
+     * Copy every asset whose `path` is absolute into the folder, and rewrite it to be relative.
+     *
+     * A flag rather than a list, because the server can see which assets those are for itself: the
+     * tab would only be repeating the record back. Nothing crosses the wire either way — the files
+     * are already on disk.
+     */
+    collect?: boolean | undefined;
+    /**
+     * The files to delete, named exactly as the panel showed them.
+     *
+     * A list rather than a `prune` flag, so that what is deleted is what the user ticked. The server
+     * bounds it to `assets/`, and deletes nothing the record being written still refers to.
+     */
+    removeAssets?: string[] | undefined;
+    /**
      * Write over a file that changed on disk anyway.
      *
      * Only ever set after the user was told the file had changed and chose this tab's version over
@@ -123,9 +146,22 @@ export interface ProjectSaveRequest {
     force?: boolean | undefined;
 }
 
+/** An asset a save copied into the folder, and where it came from. */
+export interface CollectedAsset {
+    hash: string;
+    /** Absolute, and outside the folder — the file it was copied from. */
+    from: string;
+    /** Relative to the root, inside `assets/` — the file it is now. */
+    path: string;
+}
+
 export interface SavedProject {
     /** The record as written: a different `root`, a fresh `savedAt`, collected paths rewritten. */
     record: AtlasProjectRecord;
+    /** The files `collect` copied in, so the tab does not have to assume it happened. */
+    collected: CollectedAsset[];
+    /** Only the removal paths that were really there; the caller asked for the rest. */
+    removed: string[];
 }
 
 /**

@@ -219,6 +219,65 @@ describe('the project calls', () => {
         ).toBe('renamed');
     });
 
+    test('collects a linked file, and deletes the file it was told to', async () => {
+        const { root, file } = await projectFolder();
+        const opened = await source.open(file);
+        if (!opened.ok) throw new Error('open failed');
+
+        // A real render, linked from outside the folder — the state `collect` exists for. Its bytes
+        // stay where they are; nothing about it crosses the wire.
+        const name = 'Anima_00001_.png';
+        const raw = await readFile(join(BATCH, name));
+        const bytes = new Uint8Array(raw.byteLength);
+        bytes.set(raw);
+
+        const outside = {
+            hash: await hashBytes(bytes),
+            name,
+            size: bytes.byteLength,
+            path: join(BATCH, name),
+        };
+
+        // A file the record does not name, so the removal list is something the user could have
+        // ticked in the panel: `left-over.png` is not in the record's assets either, which is what
+        // makes it an orphan rather than a live file the save would refuse to delete.
+        await mkdir(join(root, 'assets'), { recursive: true });
+        await writeFile(join(root, 'assets', 'left-over.png'), 'x');
+
+        const saved = await source.save(
+            opened.project.token,
+            {
+                ...opened.project.record,
+                assets: [{ ...outside, mtime: 1 }],
+                nodes: [{ id: 'n_1', x: 0, y: 0, images: [outside.hash] }],
+            },
+            {
+                savedAt: opened.project.record.savedAt,
+                collect: true,
+                removeAssets: ['assets/left-over.png'],
+            },
+        );
+        if (!saved.ok) throw new Error(`save failed: ${saved.message}`);
+
+        // The two members the tab cannot see for itself, which is why the route sends them: what
+        // moved into the folder, and which of the paths it asked to remove were really there.
+        expect(saved.saved.collected.map((one) => one.from)).toEqual([
+            outside.path,
+        ]);
+        expect(saved.saved.removed).toEqual(['assets/left-over.png']);
+
+        // And the record says where the copy went, relative to the root.
+        const collected = saved.saved.record.assets.find(
+            (asset) => asset.hash === outside.hash,
+        );
+        expect(collected?.path?.startsWith('assets/')).toBe(true);
+        expect(
+            await readFile(join(root, collected?.path ?? ''), 'utf8').catch(
+                () => 'missing',
+            ),
+        ).not.toBe('missing');
+    });
+
     test('says which image the server would not take, and why', async () => {
         const { file } = await projectFolder();
         const opened = await source.open(file);

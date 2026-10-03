@@ -12,6 +12,7 @@ import type {
     PendingUpload,
     ProjectFailure,
     ProjectFailureCode,
+    ProjectFile,
     ProjectSource,
 } from './project-source';
 
@@ -37,16 +38,29 @@ export interface OpenProject {
     path: string;
     /** The record as the server last wrote or read it: the baseline the next save sends. */
     record: AtlasProjectRecord;
+    /**
+     * What was in `assets/` when the project was opened, kept live by the saves since.
+     *
+     * A listing rather than a count: the housekeeping panel's orphan question is "which of these
+     * files does the record not name", which the record alone cannot answer — it only ever names
+     * the files it wants. Stat only, so `open` can afford it, and compared by path, so a file
+     * renamed by hand is an orphan rather than an invisible half-problem.
+     */
+    files: ProjectFile[];
     /** Another tab already had this folder open when this one opened it. */
     alreadyOpen: boolean;
 }
 
-/** The part of a save the canvas does not decide: what the tab knows about the file it writes over. */
+/** The part of a save the canvas does not decide. */
 export interface SaveOptions {
     /**
      * Write over a file that changed on disk, after the user was told and chose this tab's version.
      */
     force?: boolean | undefined;
+    /** Copy every asset that lives outside the folder into it, and rewrite its path. */
+    collect?: boolean | undefined;
+    /** Files to delete, named exactly as the panel showed them. */
+    removeAssets?: string[] | undefined;
 }
 
 export interface Busy {
@@ -153,6 +167,34 @@ export function projectFailureKey(code: ProjectFailureCode): MessageKey {
         : FAILURE_KEYS[code];
 }
 
+/**
+ * The listing, a save later: what it deleted is gone, and what it wrote is there.
+ *
+ * This is what the save's `collected` and `removed` are for. Without it, every file a save wrote
+ * would be *absent* from the folder as far as anything asking the listing afterwards could tell —
+ * the panel would offer a file it had just written for deletion, and call the record's own new paths
+ * missing. `added` is built by the caller, from values it is holding: the size of the bytes that were
+ * uploaded, or the size the record already had for a file that was only copied.
+ *
+ * A save that failed after uploading has no entry here, and its files are genuinely unreferenced —
+ * but nothing in this session knows about them, so they stay invisible until the next open. That is
+ * the one place the listing is a snapshot rather than the truth, and it is the price of not reading
+ * the folder again after every call.
+ */
+function listingAfter(
+    files: ProjectFile[],
+    added: ProjectFile[],
+    removed: string[],
+): ProjectFile[] {
+    const gone = new Set(removed);
+    const kept = files.filter((file) => !gone.has(file.path));
+    const known = new Set(kept.map((file) => file.path));
+
+    // A file the listing already has is not added twice: the same bytes under the same name are one
+    // file, and the save's upload skipped writing it rather than writing it again.
+    return [...kept, ...added.filter((file) => !known.has(file.path))];
+}
+
 export function projectSession(
     source: ProjectSource,
     budgets: Budgets = {
@@ -248,6 +290,7 @@ export function projectSession(
                     token: answer.project.token,
                     path,
                     record: answer.project.record,
+                    files: answer.project.files,
                     alreadyOpen: answer.project.alreadyOpen,
                 };
                 progressed('open', 1, 1);
@@ -277,6 +320,8 @@ export function projectSession(
             try {
                 let next = record;
                 let done = 0;
+                /** The files this save writes, which the listing has to be told about. */
+                const added: ProjectFile[] = [];
 
                 for (const upload of pending) {
                     const written = await source.upload(
@@ -307,6 +352,11 @@ export function projectSession(
                             path: written.path,
                             mtime: written.mtime,
                         });
+                        added.push({
+                            path: written.path,
+                            size: upload.file.size,
+                            mtime: written.mtime,
+                        });
                     }
 
                     done += 1;
@@ -319,6 +369,8 @@ export function projectSession(
                     {
                         savedAt: current.record.savedAt,
                         force: options?.force,
+                        collect: options?.collect,
+                        removeAssets: options?.removeAssets,
                     },
                     run.signal,
                 );
@@ -327,12 +379,34 @@ export function projectSession(
                     return false;
                 }
 
+                // A collected file ends up in the record like any other, and its size is the size
+                // the record already had: the bytes were copied, not changed.
+                for (const copy of saved.saved.collected) {
+                    const asset = next.assets.find(
+                        (candidate) => candidate.hash === copy.hash,
+                    );
+                    if (asset === undefined) continue;
+                    added.push({
+                        path: copy.path,
+                        size: asset.size,
+                        mtime: asset.mtime,
+                    });
+                }
+
                 // The record as written is the next save's baseline: its `savedAt` is the server's,
                 // and a collected path may have been rewritten.
                 project = {
                     token: current.token,
                     path: current.path,
                     record: saved.saved.record,
+                    // And the listing is brought forward rather than left as it was, which is what
+                    // keeps the panel from offering to delete a file this save just wrote — or
+                    // calling the record's own new paths missing from the folder.
+                    files: listingAfter(
+                        current.files,
+                        added,
+                        saved.saved.removed,
+                    ),
                     alreadyOpen: current.alreadyOpen,
                 };
                 progressed('save', total, total);

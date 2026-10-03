@@ -7,6 +7,7 @@ import {
 } from 'prompt-atlas-shared';
 import { projectSession } from '../../src/lib/project-session.svelte';
 import type {
+    CollectedAsset,
     OpenedProject,
     PendingUpload,
     ProjectFailure,
@@ -95,6 +96,9 @@ function fake(options: {
     >;
     /** A promise rather than an answer, so a test can hold one call open and look at the session. */
     upload?: (hash: string) => UploadResult | Promise<UploadResult>;
+    /** What the server says it copied into the folder, and which paths it deleted. */
+    collected?: CollectedAsset[];
+    removed?: string[];
 } = {}): Fake {
     const calls: string[] = [];
     const requests: ProjectSaveRequest[] = [];
@@ -115,7 +119,14 @@ function fake(options: {
         async save(token, next, request) {
             calls.push('save');
             requests.push(request);
-            return { ok: true, saved: { record: { ...next, savedAt: 'later' } } };
+            return {
+                ok: true,
+                saved: {
+                    record: { ...next, savedAt: 'later' },
+                    collected: options.collected ?? [],
+                    removed: options.removed ?? [],
+                },
+            };
         },
         close(token) {
             calls.push(`close ${token}`);
@@ -315,6 +326,85 @@ describe('the project session', () => {
         expect(source.requests.map((request) => request.savedAt)).toEqual([
             '2026-10-02T09:00:00.000Z',
             'later',
+        ]);
+    });
+
+    test('a save carries what the panel asked for', async () => {
+        const source = fake();
+        const session = projectSession(source, STEADY);
+        await session.open('/proj');
+
+        await session.save(record(), [], {
+            collect: true,
+            removeAssets: ['assets/left-over.png'],
+        });
+        await session.save(record(), []);
+
+        // The list is the exact paths the panel showed, and the flag is the toggle beside them —
+        // neither is inferred on this side, which is why both are simply passed on.
+        expect(source.requests[0]?.collect).toBe(true);
+        expect(source.requests[0]?.removeAssets).toEqual([
+            'assets/left-over.png',
+        ]);
+        expect(source.requests[1]?.collect).toBeUndefined();
+        expect(source.requests[1]?.removeAssets).toBeUndefined();
+    });
+
+    test('the listing learns what a save wrote, and forgets what it deleted', async () => {
+        const source = fake({
+            open: async () => ({
+                ok: true,
+                project: opened({
+                    files: [{ path: 'assets/old.png', size: 3, mtime: 1 }],
+                }),
+            }),
+            removed: ['assets/old.png'],
+        });
+        const session = projectSession(source, STEADY);
+        await session.open('/proj');
+
+        await session.save(record(), [pending(HASH)]);
+
+        // Both halves matter, and each is a bug on its own: without the deletion the panel keeps
+        // offering a file that is gone, and without the upload it offers the file the save just
+        // wrote — and calls the record's own new path missing from the folder.
+        expect(session.project?.files).toEqual([
+            { path: 'assets/aa.png', size: 1, mtime: 7 },
+        ]);
+    });
+
+    test('a collected file joins the listing under the name the record gave it', async () => {
+        const source = fake({
+            collected: [
+                {
+                    hash: HASH,
+                    from: '/renders/a.png',
+                    path: 'assets/a-aaaaaaaa.png',
+                },
+            ],
+        });
+        const session = projectSession(source, STEADY);
+        await session.open('/proj');
+
+        await session.save(
+            record({
+                assets: [
+                    {
+                        hash: HASH,
+                        name: 'a.png',
+                        size: 12,
+                        path: '/renders/a.png',
+                        mtime: 5,
+                    },
+                ],
+            }),
+            [],
+        );
+
+        // The size and the time come from the record, which is where they already were: the bytes
+        // were copied, not changed, so there is nothing to stat and nothing to guess.
+        expect(session.project?.files).toEqual([
+            { path: 'assets/a-aaaaaaaa.png', size: 12, mtime: 5 },
         ]);
     });
 
