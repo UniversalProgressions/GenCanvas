@@ -18,6 +18,7 @@ the API rather than from blob URLs. **A project can be saved and opened from the
 New, Open… and Save in the header, one field between them, and a row above the canvas that
 says what is running while it runs. **And its files can be tidied**: the four questions about
 what is on disk, answered as a diff, with the copying and the deleting wired into the save.
+**And a reload has somewhere to start from**: what this browser has opened, in `localStorage`.
 
 The model is ready for saving: `AtlasAsset` (`shared/src/atlas/types.ts`) is exactly what a
 project file will store for an image, and everything the browser owns — the object URL, the
@@ -31,8 +32,8 @@ the page now calls all of them. The half that speaks to them is `app/src/lib/api
 everything above it is written against `app/src/lib/project-source.ts` instead, which is what
 keeps the server's types — and Bun's — out of the rest of the app.
 
-424 tests in four lanes, all green: `bun test` (shared, 204), `bun test` (server, 67),
-`bun run test` (app logic, 120) and `bun run test:browser` (33) in `prompt-atlas/app`; or
+442 tests in four lanes, all green: `bun test` (shared, 204), `bun test` (server, 67),
+`bun run test` (app logic, 134) and `bun run test:browser` (37) in `prompt-atlas/app`; or
 `bun run test` and `bun run check` from the root, which run all of them.
 
 ## Next: persistence
@@ -183,11 +184,22 @@ after it moved down by one.
       code, and a batch with two files missing has two of the same code, so Svelte threw
       `each_key_duplicate` and took the canvas with it — fixed in `164698a`. A project with two of
       its images deleted was unopenable, and nothing had a fixture that said so.
-- [ ] **12. Recents, and "save elsewhere"** — a recent list in `localStorage` (the record
-      carries its own `root`, so this works without a server list), and a path field for
-      saving somewhere other than the default root. And the way out of `ROOT_MISSING`: the
-      sentence exists, the second open that would let someone point at the project's new
-      location does not.
+- [x] **12. Recents, and "save elsewhere"** — done in `bd3cea5` (the list) and `3df5762` (the way out
+      of `ROOT_MISSING`). The recents are a `localStorage` key in the app, as the design says, and
+      what is stored is the **path that worked** rather than the record's `root`: `open` takes a path,
+      and a folder is not always enough of one — a project file may be named anything, and a folder
+      with no project in it is how a *new* project starts. Capped at eight, keyed by path, read back
+      as input rather than trusted.
+
+      "Save elsewhere" turned out to be a thing to *say* rather than to build. The server is what tells
+      a name from a path, so the app has one field and it takes either; a second action would only be a
+      way for the app to say where a name lands, which it deliberately does not know. What the field
+      does now say, when it is asking for a new project, is which one it is.
+
+      `ROOT_MISSING` got its way out from the server's own rule rather than a new one: a folder someone
+      *points at* decides where a project lives, so the offer is the folder the file is in — and it is
+      **absent** for a bare name, because the folder a name is in is the projects root, which the app
+      cannot spell. A guessed offer would open, or start, a project the user never mentioned.
 
 ## Running the toolbox
 
@@ -271,10 +283,10 @@ the main line; they are ordered by what they cost if left alone.
 
 ## Open questions parked in the design
 
-`prompt-atlas/docs/persistence.md` §12 is the live list. As of now it holds: a way out of
-`ROOT_MISSING` (the sentence exists, the second open that would let someone point at the project's
-new location does not), the size or count that makes a scan warn, and whether the "outside the
-folder" list is shown always or only when asked.
+`prompt-atlas/docs/persistence.md` §12 is the live list, and it is down to one item: the size or
+count that makes a scan warn. Everything else the design promised is built — including "save
+elsewhere", which turned out to be a sentence in the field rather than a second action, and
+`ROOT_MISSING`'s way out, which is the folder the file is in.
 
 ## Deliberately not doing
 

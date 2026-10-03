@@ -57,6 +57,14 @@ folder.
 Default projects root is `~/atlas-projects/`, configurable. Saving a new project
 asks for a **name**, not a path; "save elsewhere" is a separate action.
 
+**Amended 2026-10-03, by building it.** There is one field, and "elsewhere" is the same action with
+an absolute path in it — because the distinction is the *server's*, not the app's: a relative path is
+a name under the projects root, and an absolute one is taken as written. A second field, or a second
+entry to reach it, would only be a way for the app to say where a name lands, which it deliberately
+does not know. What the field *does* say, when it is the one asking for a new project, is that a plain
+name goes where the server keeps projects. That sentence is the whole of "save elsewhere" as a
+feature.
+
 Something has to turn that name into a path, and it is the **server**: a relative `path` in
 `open` is read as a name under the projects root, and that root is what *configurable* means in
 practice — `ATLAS_PROJECTS_ROOT` in its environment. The app cannot do it, because it has no idea
@@ -436,7 +444,7 @@ Measured, that is 29 KB per image against 1.2 KB (§10).
 | Code | The app should |
 | --- | --- |
 | `PROJECT_NOT_OPEN` | ask for a project first |
-| `ROOT_MISSING` | offer to point at the project's new location |
+| `ROOT_MISSING` | offer to point at the project's new location — which is the folder the file is in, and the offer is that folder, because a folder someone **points at** decides where a project lives rather than the record saying where it used to (`fromFolder`). Not offered for a bare name: the folder a name is in is the projects root, which the app does not know |
 | `ALREADY_OPEN` (a flag, not an error) | warn that another tab has the same project |
 | `PROJECT_CHANGED_ON_DISK` | offer overwrite or reload |
 | `NOT_A_PROJECT` | refuse it: not one of our files. The message says what `format` held, so a different tool's JSON is obvious rather than mysterious |
@@ -493,7 +501,6 @@ parts are parsed in the browser instead, from bytes it already has.
 | Decision | |
 | --- | --- |
 | Collected assets live in `root/assets/` | Confirmed 2026-10-02 |
-| Saving asks for a name; default root `~/atlas-projects/`, "save elsewhere" separate | Confirmed |
 | Directory import is recursive, skips hidden, warns past a threshold | Confirmed |
 | `size` + `mtime` are stored as change detectors | Confirmed |
 | The JSON is two-space indented and human-readable | Confirmed |
@@ -512,6 +519,8 @@ parts are parsed in the browser instead, from bytes it already has.
 | Removal is an explicit list of paths, bounded by `root/assets/` | Confirmed |
 | Collect and prune are arguments to `save`, not endpoints | Confirmed |
 | Recent projects live in the browser, not on the server | Confirmed |
+| A recent is the `path` that worked, not the record's `root` | Confirmed 2026-10-03 — `open` takes a path, and a folder is not always one: a project file may be named anything, and a folder with no project in it is how a *new* project starts. Capped at eight, keyed by path, read back as untrusted input |
+| Saving asks for a name; default root `~/atlas-projects/`, "save elsewhere" separate | Confirmed, amended 2026-10-03 — the app has one field and it takes either, since the server is what tells them apart |
 | The server keys open projects by token; `GET /asset` needs none | Confirmed |
 | A tool's routes carry no prefix; the composer names its segment | Confirmed 2026-10-02 |
 | A second tab is warned at open and refused at save — never locked out | Confirmed |
@@ -532,14 +541,11 @@ parts are parsed in the browser instead, from bytes it already has.
 | A save that failed after uploading leaves files this session cannot see | Accepted 2026-10-03 — they are in the listing at the next open; re-reading the folder after every call is not worth it |
 | Overwriting a file that changed on disk is `force` on the save, not a re-sent baseline | Confirmed 2026-10-03 — the tab never read the version that is there, and saying otherwise would be a lie the check is built on |
 | A reload is `open` on the path this tab asked for, and the token it replaces is given back only once the new one succeeds | Confirmed 2026-10-03 — the reverse order would lose the token when a reload fails, and the tab can afford the false `alreadyOpen` that comes with it |
+| The housekeeping panel is opened by a button rather than always on screen | Confirmed 2026-10-03 — it is a chore list, and its four counts are what say whether there is anything to do; its two decisions are arguments to the next save rather than acts of their own |
+| `ROOT_MISSING` offers the folder the file is in, and offers nothing for a bare name | Confirmed 2026-10-03 — a folder someone points at decides where the project lives, which is the server's own rule; the folder a *name* is in is the projects root, which the app does not know |
 
 ## 12. Still open
 
-- `ROOT_MISSING` names the problem but offers no way out: the design's "point at the project's new
-  location" is a second open, and nothing in the shell does that yet. (The two asset codes and their
-  wording are done: `AtlasIssue` has `asset-missing` and `asset-changed`, carrying the path rather
-  than a sentence, and both locales are filled in. `PROJECT_CHANGED_ON_DISK` is done the same way:
-  the refusal's row carries overwrite and reload.)
-- The import threshold (files or bytes) that triggers a warning during a scan.
-- Whether the "outside the folder" list appears by default or only when the user asks
-  about tidiness.
+- The import threshold (files or bytes) that triggers a warning during a scan. Nothing else: the table
+  in §7 is built end to end (diff, panel, and the two arguments a save takes), `ROOT_MISSING` has a
+  way out, and the two questions about the panel were answered by building it — §11 has both.

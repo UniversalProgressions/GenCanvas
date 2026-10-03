@@ -26,6 +26,7 @@ can be picked up again.
 | Issues | Files with no readable parameters, unsupported formats, or a batch that cannot be verified are badged rather than quietly dropped. |
 | Projects | `New`, `Open…` and `Save` in the header. A project is a `*.atlas.json` beside the images it uses; reopening one restores the nodes, the edges, the notes and where the viewport was looking. Images that have no copy beside the file yet travel with the save. |
 | Tidying | `Tidy…` answers four questions about the files behind the canvas — which have no location yet, which live outside the folder, which of `assets/` nothing refers to, and which are recorded but gone — as a live diff. Copying the outside ones in and deleting the unreferenced ones are decisions for the next save, not actions of their own. |
+| Back to it | The projects this browser has opened are offered under the field, so a reload has somewhere to start from. The list lives in the browser rather than on the server, and a project whose folder has moved is offered the folder the file is in. |
 
 Saving and opening are one call in two directions. A **relative** path is a name under the server's
 projects root (`~/atlas-projects/`, or `ATLAS_PROJECTS_ROOT`); an **absolute** one is wherever you
