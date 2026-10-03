@@ -5,7 +5,13 @@
     import { summarizeComparison } from "../canvas/comparison";
     import type { AtlasEdge, AtlasNode } from "../canvas/types";
     import { t } from "../i18n/index.svelte";
-    import { IDENTITY, pan, sameScale, zoomAbout, type Transform } from "./transform";
+    import {
+        IDENTITY,
+        pan,
+        sameScale,
+        zoomAbout,
+        type Transform,
+    } from "./transform";
 
     /**
      * One half of the window: which node it holds, which image of it, and how it is being looked at.
@@ -132,7 +138,9 @@
         event.preventDefault();
         event.stopPropagation();
 
-        const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
+        const box = (
+            event.currentTarget as HTMLElement
+        ).getBoundingClientRect();
         const factor = event.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP;
         const at = { x: event.clientX - box.left, y: event.clientY - box.top };
 
@@ -339,7 +347,8 @@
                     -->
                     <div
                         class="film"
-                        style="transform: translate({slot.transform.x}px, {slot.transform.y}px) scale({slot.transform.scale})"
+                        style="transform: translate({slot.transform.x}px, {slot
+                            .transform.y}px) scale({slot.transform.scale})"
                     >
                         <AssetView {image} fit="contain" />
                     </div>
