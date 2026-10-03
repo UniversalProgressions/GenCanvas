@@ -303,6 +303,18 @@ design's attention went.
       an undeclared 500 falls back to `EdenFetchError<number, unknown>`, so `.value` is
       `unknown` and a caller has to narrow it. There is no shared place to do that narrowing
       yet, and none is needed until there are more callers.
+- [ ] **Four accessibility warnings, on two surfaces.** `svelte-check` reports the same pair for the
+      sidebar's picture (`NodeDetails.svelte`) and for each half of the comparison window
+      (`CompareWindow.svelte`): `noninteractive element cannot have nonnegative tabIndex value`, and
+      "a `<div>` with a pointer or keydown handler must have an ARIA role". Both are focusable `div`s
+      that own a gesture, which is exactly what a role is for — and *which* role is the real question,
+      because none of the candidates fits: `application` is heavy, `img` is wrong for something you
+      pan and zoom. So the warnings are the symptom of an unanswerable question, not of an oversight,
+      and they do not fail anything today.
+
+      **Brought forward by** a screen-reader user meeting a surface with no name for what it is, or by
+      making warnings fail the build — one line in `app/package.json`, and it is what would turn this
+      note into a decision.
 
       **Brought forward by** a second caller that has to narrow an undeclared status — the first one
       being `api/project.ts`, which already does it in one place for everything it calls. The work
@@ -343,10 +355,18 @@ design's attention went.
 
 ## Open questions parked in the design
 
-`prompt-atlas/docs/persistence.md` §12 is the live list, and it is down to one item: the size or
-count that makes a scan warn. Everything else the design promised is built — including "save
-elsewhere", which turned out to be a sentence in the field rather than a second action, and
-`ROOT_MISSING`'s way out, which is the folder the file is in.
+Two documents hold them, and both are short.
+
+`prompt-atlas/docs/persistence.md` §12 is down to one item: the size or count that makes a scan warn.
+Everything else that design promised is built — including "save elsewhere", which turned out to be a
+sentence in the field rather than a second action, and `ROOT_MISSING`'s way out, which is the folder
+the file is in.
+
+`prompt-atlas/docs/comparison.md` §10 has three, all about the window and none of them urgent: which
+edge's note to show when several edges join the same pair of nodes, the absence of a focus trap (what
+makes that safe is written beside it, and it is `Esc` plus the canvas's disabled delete keys), and true
+optical equality — one screen pixel per source pixel — which is not a problem this feature has and is a
+larger decision about what "the same size" even means.
 
 ## Deliberately not doing
 
