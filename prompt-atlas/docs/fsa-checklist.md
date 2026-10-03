@@ -15,9 +15,31 @@ the user in their own Chromium on 2026-10-03, and the save around it worked; §3
 each says what it decides, so that a later change to the code can be checked against an answer rather
 than a guess.
 
-## 1. The drop door — to be measured, and now the only item that decides code
+## 1. The drop door — measured 2026-10-03, and now the only item that decides code
 
-> **2026-10-03: the probe page is not the way to do this any more.** The user dragged a project folder
+**What the probe showed, in the user's Chrome (154.0.8037.97, Windows):** a folder dragged from the file
+manager gives a real handle — `item.kind: file`, `getAsFileSystemHandle: function`,
+`handle: directory`, `name: test` — the drop carries activation (`isActive=true hasBeenActive=true`),
+and the folder it was given was `query readwrite, before asking: granted`. **So the door is
+implementable, and the app's own silence was a bug in the app**: `DropItem` called the member
+`handle()`, with a comment claiming `DataTransferItem` "satisfies this as it stands". It does not, and
+it could not complain — the member is optional, so an item with `kind` and nothing else satisfied the
+type. Every folder drag came back as "cancelled" in silence. Fixed, with a test that fails when the
+name is put back.
+
+Two questions are still open here, and both are one drag each with a **folder the browser has not been
+given yet** (the run above was confounded — its own warning says so): what a *fresh* drop carries, and
+whether the ask still works after an `await` (the second mode). That decides whether the drop door can
+be opened without a prompt of its own, or whether it has to ask — and where in the drop handler.
+
+**And a second bug, found the same way and not yet fixed: two handlers want every drop.** The canvas's
+drop zone sits inside the shell's, and it does not stop propagation, so a dragged *folder* is read as
+pictures first: the user saw "test 不是图片" — a skip row about the folder itself — in both browsers.
+Whose drop a mixed drag is, and whether the canvas should ignore a drag that carries a folder, is a
+rule the design never wrote down; `local-files.md` §4 describes the two doors without saying what
+happens when one drag carries both.
+
+> **2026-10-03: the probe page is not the way to do the rest of this.** The user dragged a project folder
 > onto the app and got a complaint that it "is not an image" — the canvas's own drop handler, which sits
 > *inside* the shell's and does not stop propagation, tried to ingest the folder as pictures. The shell's
 > door then did nothing at all. So the question is no longer "what does the API report" but "which

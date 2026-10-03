@@ -2,15 +2,14 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { fsa } from '../../src/lib/fsa/browser';
 
 /**
- * The picker door, and the one thing about it that a reader of `browser.ts` could not see: what the
- * call *asks the browser for*.
+ * The browser module's two doors, and the two things about them that a reader of `browser.ts` could
+ * not see: what the picker *asks the browser for*, and what the drag item calls its own member.
  *
- * `docs/fsa-checklist.md` §2 owes a browser a run, and this is why it is written down there rather
- * than asserted here — the picker is native, and no driver can click it. But the *argument* it is
- * called with is not native at all, and the omission that made a user answer two prompts instead of
- * one shipped invisibly, because the type of the call had no parameter list: passing
- * `{ mode: 'readwrite' }` was a type error, and dropping it was not. So the argument is pinned here,
- * and the browser is left with the half only it can answer — whether one prompt really is one.
+ * Both were invisible for the same reason, which is the reason this file exists: each is an argument
+ * or a name rather than a behaviour, so every lane stayed green while the app could not save
+ * (`pickFolder` asked for read only) or could not open a dropped folder at all (`acceptDrop` asked
+ * for `handle()`, which no drag item has). `docs/fsa-checklist.md` is where the halves only a browser
+ * can answer live — whether one prompt really is one, and what a real drag carries.
  */
 
 /** A directory as the picker would hand one over: the members `asFolder` looks for, and no more. */
@@ -53,5 +52,43 @@ describe('the picker door', () => {
 
         expect(browser.supported()).toBe(false);
         await expect(browser.pickFolder()).resolves.toBe('cancelled');
+    });
+});
+
+/**
+ * One item a drag carried, as the drag interface really has it.
+ *
+ * `kind` is `'file'` for a folder too, which is the trap the door's own comment names; the member that
+ * answers the question is `getAsFileSystemHandle`. The stub carries exactly that name, so a door that
+ * asks for something else finds nothing — which is what it used to do.
+ */
+function droppedFolder(raw: unknown) {
+    return { kind: 'file', getAsFileSystemHandle: async () => raw };
+}
+
+describe('the drop door', () => {
+    test('finds a dropped folder through the member the item really has', async () => {
+        const picked = await fsa().acceptDrop([
+            droppedFolder(pickedFolder()),
+        ]);
+
+        // Not `'cancelled'`: the whole of this test is the name of the member it asks for, and the
+        // name it used to ask for returned a cancelled pick for every folder, silently.
+        expect(picked).not.toBe('cancelled');
+        if (picked !== 'cancelled') expect(picked.name).toBe('chosen');
+    });
+
+    test('a drag with no folder in it is a cancelled pick, not a failure', async () => {
+        const browser = fsa();
+
+        // The three ways there is no folder: something the drag could not map (`null` is the call's
+        // own answer for that), an item from a browser that has no such call at all, and nothing.
+        await expect(browser.acceptDrop([droppedFolder(null)])).resolves.toBe(
+            'cancelled',
+        );
+        await expect(browser.acceptDrop([{ kind: 'file' }])).resolves.toBe(
+            'cancelled',
+        );
+        await expect(browser.acceptDrop([])).resolves.toBe('cancelled');
     });
 });

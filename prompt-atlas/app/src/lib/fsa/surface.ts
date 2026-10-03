@@ -153,8 +153,15 @@ export type Picked = FolderHandle | 'cancelled';
 /**
  * One item a drag carried.
  *
- * `DataTransferItem` satisfies this as it stands, which is why the surface can take one without
- * naming a DOM type — a `readonly DataTransferItem[]` is a `readonly DropItem[]`.
+ * **The member is named the way the drag interface names it, and that is a correction.** This type
+ * used to call it `handle()`, above a comment claiming that `DataTransferItem` "satisfies this as it
+ * stands". It does not, and it could not complain: the member is *optional*, so an item with `kind`
+ * and no `handle` satisfied the type by having nothing where the app expected a function — and every
+ * drag of a folder came back as "cancelled" in silence. No lane could see it either, because the
+ * browser lane hands `App` a fake `Fsa` and the real `acceptDrop` is reachable only by a real drag.
+ * Found 2026-10-03, by dragging a folder onto the app and then reading the probe: in Chrome the handle
+ * **is** there (`handle: directory`, `name: test`) and the permission is `granted`, so the door was
+ * implementable the whole time and the app was asking for the wrong name.
  */
 export interface DropItem {
     /**
@@ -172,7 +179,7 @@ export interface DropItem {
      * `null` is the call's own answer for something it could not map: a drag from another
      * application, which is a thing a page cannot refuse to receive.
      */
-    handle?(): Promise<unknown>;
+    getAsFileSystemHandle?(): Promise<unknown>;
 }
 
 /** Everything this app does with the File System Access API. */

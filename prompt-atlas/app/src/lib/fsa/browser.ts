@@ -287,9 +287,14 @@ export function fsa(): Fsa {
             // *file* is skipped rather than refused: a file cannot open a project (§5.3), and a drag
             // that carries one file and one folder is not ambiguous about which one is meant.
             for (const item of items) {
-                // A call that is not there, or an item from another application that it cannot map:
-                // both are `undefined` here, and neither is an error to report.
-                const handle = await item.handle?.().catch(() => undefined);
+                // The member's own name — `getAsFileSystemHandle` — and the `?.` is the presence
+                // check: a drag from another application, or a browser that never had this call,
+                // answers `undefined` here. It is also what a *misspelled* member answers, which is
+                // how this loop once returned "cancelled" for every folder in total silence; the
+                // surface's `DropItem` carries that story.
+                const handle = await item
+                    .getAsFileSystemHandle?.()
+                    .catch(() => undefined);
                 const folder = asFolder(handle);
                 if (folder !== undefined) return folderHandle(folder);
             }

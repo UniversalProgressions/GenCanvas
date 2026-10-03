@@ -354,7 +354,9 @@ export function fakeFs(options: { move?: boolean } = {}): FakeFs {
 
             async acceptDrop(items): Promise<Picked> {
                 for (const item of items) {
-                    const handle = await item.handle?.().catch(() => undefined);
+                    const handle = await item
+                        .getAsFileSystemHandle?.()
+                        .catch(() => undefined);
                     if (
                         typeof handle === 'object' &&
                         handle !== null &&

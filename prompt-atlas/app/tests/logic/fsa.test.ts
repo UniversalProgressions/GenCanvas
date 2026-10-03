@@ -164,20 +164,24 @@ describe('a save that does not', () => {
 });
 
 /**
- * The second door — and here, for once, the implementation under test is not the app's.
+ * The second door — and here the implementation under test is the **fake's**, not the app's.
  *
- * `acceptDrop`'s real implementation cannot be reached from a test at all: the items exist only
- * while a drop is being handled, and a drop is a native gesture like the picker. What these three
- * assertions pin is therefore the **contract** — which of the things a drag can carry is a project,
- * what happens to the rest, and which of two folders wins — and each of them is a decision that
- * would otherwise be made by accident in the browser implementation, where nothing would notice.
- * The browser side is checked by hand, in `docs/fsa-checklist.md`, which is the only place it can
- * be checked.
+ * That is deliberate: these assertions pin the **contract** — which of the things a drag can carry is
+ * a project, what happens to the rest, and which of two folders wins — and each is a decision that
+ * would otherwise be made by accident.
+ *
+ * Until 2026-10-03 this comment also claimed that the real `acceptDrop` "cannot be reached from a test
+ * at all", because the items exist only while a drop is being handled. That was wrong twice over: a
+ * drop is a native gesture, but `DropItem` is a **structural** type, so plain objects reach the real
+ * door — and the real door was asking for a member no drag item has (`handle()`, where the interface
+ * is `getAsFileSystemHandle()`), while this file's helper and `fake-fs.ts` both used the same wrong
+ * name. Every lane therefore agreed with the bug, and the browser said nothing. The real door is
+ * tested in `fsa-browser.test.ts` now.
  */
 describe('the second door', () => {
     /** One dragged item, as the platform hands it over. `kind` says "file" for folders too. */
     function drop(handle: unknown): DropItem {
-        return { kind: 'file', handle: async () => handle };
+        return { kind: 'file', getAsFileSystemHandle: async () => handle };
     }
 
     test('a dropped folder is the project, and a dropped file is not', async () => {
@@ -206,7 +210,7 @@ describe('the second door', () => {
             await fake.fs.acceptDrop([
                 {
                     kind: 'file',
-                    handle: async () => {
+                    getAsFileSystemHandle: async () => {
                         throw new Error('the drag has gone');
                     },
                 },
