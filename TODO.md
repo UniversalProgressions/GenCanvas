@@ -23,11 +23,12 @@ dropped `File` — lives in `app/src/lib/canvas/assets.ts`, behind `displayUrl()
 is SHA-256, and the browser and Bun produce identical values for the same bytes.
 
 `prompt-atlas-server` is no longer the Elysia starter: it builds its app in `src/app.ts`
-and listens in `src/index.ts`, so the app can import its type without side effects. It scans a
-directory, serves the bytes behind a hash, writes uploaded bytes into an open project's
-`assets/`, and saves a project's JSON — none of them called by the app yet.
+and listens in `src/index.ts`, so the app can import its type without side effects. **All six
+persistence routes exist** — scan, open, assets, save, close, and the bytes behind a hash — and
+none is called by the app except the two doors it already had. A project can be saved and reopened
+from a script today, but not from the page: that is step 10.
 
-350 tests in four lanes, all green: `bun test` (shared, 204), `bun test` (server, 54),
+361 tests in four lanes, all green: `bun test` (shared, 204), `bun test` (server, 65),
 `bun run test` (app logic, 72) and `bun run test:browser` (20) in `prompt-atlas/app`; or
 `bun run test` and `bun run check` from the root, which run all of them.
 
@@ -122,17 +123,31 @@ after it moved down by one.
       the one mistake here that cannot be undone. Collecting copies through `writeAsset`, so a
       linked file that changed since it was read stays linked rather than being collected under a
       hash it no longer has.
-- [ ] **9. `POST /project/open`** — from a path, by token, returning the record, the
-      digests, the `assets/` listing and the missing/changed states, with `alreadyOpen`
-      and `savedAt` for the multi-tab story. Never let one bad file fail the open. Needs
-      new `AtlasIssue` codes for missing and changed assets, and UI strings for
-      `ROOT_MISSING`, `PROJECT_CHANGED_ON_DISK` and the three refusals above. The tab also sends
-      `POST /project/close` when it goes away — `sendBeacon` on `pagehide` — so a reload does not
-      leave a warning about itself behind.
-- [ ] **10. The housekeeping panel** — the live four-way diff (to upload / outside the
+- [x] **9. `POST /project/open`** — `{path}` → `{token, record, assets, files, alreadyOpen}`, with
+      every asset read, hashed and parsed, so verification falls out of work that had to happen
+      anyway. Each asset comes back `unchanged`, `changed` or `missing`, and none of the three
+      fails the open: the node still belongs on the canvas with a placeholder cover. Three shapes
+      of path — a project file, the folder holding one, or a folder that does not exist yet, the
+      last being a new project, which registers a session and touches no disk. `ROOT_MISSING` is
+      kept for the case it was written for: a file whose recorded folder has gone. A changed
+      asset is registered under **its own** hash, because nothing lives under the recorded one any
+      more, which is why the app must take a cover URL from the digest it was sent.
+
+      Verified by mutation, each check mapped to one test. One of them needed the *test* fixing
+      first: two tests sharing a fixture would have let the registry entry from the first satisfy
+      the second, so the servability check would pass for the wrong reason. The fixture is chosen
+      per test now — a reminder that a module-level table outlives a test and can make a passing
+      assertion mean nothing.
+- [ ] **10. The app saves and opens, by path** — the first caller of any of these routes. Save
+      asks for a name, uploads every asset that has no `path` yet in batches, and writes with the
+      `savedAt` it last saw; open takes a path and rebuilds the canvas from the record rather than
+      regrouping the images. Needs the `AtlasIssue` codes for missing and changed assets, UI
+      strings for `ROOT_MISSING`, `PROJECT_CHANGED_ON_DISK` and the three record refusals,
+      `alreadyOpen` as a notice, and the `close` beacon on `pagehide`.
+- [ ] **11. The housekeeping panel** — the live four-way diff (to upload / outside the
       folder / orphans / missing) built from the listing, with collect and removal wired
       to `save`.
-- [ ] **11. Recents, and "save elsewhere"** — a recent list in `localStorage` (the record
+- [ ] **12. Recents, and "save elsewhere"** — a recent list in `localStorage` (the record
       carries its own `root`, so this works without a server list), and a path field for
       saving somewhere other than the default root.
 
@@ -185,9 +200,7 @@ the main line; they are ordered by what they cost if left alone.
 
 `prompt-atlas/docs/persistence.md` §12 is the live list. As of now it holds: the wording
 for the new issue codes and error strings, the size or count that makes a scan warn, and whether
-the "outside the folder" list is shown always or only when asked, and how a **new** project is
-created — §1 says saving one asks for a name and §8 has no create endpoint, so `open` accepting a
-path that does not exist yet is the reading, and that is step 9's to settle.
+the "outside the folder" list is shown always or only when asked.
 
 ## Deliberately not doing
 

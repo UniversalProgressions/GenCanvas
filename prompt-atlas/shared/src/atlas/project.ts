@@ -17,6 +17,14 @@ import type { AtlasAsset } from './types';
 /** The value the `format` field must carry. An unrelated JSON is refused, not half-read. */
 export const PROJECT_FORMAT = 'prompt-atlas';
 
+/**
+ * The extension a project file carries, and how it is found inside its folder.
+ *
+ * In one place because both sides need it: the server to recognise a project file, and the app to
+ * build a path from the name the user gave.
+ */
+export const PROJECT_SUFFIX = '.atlas.json';
+
 /** The format this code writes. A higher one on disk is refused rather than guessed at. */
 export const PROJECT_VERSION = 1;
 
@@ -66,6 +74,13 @@ export interface AtlasProjectRecord {
    */
   root: string;
   name: string;
+  /**
+   * When this was last written, by the clock of whichever server wrote it.
+   *
+   * **Empty means never written.** A project that has just been created has no time to report,
+   * and an empty string is the one value that cannot be mistaken for a real one — which is what
+   * lets a first save go ahead without a baseline instead of having to invent one.
+   */
   savedAt: string;
   /** Every referenced image, once each. */
   assets: AtlasAsset[];

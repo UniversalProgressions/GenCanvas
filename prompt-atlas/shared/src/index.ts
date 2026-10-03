@@ -51,7 +51,11 @@ export type {
   ParamDifference,
   SkippedFile,
 } from './atlas/types';
-export { PROJECT_FORMAT, PROJECT_VERSION } from './atlas/project';
+export {
+  PROJECT_FORMAT,
+  PROJECT_SUFFIX,
+  PROJECT_VERSION,
+} from './atlas/project';
 export type {
   AtlasProjectRecord,
   ProjectEdge,

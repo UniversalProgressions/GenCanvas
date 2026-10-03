@@ -213,7 +213,9 @@ Server steps:
    through (`server/src/project.ts`) — a file and a request body are both untrusted shapes
    of the same kind, and one reader is what keeps them from drifting apart.
 2. Resolve `root`. If it is gone → "this project's folder is missing", offering to
-   point at its new location.
+   point at its new location. A path that names nothing at all is **not** that case: it is a
+   project with no file yet, which is where §1's "save asks for a name" begins. Opening one
+   registers a session and touches no disk, so the first `save` is what creates the folder.
 3. Resolve each asset: relative → joined onto `root`; absolute → as-is.
 4. **Read + hash + parse** every asset. Parameters are not in the JSON, so the
    file has to be read anyway, and hashing is a by-product at 0.72 ms/image.
@@ -221,6 +223,12 @@ Server steps:
    - **missing** → placeholder cover + issue badge; the node still appears;
    - **changed** (hash ≠ recorded) → parse the new file, badge it as changed;
    - **unchanged** → normal.
+
+   An asset the record gives **no `path`** is `missing` too. It is an image that was dropped and
+   never uploaded, and to the app it is the same situation as a file that has gone: no bytes to
+   show, and something to offer the user. A **changed** asset's bytes are served under *its own*
+   hash rather than the one the record carries — nothing lives under the recorded hash any more —
+   which is why the app takes a cover URL from the digest it was sent and not from the record.
 5. Rebuild nodes from the frozen `nodes[].images`; do not regroup.
 6. Return the graph + digests; the browser renders and covers stream in lazily.
 
@@ -321,7 +329,7 @@ could be taken but never given back would be a leak inside a route that already 
 
 | Endpoint | What it is |
 | --- | --- |
-| `POST /project/open` | `{path}` (a project file, or its folder) → `{token, record, assets: Digest[], files: FileEntry[], states, alreadyOpen}`. It reads and parses every referenced asset, so **verification comes free**, and reports what it found |
+| `POST /project/open` | `{path}` — a project file, the folder holding one, or a folder that does not exist yet — → `{token, record, assets, files, alreadyOpen}`. It reads, hashes and parses every referenced asset, so **verification comes free**, and reports each one as `unchanged`, `changed` or `missing`. A folder with no file in it is a **new** project: opening it registers a session, and creates nothing on disk |
 | `POST /assets` | `{token, files: [{name, hash, bytes}]}`, `bytes` base64 → each written to `assets/<name>-<hash8>.<ext>`, the hash recomputed and checked against the one it was given. Called in batches, so a first save of a hundred images has progress and no 128 MB request body. Every asset gets its own answer, matched back by hash |
 | `POST /project/save` | `{token, record, savedAt, collect?, removeAssets?}` → written atomically; returns `{record, collected, removed}` — the record **as written**, plus the two things the caller could not otherwise see: what was copied in, and which of the files it asked to remove were really there |
 | `POST /project/close` | `{token}` → the token stops working, so the tab that held it can no longer write anywhere. Idempotent, and **never an error**: a page on its way out may send it twice, and a token already given back is the state the caller wanted |
@@ -339,11 +347,11 @@ costs a third more bytes on the wire, which on one machine is nothing.
 inspector stop working until the project is reopened: its heavy sections fetch `/asset/<hash>`
 like any other cover.
 
-Implemented so far: `POST /import/scan`, `GET /asset/<hash>`, `POST /assets` and
-`POST /project/save` — with the record's own shape written down and readable
-(`AtlasProjectRecord`, and `parseRecord` with the three refusals above) and the registry of open
-projects that gives a write somewhere to land. A project can be written, but not yet opened:
-`open` is what is left, and no app code calls any of these routes yet.
+Implemented so far: all six. `POST /project/open`, `POST /assets`, `POST /project/save`,
+`POST /project/close`, `POST /import/scan` and `GET /asset/<hash>` — with the record's own shape
+written down and readable (`AtlasProjectRecord`, and `parseRecord` with its three refusals) and
+the registry of open projects that gives a write somewhere to land. Nothing in the app calls them
+yet beyond the two doors it already uses.
 
 Every path here is a **route path**. The tool serves them under its own segment —
 `/api/atlas` — and the segment lives in the app's client as its base, not on the routes;
@@ -463,6 +471,9 @@ parts are parsed in the browser instead, from bytes it already has.
 | The server stamps `savedAt`; the tab sends the value it last saw as the baseline | Confirmed 2026-10-03 |
 | `save` reports what it collected and removed, so the UI confirms rather than assumes | Confirmed 2026-10-03 — the response is `{record, collected, removed}` |
 | A removal never deletes a path the record being written still references | Confirmed 2026-10-03 |
+| A path that names nothing starts a new project; `open` creates nothing, the first `save` does | Confirmed 2026-10-03 |
+| An asset with no `path` is reported `missing`, like one whose file has gone | Confirmed 2026-10-03 |
+| A changed asset is served under its own hash; the recorded hash stays the identity | Confirmed 2026-10-03 |
 
 ## 12. Still open
 
@@ -470,11 +481,5 @@ parts are parsed in the browser instead, from bytes it already has.
   union needs members), and the UI strings for `ROOT_MISSING` and
   `PROJECT_CHANGED_ON_DISK`.
 - The import threshold (files or bytes) that triggers a warning during a scan.
-- **How a new project is created.** §1 says saving a new project asks for a *name*, and §8 has no
-  create endpoint — so the reading has to be that `open` accepts a path that does not exist yet
-  and registers it, with `save` writing the file afterwards. The save half of that already works:
-  a project with no file is not a conflict, and the folder is made. What is undecided is `open`'s
-  half — whether it creates the folder, whether the path has to be inside the default projects
-  root, and what it reports for a project that has no file yet.
 - Whether the "outside the folder" list appears by default or only when the user asks
   about tidiness.

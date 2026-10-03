@@ -6,6 +6,7 @@ import {
     type UploadResult,
 } from "./asset";
 import { ScanError, scanDirectory } from "./scan";
+import { openProject, type OpenProblem } from "./open";
 import { saveProject, type SaveProblem } from "./save";
 import { closeSession, findSession } from "./sessions";
 
@@ -27,6 +28,21 @@ const SAVE_REFUSALS: Record<SaveProblem, number> = {
     MALFORMED: 422,
     PATH_OUTSIDE_ROOT: 403,
     PROJECT_CHANGED_ON_DISK: 409,
+};
+
+/**
+ * What each way an open can be refused means in HTTP.
+ *
+ * The record's own refusals are `422`, the same answer a bad save body gets. A project whose
+ * folder has gone is `410`: the file is right there, and what it points at is not — the same
+ * distinction `GET /asset/<hash>` draws between a hash never registered and bytes that have since
+ * disappeared, which is also the case the app has a remedy for.
+ */
+const OPEN_REFUSALS: Record<OpenProblem, number> = {
+    NOT_A_PROJECT: 422,
+    VERSION_TOO_NEW: 422,
+    MALFORMED: 422,
+    ROOT_MISSING: 410,
 };
 
 /**
@@ -136,6 +152,31 @@ export const routes = new Elysia().post(
                         bytes: t.String(),
                     }),
                 ),
+            }),
+        },
+    )
+    .post(
+        "/project/open",
+        async ({ body }) => {
+            const opened = await openProject(body.path);
+            if (!opened.ok) {
+                return status(OPEN_REFUSALS[opened.code], {
+                    code: opened.code,
+                    message: opened.message,
+                });
+            }
+
+            // The record, what each of its assets turned out to be, what is in `assets/` right
+            // now, and the token that addresses all of it from here on.
+            return opened.opened;
+        },
+        {
+            body: t.Object({
+                /**
+                 * A project file, the folder holding one, or a folder that does not exist yet —
+                 * which is how a project with no file is started.
+                 */
+                path: t.String(),
             }),
         },
     )
