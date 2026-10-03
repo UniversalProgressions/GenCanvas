@@ -319,6 +319,31 @@ the shorter one silently runs the wrong tool. A `bunfig.toml` in each place clos
 The shape of this is trap 2's shape. Two things nearly identical in name or in version,
 where the tool never tells you which one you got.
 
+## Trap 5: a refusal status typed as `number` costs the caller the whole response
+
+Elysia infers a route's response from what the handler returns, and it can only do that when the
+status is a literal it can narrow. A lookup in a map annotated `Record<SomeProblem, number>` is
+typed `number`, the union collapses, and **Eden then types `.data` as the refusal arm** — so the
+first field a caller reaches for does not exist, and every error after it is about that.
+
+Measured while adding the app's project layer. `OPEN_REFUSALS[opened.code]` in the handler of
+`POST /project/open` produced seven errors in the app, all of the shape "Property 'token' does not
+exist on type '{ code: OpenProblem; message: string }'". The fix is the idiom the app already uses
+for its label maps, and it keeps the literals:
+
+```ts
+const OPEN_REFUSALS = {
+  NOT_A_PROJECT: 422,
+  VERSION_TOO_NEW: 422,
+  MALFORMED: 422,
+  ROOT_MISSING: 410,
+} as const satisfies Record<OpenProblem, number>;
+```
+
+`import/scan` never hit this, and the reason is worth knowing: its status comes from a ternary,
+which is already `413 | 422` — a union of literals. The trap waited for the third route to need a
+status table.
+
 ## What does not become an endpoint
 
 Worth deciding on purpose, because the reflex is to add one:
