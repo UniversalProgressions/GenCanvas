@@ -195,9 +195,18 @@ end up with the halves of different writes renamed over each other", and two tab
 handles to one folder are still two writers — there is no registry to tell them about each other any more
 (§5.4). A constant `name.atlas.json.tmp` would be easier to find and would also be the file two
 concurrent saves write into. So the unique part stays, and discoverability is bought back a different way:
-**the temporary is found by its shape**, `<target>.<anything>.tmp` in the folder's own listing, which is
-what the next open offers the user. A listing is a thing FSA can do; a fixed filename is not required for
-one.
+**the temporary is found by its shape**, `<target>.<anything>.tmp` in the folder's own listing — a listing
+is a thing FSA can do, and a fixed filename is not required for one.
+
+> **Corrected 2026-10-03, while auditing the copy: this paragraph used to end "which is what the next
+> open offers the user", and nothing offers anything.** `openProject` does find them —
+> `OpenedProject.leftovers` is that listing by shape, as promised — and the session carries the list
+> through an open and through a save, and **no interface reads it**. The two strings that would say so,
+> `project.leftover` and `project.action.useLeftover`, are among nineteen `i18n` keys nothing in `src/`
+> refers to. So the recoverable save is recoverable **by hand**, which the end of this section allows for —
+> but it is not offered, and a leftover is invisible in the housekeeping panel too, because that panel
+> lists `assets/` and a leftover sits beside the project file. Left unwired on 2026-10-03 by decision,
+> with the symptom that would change that in `TODO.md`.
 
 **When `move()` is absent** — a browser where the reference is right — step 3 becomes a plain write to the
 target, and the plan degrades to what it was before this was measured: the `.tmp` from step 1 is still

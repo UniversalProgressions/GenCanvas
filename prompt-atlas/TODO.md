@@ -109,6 +109,30 @@ A third came out of the same session, and it is the one that says the most about
   now *has* `move()`, because that is what a browser has. The trap is written up in
   `agent-patterns/svelte.md`.
 
+## Found by auditing the copy, not by using it
+
+Looking for what else named those two project entries turned up **nineteen `i18n` keys that nothing in
+`src/` refers to**. Seventeen are the server era refusing to leave: `import.label`, `import.placeholder`,
+`import.button`, `project.field.name/path/go/newHint`, `project.action.new`, `project.action.folder`,
+`project.error.rootMissing/requestFailed/unreachable/bodyTooLarge/notOpen`, `project.alreadyOpen`,
+`project.drop`. The other three are not leftovers but **promises with no UI**, and they are the reason
+this is written down rather than deleted:
+
+- `project.leftover` + `project.action.useLeftover` — the half-written save is *found* (`openProject`
+  lists the folder for `<target>.<token>.tmp` by shape) and carried by the session, and never shown.
+  §5.1's "the next open offers it" was the design's sentence rather than the code's, and it is corrected
+  in place now. **The symptom that would bring this forward: a `.tmp` left in the folder by a failed
+  save, with the app saying nothing about it** — which is what the first real failed save left behind
+  (2026-10-03), and the housekeeping panel cannot see it either, because that panel lists `assets/` and a
+  leftover sits beside the project file;
+- `project.notice.notAtomic` — `writeDocument` reports `atomic` on every save and no interface reads it,
+  so a browser without `move()` saves through the downgrade in silence. **The symptom that would bring
+  this forward: a save on such a browser, believed to be atomic when it was not** — quieter than the one
+  above, since the data lands either way.
+
+Decided 2026-10-03: write them down, wire nothing. Both need a shape — a sentence? a button? — and the
+only thing hurting today is a document that said the work was already done.
+
 ## The cutover, in six stages
 
 Each stage ends green: `bun run check` exit 0 and every lane passing. A stage is one commit, or a few,

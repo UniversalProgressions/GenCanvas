@@ -75,8 +75,12 @@ export interface WriteResult {
      * Whether the file reached the target by a rename.
      *
      * Reported rather than kept private because it is the difference between the promise and the
-     * fallback, and a fact the app can say out loud once — in the save's own notice and in a test —
-     * instead of an assumption someone makes later from a version number.
+     * fallback, and a fact the app ought to say out loud once — in the save's own notice and in a test.
+     *
+     * **On 2026-10-03 it is reported and read by nobody.** The notice this comment means is
+     * `project.notice.notAtomic`, and no interface refers to that string; `TODO.md` has the count and the
+     * symptom that would wire it. The value is still worth returning: it is what a notice, or a test,
+     * reads instead of inferring the path from a browser version.
      */
     atomic: boolean;
     code?: WriteProblem | undefined;

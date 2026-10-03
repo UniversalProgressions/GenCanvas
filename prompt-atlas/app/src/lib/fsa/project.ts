@@ -188,7 +188,8 @@ export type SaveResult =
           record: AtlasProjectRecord;
           /** Only the paths that were there to delete; the caller asked for the rest. */
           removed: string[];
-          /** Whether the document reached the target by a rename (§5.1). Said out loud, once. */
+          /** Whether the document reached the target by a rename (§5.1). Reported, and read by nobody
+           * yet — `TODO.md` has the count and the symptom. */
           atomic: boolean;
           /** The project file's `lastModified` now, which is the next save's baseline. */
           stamp: number;
