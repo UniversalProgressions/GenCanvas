@@ -72,8 +72,7 @@ export function recordFromGraph(
         ...previous,
         assets: [...known.values()].filter((asset) =>
             referenced.has(asset.hash),
-        ),
-        nodes,
+        ),        nodes,
         edges: graph.edges.map((edge) => ({
             id: edge.id,
             source: edge.source,
@@ -82,6 +81,40 @@ export function recordFromGraph(
         })),
         viewport: graph.viewport,
     };
+}
+
+/**
+ * The record with one asset's home written into it.
+ *
+ * Called after each upload, and it is the whole reason a second save is cheap: `path` being there is
+ * what "this image is on disk" means, so a record that omits it — even though the bytes were just
+ * written — looks exactly like an image that has never been uploaded, and the next save sends it
+ * again. The entry is added when the image is new to the table, which happens the first time a
+ * dropped image is written anywhere.
+ */
+export function withWritten(
+    record: AtlasProjectRecord,
+    written: {
+        hash: string;
+        name: string;
+        size: number;
+        path: string;
+        mtime: number;
+    },
+): AtlasProjectRecord {
+    const known = record.assets.some((asset) => asset.hash === written.hash);
+
+    // Only the location is written into an entry that already exists: the rest of it — the original
+    // name, the size the record was given — is not this call's to change.
+    const assets = known
+        ? record.assets.map((asset) =>
+              asset.hash === written.hash
+                  ? { ...asset, path: written.path, mtime: written.mtime }
+                  : asset,
+          )
+        : [...record.assets, written];
+
+    return { ...record, assets };
 }
 
 /** A record's nodes and edges, as the canvas holds them. */

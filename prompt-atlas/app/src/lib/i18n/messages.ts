@@ -15,6 +15,20 @@ const zh = {
   'import.error.refused': '服务器拒绝了这次导入',
   'import.error.unreachable': '连不上后端 —— 它可能在运行吗？',
   'import.error.aborted': '这次导入被停掉了',
+  'project.error.notAProject': '这不是一个 Prompt Atlas 项目文件',
+  'project.error.versionTooNew': '这个项目由更新版本的工具写下，本版本读不了',
+  'project.error.malformed': '项目文件里有字段形状不对',
+  'project.error.rootMissing': '项目记录的文件夹已经不在那个位置了',
+  'project.error.pathOutsideRoot': '要删除的路径在项目文件夹之外',
+  'project.error.changedOnDisk': '磁盘上的文件已经不是这个标签页读到的那份',
+  'project.error.notAnImage': '服务器不收这个文件 —— 它不是图片',
+  'project.error.hashMismatch': '这些字节和它们带来的哈希对不上',
+  'project.error.bodyTooLarge': '这个文件超过了服务器肯收的大小',
+  'project.error.notOpen': '这个标签页手上没有打开的项目',
+  'project.error.requestFailed': '这次请求失败了',
+  'project.error.unreachable': '连不上后端 —— 它可能在运行吗？',
+  'project.notice.stopped': '已停止',
+  'project.notice.timedOut': '等得太久，已经放弃',
   'notice.dismiss': '知道了',
 
   'canvas.drop': '把图片拖到这里',
@@ -108,6 +122,28 @@ const en: Record<MessageKey, string> = {
   'import.error.refused': 'The server refused the import',
   'import.error.unreachable': 'No answer from the backend — is it running?',
   'import.error.aborted': 'That import was stopped',
+  'project.error.notAProject': 'That is not a Prompt Atlas project',
+  'project.error.versionTooNew':
+    'That project was written by a newer version of this tool',
+  'project.error.malformed': 'That project file has a field of the wrong shape',
+  'project.error.rootMissing':
+    'The folder this project records is not there any more',
+  'project.error.pathOutsideRoot':
+    'A path to delete was outside the project folder',
+  'project.error.changedOnDisk':
+    'The file on disk is not the one this tab read',
+  'project.error.notAnImage':
+    'The server would not take that file — it is not an image',
+  'project.error.hashMismatch':
+    'Those bytes do not match the hash they came with',
+  'project.error.bodyTooLarge':
+    'That file is larger than the server will take',
+  'project.error.notOpen': 'This tab has no project open',
+  'project.error.requestFailed': 'That request failed',
+  'project.error.unreachable':
+    'No answer from the backend — is it running?',
+  'project.notice.stopped': 'Stopped',
+  'project.notice.timedOut': 'Gave up waiting',
   'notice.dismiss': 'Got it',
 
   'canvas.drop': 'Drop images here',
