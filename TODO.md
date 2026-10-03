@@ -24,10 +24,10 @@ is SHA-256, and the browser and Bun produce identical values for the same bytes.
 
 `prompt-atlas-server` is no longer the Elysia starter: it builds its app in `src/app.ts`
 and listens in `src/index.ts`, so the app can import its type without side effects. It scans a
-directory, serves the bytes behind a hash, and writes uploaded bytes into an open project's
-`assets/` — the last of those with no caller yet.
+directory, serves the bytes behind a hash, writes uploaded bytes into an open project's
+`assets/`, and saves a project's JSON — none of them called by the app yet.
 
-339 tests in four lanes, all green: `bun test` (shared, 204), `bun test` (server, 43),
+350 tests in four lanes, all green: `bun test` (shared, 204), `bun test` (server, 54),
 `bun run test` (app logic, 72) and `bun run test:browser` (20) in `prompt-atlas/app`; or
 `bun run test` and `bun run check` from the root, which run all of them.
 
@@ -102,12 +102,26 @@ after it moved down by one.
       which closes the oldest known gap below. The size cap is per image and refuses before the
       write, and writing registers the bytes as servable — without which a save would break the
       inspector until the project was reopened.
-- [ ] **8. `POST /project/save`** — `{token, record, savedAt, collect?, removeAssets?}`,
-      written atomically (temp file then rename), with `collect` and `removeAssets`, and
-      reporting what it copied and removed so the UI can confirm rather than assume. The
-      record goes through `parseRecord` here as well — a request body is no more trustworthy
-      than a file — and the record's `root` is not what decides where it lands: the token
-      does. Deliberately deferred until now: it belongs where something exercises it.
+- [x] **8. `POST /project/save`** — `{token, record, savedAt, collect?, removeAssets?}` →
+      `{record, collected, removed}`, written atomically through the same temp-file-and-rename a
+      written image gets. The record goes through `parseRecord` here too — a request body is no
+      more trustworthy than a file — and **the token, not the record, decides where it lands**:
+      the root the tab sent is overwritten, so the reply carries the truth. `savedAt` is stamped
+      by the server and compared for *equality* against the file on disk; any difference is a file
+      this tab did not open, and a file that will not parse counts as one, because it is not what
+      the tab expects either. A project with no file yet is not a conflict — a first save needs no
+      baseline — which is also the half of "how a new project is created" that already works.
+
+      The order inside a save is deliberate: everything refusable is refused before anything is
+      written, the JSON is written **before** the deletions (a file the record no longer names is
+      only untidy, while a file still named by the record cannot be recovered), and collect runs
+      before the JSON because the JSON is what records where the copies went. A removal list is
+      bounded to `assets/` — the trailing separator matters, or `assets-old` would pass — and a
+      path the record still references is never deleted: the app's list comes from its diff of
+      *unreferenced* files, so a path in both means the two disagree, and deleting a live asset is
+      the one mistake here that cannot be undone. Collecting copies through `writeAsset`, so a
+      linked file that changed since it was read stays linked rather than being collected under a
+      hash it no longer has.
 - [ ] **9. `POST /project/open`** — from a path, by token, returning the record, the
       digests, the `assets/` listing and the missing/changed states, with `alreadyOpen`
       and `savedAt` for the multi-tab story. Never let one bad file fail the open. Needs
@@ -171,7 +185,9 @@ the main line; they are ordered by what they cost if left alone.
 
 `prompt-atlas/docs/persistence.md` §12 is the live list. As of now it holds: the wording
 for the new issue codes and error strings, the size or count that makes a scan warn, and whether
-the "outside the folder" list is shown always or only when asked.
+the "outside the folder" list is shown always or only when asked, and how a **new** project is
+created — §1 says saving one asks for a name and §8 has no create endpoint, so `open` accepting a
+path that does not exist yet is the reading, and that is step 9's to settle.
 
 ## Deliberately not doing
 

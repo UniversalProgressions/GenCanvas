@@ -6,10 +6,28 @@ import {
     type UploadResult,
 } from "./asset";
 import { ScanError, scanDirectory } from "./scan";
+import { saveProject, type SaveProblem } from "./save";
 import { closeSession, findSession } from "./sessions";
 
 /** The largest single image this server will take. */
 const MAX_UPLOAD_BYTES = 32 * 1024 * 1024;
+
+/**
+ * What each way a save can be refused means in HTTP.
+ *
+ * The record's own refusals are `422`: the request is understood and its content is not usable,
+ * which is the same answer a bad scan body gets. A removal list that left `assets/` is `403` —
+ * the request asked for something the server will not do at all, rather than something it tried
+ * and could not. And a file that has changed under the tab is `409`, like a token with no project
+ * behind it: the request is fine, the state is not what the caller thinks it is.
+ */
+const SAVE_REFUSALS: Record<SaveProblem, number> = {
+    NOT_A_PROJECT: 422,
+    VERSION_TOO_NEW: 422,
+    MALFORMED: 422,
+    PATH_OUTSIDE_ROOT: 403,
+    PROJECT_CHANGED_ON_DISK: 409,
+};
 
 /**
  * The bytes of one uploaded file.
@@ -118,6 +136,50 @@ export const routes = new Elysia().post(
                         bytes: t.String(),
                     }),
                 ),
+            }),
+        },
+    )
+    .post(
+        "/project/save",
+        async ({ body }) => {
+            const session = findSession(body.token);
+            if (session === undefined) {
+                return status(409, {
+                    code: "PROJECT_NOT_OPEN",
+                    message: "no project is open for this token",
+                });
+            }
+
+            const saved = await saveProject(session, body);
+            if (!saved.ok) {
+                return status(SAVE_REFUSALS[saved.code], {
+                    code: saved.code,
+                    message: saved.message,
+                });
+            }
+
+            // The record as written, plus the two things the caller cannot see for itself: what
+            // was copied into the folder, and which of the files it asked to remove were there.
+            return saved;
+        },
+        {
+            body: t.Object({
+                /** Handed out by `open`. It is what decides which file this lands in. */
+                token: t.String(),
+                /**
+                 * The record to write.
+                 *
+                 * `t.Unknown()` on purpose: a schema here would refuse a record from a later
+                 * version before anything could say why. The reader `open` puts a file through is
+                 * what checks this, and it names the field that is wrong.
+                 */
+                record: t.Unknown(),
+                /** The `savedAt` this tab last saw. Absent only for a project never saved. */
+                savedAt: t.Optional(t.String()),
+                /** Copy every asset that lives outside the folder into it. */
+                collect: t.Optional(t.Boolean()),
+                /** The exact paths the user confirmed for deletion, as the app showed them. */
+                removeAssets: t.Optional(t.Array(t.String())),
             }),
         },
     )

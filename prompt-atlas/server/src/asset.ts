@@ -1,6 +1,7 @@
-import { mkdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, stat } from "node:fs/promises";
 import { basename, extname, join } from "node:path";
 import { hashBytes, isImageFileName } from "prompt-atlas-shared";
+import { writeAtomically } from "./atomic";
 import { assetPath, rememberAsset } from "./registry";
 
 export type AssetLookup =
@@ -29,8 +30,13 @@ export type AssetWrite =
     | { ok: true; path: string; size: number; mtime: number }
     | { ok: false; code: "NOT_AN_IMAGE" | "HASH_MISMATCH" };
 
-/** The subfolder every collected image lives in — and the only one pruning may touch. */
-const ASSETS_DIR = "assets";
+/**
+ * The subfolder every collected image lives in — and the only one pruning may touch.
+ *
+ * Exported because deleting files is the one thing `save` does that cannot be undone, and the
+ * check that keeps a removal list inside this folder has to use the same string as the writes do.
+ */
+export const ASSETS_DIR = "assets";
 
 /**
  * Write uploaded bytes into a project's `assets/`, and say where they landed.
@@ -88,25 +94,6 @@ export async function writeAsset(
         // make every written asset look changed the moment it was written.
         mtime: Math.round(info.mtimeMs),
     };
-}
-
-/**
- * A temp file and a rename, the rule the project file gets for the same reason: a partly
- * written image is not a smaller image, it is a corrupt one whose name claims a hash it does
- * not have. The suffix is unique so two uploads of one asset cannot collide.
- */
-async function writeAtomically(
-    target: string,
-    bytes: Uint8Array<ArrayBuffer>,
-): Promise<void> {
-    const temporary = `${target}.${crypto.randomUUID()}.part`;
-    try {
-        await writeFile(temporary, bytes);
-        await rename(temporary, target);
-    } catch (error) {
-        await rm(temporary, { force: true });
-        throw error;
-    }
 }
 
 /** `render-0001.png` and `71c480df…` → `render-0001-71c480df.png`. */

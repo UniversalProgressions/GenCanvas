@@ -257,9 +257,15 @@ The same project in two tabs is not prevented, it is *surfaced*, in two layers:
   UI offers overwrite or reload. This is the layer that prevents lost work, and it also
   catches edits made outside the app — a text editor, or a sync client.
 
-A tab that closes gives its token back with `POST /project/close`, sent by `sendBeacon` on
-`pagehide` — not `beforeunload`, which does not fire reliably once a page is being kept for
-back/forward navigation. Best effort in both directions: a tab that crashes never sends it, and a
+  The comparison is *equality*, not order: any file whose `savedAt` differs from the one the tab
+  sent is a file that tab did not open. A file that cannot be read at all counts as changed for
+  the same reason — it is not what the tab expects, and "overwrite or reload" is still the right
+  pair of choices. A project with no file yet is not a conflict, because there is nothing to lose
+  by writing it, so a first save needs no baseline.
+
+  The new `savedAt` is stamped by the server, not sent by the tab: the tab sends the value it
+  last saw, and the server is the side that compares it next time. The reply carries the record as
+  written, so a tab always ends a save holding the truth.
 request fired while a page is going away is one the browser may drop. What a lost release costs
 is the warning above, which is why the warning is only a warning — and why sending it is worth
 doing at all: a token lives only in the tab that asked for it, so without this **every reload
@@ -293,6 +299,12 @@ paths the UI showed and the user confirmed, with the server refusing anything ou
 `root/assets/`. A `prune: true` flag would leave the server to infer what was meant;
 a list can be checked, logged, and explained.
 
+A second thing bounds a removal, and it is not the list's doing: a path the record being written
+still **references** is not deleted either. The list comes from the app's diff of *unreferenced*
+files, so a path in both means the app and the record disagree — and deleting a live asset is the
+one mistake a save can make that cannot be undone. Nothing is reported for it, because nothing
+happened.
+
 **Collecting is a flag.** `save { collect: true }` copies every absolute-path asset to
 `assets/<name>-<hash8>.<ext>` and rewrites the path to relative. Not one byte crosses
 the wire: the files are already on disk, so the server copies them itself. A hash
@@ -311,7 +323,7 @@ could be taken but never given back would be a leak inside a route that already 
 | --- | --- |
 | `POST /project/open` | `{path}` (a project file, or its folder) → `{token, record, assets: Digest[], files: FileEntry[], states, alreadyOpen}`. It reads and parses every referenced asset, so **verification comes free**, and reports what it found |
 | `POST /assets` | `{token, files: [{name, hash, bytes}]}`, `bytes` base64 → each written to `assets/<name>-<hash8>.<ext>`, the hash recomputed and checked against the one it was given. Called in batches, so a first save of a hundred images has progress and no 128 MB request body. Every asset gets its own answer, matched back by hash |
-| `POST /project/save` | `{token, record, savedAt, collect?, removeAssets?}` → written atomically; returns the record as written |
+| `POST /project/save` | `{token, record, savedAt, collect?, removeAssets?}` → written atomically; returns `{record, collected, removed}` — the record **as written**, plus the two things the caller could not otherwise see: what was copied in, and which of the files it asked to remove were really there |
 | `POST /project/close` | `{token}` → the token stops working, so the tab that held it can no longer write anywhere. Idempotent, and **never an error**: a page on its way out may send it twice, and a token already given back is the state the caller wanted |
 | `POST /import/scan` | `{dir, recursive}` → `Digest[]`. Read-only: it creates nothing |
 | `GET /asset/<hash>` | the bytes, for `<img src>` and the inspector. No token, for the reason in §6 |
@@ -327,11 +339,11 @@ costs a third more bytes on the wire, which on one machine is nothing.
 inspector stop working until the project is reopened: its heavy sections fetch `/asset/<hash>`
 like any other cover.
 
-Implemented so far: `POST /import/scan`, `GET /asset/<hash>` and `POST /assets` — with the
-record's own shape written down and readable (`AtlasProjectRecord`, and `parseRecord` with the
-three refusals above) and the registry of open projects that gives a write somewhere to land.
-Both doors into the app are built. No app code calls `POST /assets` yet: what is missing is
-`save` itself.
+Implemented so far: `POST /import/scan`, `GET /asset/<hash>`, `POST /assets` and
+`POST /project/save` — with the record's own shape written down and readable
+(`AtlasProjectRecord`, and `parseRecord` with the three refusals above) and the registry of open
+projects that gives a write somewhere to land. A project can be written, but not yet opened:
+`open` is what is left, and no app code calls any of these routes yet.
 
 Every path here is a **route path**. The tool serves them under its own segment —
 `/api/atlas` — and the segment lives in the app's client as its base, not on the routes;
@@ -448,6 +460,9 @@ parts are parsed in the browser instead, from bytes it already has.
 | The app accepts Bun globals leaking into its program | Accepted 2026-10-02 — the price of Eden; `Bun` typechecks in app code and would fail in the browser |
 | The API is six endpoints (§8) | Confirmed 2026-10-03 — five, plus `POST /project/close`, so a tab can give its token back |
 | Giving a token back is idempotent and never an error | Confirmed 2026-10-03 — the caller is a page on its way out, which may have already sent it |
+| The server stamps `savedAt`; the tab sends the value it last saw as the baseline | Confirmed 2026-10-03 |
+| `save` reports what it collected and removed, so the UI confirms rather than assumes | Confirmed 2026-10-03 — the response is `{record, collected, removed}` |
+| A removal never deletes a path the record being written still references | Confirmed 2026-10-03 |
 
 ## 12. Still open
 
@@ -455,7 +470,11 @@ parts are parsed in the browser instead, from bytes it already has.
   union needs members), and the UI strings for `ROOT_MISSING` and
   `PROJECT_CHANGED_ON_DISK`.
 - The import threshold (files or bytes) that triggers a warning during a scan.
-- Whether `save` reports what it copied and removed, or the UI infers it. Assumed: it
-  reports them, so the confirmation is not a guess.
+- **How a new project is created.** §1 says saving a new project asks for a *name*, and §8 has no
+  create endpoint — so the reading has to be that `open` accepts a path that does not exist yet
+  and registers it, with `save` writing the file afterwards. The save half of that already works:
+  a project with no file is not a conflict, and the folder is made. What is undecided is `open`'s
+  half — whether it creates the folder, whether the path has to be inside the default projects
+  root, and what it reports for a project that has no file yet.
 - Whether the "outside the folder" list appears by default or only when the user asks
   about tidiness.
