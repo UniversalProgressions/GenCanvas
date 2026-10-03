@@ -21,14 +21,20 @@ const MAX_UPLOAD_BYTES = 32 * 1024 * 1024;
  * the request asked for something the server will not do at all, rather than something it tried
  * and could not. And a file that has changed under the tab is `409`, like a token with no project
  * behind it: the request is fine, the state is not what the caller thinks it is.
+ *
+ * `as const satisfies` rather than a plain `Record<…, number>` annotation, and that is load-bearing
+ * rather than decorative: a `number`-typed lookup hands Elysia a status it cannot narrow, and the
+ * response union it infers collapses — Eden then types `.data` as the *refusal* arm, so every field
+ * a caller reaches for is missing. `import/scan` never hit this because its status comes from a
+ * ternary, which is already a union of two literals.
  */
-const SAVE_REFUSALS: Record<SaveProblem, number> = {
+const SAVE_REFUSALS = {
     NOT_A_PROJECT: 422,
     VERSION_TOO_NEW: 422,
     MALFORMED: 422,
     PATH_OUTSIDE_ROOT: 403,
     PROJECT_CHANGED_ON_DISK: 409,
-};
+} as const satisfies Record<SaveProblem, number>;
 
 /**
  * What each way an open can be refused means in HTTP.
@@ -36,14 +42,15 @@ const SAVE_REFUSALS: Record<SaveProblem, number> = {
  * The record's own refusals are `422`, the same answer a bad save body gets. A project whose
  * folder has gone is `410`: the file is right there, and what it points at is not — the same
  * distinction `GET /asset/<hash>` draws between a hash never registered and bytes that have since
- * disappeared, which is also the case the app has a remedy for.
+ * disappeared, which is also the case the app has a remedy for. Literal statuses for the reason
+ * given on the map above.
  */
-const OPEN_REFUSALS: Record<OpenProblem, number> = {
+const OPEN_REFUSALS = {
     NOT_A_PROJECT: 422,
     VERSION_TOO_NEW: 422,
     MALFORMED: 422,
     ROOT_MISSING: 410,
-};
+} as const satisfies Record<OpenProblem, number>;
 
 /**
  * The bytes of one uploaded file.

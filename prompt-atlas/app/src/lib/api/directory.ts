@@ -82,6 +82,22 @@ export const importDirectory: DirectorySource = async (dir, alreadySeen) => {
     }
 
     if (response.error) {
+        // A connection that never happened arrives as `503`, not as a throw — measured while adding
+        // the project layer, and the same mistake was here: without this, an offline backend read as
+        // "the server refused the import" and the `UNREACHABLE` branch was dead code.
+        //
+        // The status is read through a `number` because the route declares `413 | 422`, and the
+        // compiler is right that `503` is not one of them — it is simply wrong that it cannot
+        // happen, since the failure comes from the transport rather than from a route.
+        const status: number = response.error.status;
+        if (status === 503) {
+            return {
+                ok: false,
+                code: "UNREACHABLE",
+                message: String(response.error.value),
+            };
+        }
+
         const { code, message } = refusal(response.error.value);
         return { ok: false, code, message };
     }
