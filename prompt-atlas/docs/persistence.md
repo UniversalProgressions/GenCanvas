@@ -373,8 +373,19 @@ like any other cover.
 Implemented so far: all six. `POST /project/open`, `POST /assets`, `POST /project/save`,
 `POST /project/close`, `POST /import/scan` and `GET /asset/<hash>` — with the record's own shape
 written down and readable (`AtlasProjectRecord`, and `parseRecord` with its three refusals) and
-the registry of open projects that gives a write somewhere to land. Nothing in the app calls them
-yet beyond the two doors it already uses.
+the registry of open projects that gives a write somewhere to land.
+
+**And the app calls them.** The header has `New`, `Open…` and `Save`, one field between them and a
+row above the canvas that says which call is running while it runs. The layers, in the order a call
+passes through them:
+
+| | |
+| --- | --- |
+| `lib/api/project.ts` | the only file that names the server's types. Everything it hands back is in `project-source.ts` terms instead |
+| `lib/project-source.ts`, `lib/directory-source.ts` | the interfaces the rest of the app is written against, and what both test lanes inject |
+| `lib/project-session.svelte.ts` | which project this tab has, what is running, what to say — one operation at a time, each under its own deadline |
+| `lib/project.ts` | the two conversions: a record from the canvas, a graph from a record |
+| `App.svelte` | the entries, the field, the confirmation, the rows — and nothing else about projects |
 
 Every path here is a **route path**. The tool serves them under its own segment —
 `/api/atlas` — and the segment lives in the app's client as its base, not on the routes;

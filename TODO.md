@@ -1,13 +1,12 @@
 # TODO
 
-What is left, written to be picked up cold. As of 2026-10-02.
+What is left, written to be picked up cold. As of 2026-10-03.
 
 Three documents carry the reasoning, and should be read before changing what they
 cover: `AGENTS.md` (how this repo is worked on), `docs/api-wiring.md` (how an app and its
 server are joined, written to be reused by the next tool), and
-`prompt-atlas/docs/persistence.md` (the save/open design — of which asset identity, the
-first two endpoints, the client, the record's shape and the write itself are built, and no
-saving route yet).
+`prompt-atlas/docs/persistence.md` (the save/open design — now built end to end, from the
+record's shape to the buttons that write it).
 
 ## Where things stand
 
@@ -15,7 +14,9 @@ A working front end and a server that has begun. Drop images and they group into
 draw an edge between two nodes and the parameter changes appear on it; both kinds of
 element take a note; a node can be marked as a turning point. A directory on the server's
 machine can be imported as well — the other door — and the covers for those images come from
-the API rather than from blob URLs. **Nothing is saved** — closing the tab loses the atlas.
+the API rather than from blob URLs. **A project can be saved and opened from the page**:
+New, Open… and Save in the header, one field between them, and a row above the canvas that
+says what is running while it runs.
 
 The model is ready for saving: `AtlasAsset` (`shared/src/atlas/types.ts`) is exactly what a
 project file will store for an image, and everything the browser owns — the object URL, the
@@ -25,11 +26,12 @@ is SHA-256, and the browser and Bun produce identical values for the same bytes.
 `prompt-atlas-server` is no longer the Elysia starter: it builds its app in `src/app.ts`
 and listens in `src/index.ts`, so the app can import its type without side effects. **All six
 persistence routes exist** — scan, open, assets, save, close, and the bytes behind a hash — and
-none is called by the app except the two doors it already had. A project can be saved and reopened
-from a script today, but not from the page: that is step 10.
+the page now calls all of them. The half that speaks to them is `app/src/lib/api/project.ts`;
+everything above it is written against `app/src/lib/project-source.ts` instead, which is what
+keeps the server's types — and Bun's — out of the rest of the app.
 
-371 tests in four lanes, all green: `bun test` (shared, 204), `bun test` (server, 66),
-`bun run test` (app logic, 81) and `bun run test:browser` (20) in `prompt-atlas/app`; or
+412 tests in four lanes, all green: `bun test` (shared, 204), `bun test` (server, 67),
+`bun run test` (app logic, 111) and `bun run test:browser` (30) in `prompt-atlas/app`; or
 `bun run test` and `bun run check` from the root, which run all of them.
 
 ## Next: persistence
@@ -138,12 +140,32 @@ after it moved down by one.
       the second, so the servability check would pass for the wrong reason. The fixture is chosen
       per test now — a reminder that a module-level table outlives a test and can make a passing
       assertion mean nothing.
-- [ ] **10. The app saves and opens, by path** — the first caller of any of these routes. Save
-      asks for a name, uploads every asset that has no `path` yet in batches, and writes with the
-      `savedAt` it last saw; open takes a path and rebuilds the canvas from the record rather than
-      regrouping the images. Needs the `AtlasIssue` codes for missing and changed assets, UI
-      strings for `ROOT_MISSING`, `PROJECT_CHANGED_ON_DISK` and the three record refusals,
-      `alreadyOpen` as a notice, and the `close` beacon on `pagehide`.
+- [x] **10. The app saves and opens, by path** — the first caller of any of these routes, and now
+      the one there is. Save builds the record from the canvas — the nodes, the edges, and where the
+      viewport is looking, which is why the session takes a record rather than making one — uploads
+      every asset that has no `path` yet, one request each, then writes with the `savedAt` it last
+      saw. Open takes a path and rebuilds the canvas from the record rather than regrouping the
+      images, and the record's viewport comes back with it, because where to look was written down.
+
+      Three entries in the header and **one field** between them, because a relative path is a name
+      under the projects root and an absolute one is a path: New and Open are the same call, and
+      they differ only in what the field means to the person typing into it. Opening over a canvas
+      that has something on it asks first — and opens *before* it clears, so a path typed wrong
+      costs nothing.
+
+      Three things the design had not decided, and this step did. A project with no file yet is
+      created by `open`: the folder is registered and nothing is written, so the first save is what
+      makes it. A save refused because the file changed is answered by **overwrite** (`force` on the
+      next request, set only from the row the refusal produced) or by **reload** (`open` on the same
+      path, which is why the session keeps it) — both buttons on the refusal's own row, because the
+      tab cannot tell another tab's save from a text editor from its own timed-out save that landed.
+      And a budget per call, below the server's idle timeout, with a **Stop** button that spends it
+      early.
+
+      Verified in two lanes. The logic lane covers the session against a scripted source, including
+      the one abort that has to cross a real socket; the browser lane presses the buttons, because a
+      button wired to the wrong branch passes every typecheck. `AtlasIssue` grew `asset-missing` and
+      `asset-changed` on the way, both carrying a path rather than a sentence.
 - [ ] **11. The housekeeping panel** — the live four-way diff (to upload / outside the
       folder / orphans / missing) built from the listing, with collect and removal wired
       to `save`.
@@ -205,14 +227,20 @@ the main line; they are ordered by what they cost if left alone.
       `IDLE_TIMEOUT` is exported from `app.ts` (120 s) and passed to the tool's own `listen`, so a
       composer of several tools can read each one's; measured after the fix, the same handler answers
       in 46.2 s. The reasoning is in `docs/api-wiring.md`.
-- [ ] **The client still has no deadline and no way to stop.** Now that the server will wait, the
-      app is the only thing that can decide a call is stuck. Decided: a per-call budget below the
-      ceiling (110 s for `open`/`save`, 60 s for one upload), one `AbortController` per operation so
-      the user can stop it, and two codes of its own — the deadline and the abort — because "we
-      stopped waiting" and "nothing answered" are different sentences. Retry safety is per route:
-      `scan` and `open` change nothing and may be retried blindly, `upload` is idempotent (the same
-      asset lands on the same name), and a `save` that timed out **may have landed** — so a conflict
-      that arrives afterwards must be answered by re-opening to re-read, never by overwriting.
+- [x] **The client had no deadline and no way to stop.** Built 2026-10-03, once the server was
+      willing to wait. `app/src/lib/deadline.ts` holds the budgets, all below the server's ceiling:
+      110 s for `open` and `save`, 60 s for one upload. One `Deadline` per operation combines the
+      user's stop with the timer, so both end the call the same way and `ended()` is what tells the
+      two apart — the row afterwards says 已停止 or 等得太久, never "the backend is not running".
+      Retry safety is per route as decided: `scan` and `open` change nothing, `upload` is idempotent,
+      and a `save` that timed out may have landed.
+
+      One part of the decision changed while building it. The plan said a conflict that arrives
+      after a timeout "must be answered by re-opening to re-read, never by overwriting" — but a save
+      that timed out and landed leaves a stale baseline, and the file that comes back is the tab's
+      *own* work. Reload would throw away everything done since the timeout; overwrite is what keeps
+      it. The tab cannot tell the two cases apart, so the row offers both, and reload is listed
+      first because it asks a question before it replaces anything.
 - [x] **The route prefix showed up in the client chain** — `client.api.import.scan.post(...)`,
       where the leading `api` was the server's `prefix: "/api"` rather than a namespace in
       the client. Fixed 2026-10-02, before a second tool could make it worse: the tool's
@@ -227,9 +255,10 @@ the main line; they are ordered by what they cost if left alone.
 
 ## Open questions parked in the design
 
-`prompt-atlas/docs/persistence.md` §12 is the live list. As of now it holds: the wording
-for the new issue codes and error strings, the size or count that makes a scan warn, and whether
-the "outside the folder" list is shown always or only when asked.
+`prompt-atlas/docs/persistence.md` §12 is the live list. As of now it holds: a way out of
+`ROOT_MISSING` (the sentence exists, the second open that would let someone point at the project's
+new location does not), the size or count that makes a scan warn, and whether the "outside the
+folder" list is shown always or only when asked.
 
 ## Deliberately not doing
 

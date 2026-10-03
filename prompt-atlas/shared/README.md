@@ -1,15 +1,8 @@
-# shared
+# prompt-atlas-shared
 
-To install dependencies:
+Not a tool. What the app and the server both need: metadata parsing, parameter diffing,
+prompt-tag diffing, batch grouping, and the shapes a project file stores.
 
-```bash
-bun install
-```
-
-To run:
-
-```bash
-bun run index.ts
-```
-
-This project was created using `bun init` in bun v1.4.2. [Bun](https://bun.com) is a fast all-in-one JavaScript runtime.
+Plain TypeScript, no build step, no framework — it is the part meant to outlive any particular UI.
+`bun run test` and `bun run check` run here, and `index.ts` is the whole public surface: nothing else
+in the package is exported, so what the other two packages may reach is a list you can read.

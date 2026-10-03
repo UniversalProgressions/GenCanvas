@@ -24,15 +24,24 @@ can be picked up again.
 | Notes | On a node: why it exists, which is the only place a starting point or a dead end can explain itself. On an edge: why this change. |
 | Turning points | A node can be marked as where a new direction begins, rather than a tweak of what came before. Shown on the card and on the minimap. |
 | Issues | Files with no readable parameters, unsupported formats, or a batch that cannot be verified are badged rather than quietly dropped. |
+| Projects | `New`, `Open…` and `Save` in the header. A project is a `*.atlas.json` beside the images it uses; reopening one restores the nodes, the edges, the notes and where the viewport was looking. Images that have no copy beside the file yet travel with the save. |
 
-Nothing is saved yet: closing the tab loses the atlas. Persistence is designed
-but not built — the `*.atlas.json` format, how assets are collected, and what is
-stored versus re-parsed are in `prompt-atlas/docs/persistence.md`.
+Saving and opening are one call in two directions. A **relative** path is a name under the server's
+projects root (`~/atlas-projects/`, or `ATLAS_PROJECTS_ROOT`); an **absolute** one is wherever you
+point. A name that does not exist yet starts a new project, and nothing is written until the first
+save. The header also says which call is running, with a way to stop it.
+
+The two rules that keep it from losing work: a save lands where the **token** from `open` says, so
+no request can name a path to write to; and a save is refused rather than allowed to write over a
+file that another tab — or another program — has changed since it was read. Both are decisions with
+reasoning behind them, in `prompt-atlas/docs/persistence.md`.
 
 ### prompt-atlas-server — the backend
 
-Reserved for saving and loading atlases. Not built yet: it is still the Elysia
-starter, and nothing in the app talks to it.
+Reads and writes projects on the machine the server runs on: scanning a directory, reading and
+hashing the images a project references, taking the bytes of images that exist only in the browser,
+and writing the `*.atlas.json` itself. Elysia on Bun, reached through Eden typed from the routes
+themselves.
 
 ### prompt-atlas-shared — shared code
 
