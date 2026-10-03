@@ -136,9 +136,10 @@ describe('opening', () => {
 
         const open = opened(await openProject(fake.picked));
 
-        expect(open.images).toEqual([
-            { hash: asset.hash, state: 'unchanged', digest: expect.objectContaining({ hash: asset.hash }) },
-        ]);
+        // Matched rather than compared whole: an opened asset also carries the file itself, which is
+        // what an `<img>` gets pointed at, and that is not what this test is about.
+        expect(open.images[0]).toMatchObject({ hash: asset.hash, state: 'unchanged' });
+        expect(open.images[0]?.digest?.hash).toBe(asset.hash);
     });
 
     test('an asset whose bytes changed is reported as changed, under its own new hash', async () => {
@@ -215,10 +216,13 @@ describe('opening', () => {
             'assets/orphan-2.png',
             'assets/orphan-3.png',
         ]);
-        // Two reads: the project file, and the one asset the record names. The four orphans were
-        // listed and never opened — which is what `info()` exists for, and why the housekeeping panel
-        // can ask its four questions about a folder of three hundred pictures without decoding them.
-        expect(fake.reads()).toBe(2);
+        // One read, and it is the project file. One blob, and it is the one asset the record names —
+        // as a *claim*, so the bytes are not pulled until something shows the picture. The four
+        // orphans cost one `info()` each and nothing more, which is what `info()` exists for: the
+        // housekeeping panel can ask its four questions about three hundred pictures without
+        // decoding any of them.
+        expect(fake.reads()).toBe(1);
+        expect(fake.blobs()).toBe(1);
     });
 
     test('a half-finished save from last time is found by shape', async () => {

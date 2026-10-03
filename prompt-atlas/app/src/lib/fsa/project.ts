@@ -67,6 +67,16 @@ export interface AssetReport {
      * every asset is read and parsed on open anyway, and the hash falls out of bytes that had to be read.
      */
     digest?: (BytesDigest & { size: number; mtime: number }) | undefined;
+    /**
+     * The file itself, when the bytes are in this tab's hands.
+     *
+     * A `File` from `getFile()` is a claim on the bytes rather than the bytes, so carrying one costs
+     * nothing and buys two things: an object URL the canvas can point a cover at, read lazily by the
+     * browser (§4), and bytes the inspector can parse when a heavy section is opened without any
+     * request. The same member is what makes an image "on hand" for the app's own bookkeeping —
+     * `canvas/assets.ts` is where that lives, and `localFile()` is how everything above asks.
+     */
+    file?: File | undefined;
 }
 
 export type OpenProblem =
@@ -374,15 +384,25 @@ export async function readAsset(
     }
 
     try {
-        const file = await handle.read();
-        const digest = await describeBytes(file.bytes);
+        // `blob()` and `info()` rather than `read()`: the bytes are wanted for the digest, and the
+        // `File` is wanted *unread* so that a cover can be served from it lazily. Two calls into the
+        // handle, neither of which pulls a picture off the disk by itself.
+        const blob = await handle.blob();
+        const info = await handle.info();
+        const digest = await describeBytes(
+            new Uint8Array(await blob.arrayBuffer()) as Uint8Array<ArrayBuffer>,
+        );
 
         return {
             hash,
             // The hash we just computed is the file's own, and comparing it with the recorded one *is*
             // the verification — it falls out of bytes that had to be read for the parameters anyway.
             state: digest.hash === hash ? 'unchanged' : 'changed',
-            digest: { ...digest, size: file.size, mtime: file.lastModified },
+            digest: { ...digest, size: info.size, mtime: info.lastModified },
+            file: new File([blob], handle.name, {
+                lastModified: info.lastModified,
+                type: blob.type,
+            }),
         };
     } catch (error) {
         return { hash, state: 'missing', note: `${path}: ${String(error)}` };

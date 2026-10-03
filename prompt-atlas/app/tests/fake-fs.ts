@@ -92,6 +92,14 @@ export interface FakeFs {
      * from the outside.
      */
     reads(): number;
+    /**
+     * How many files were asked for as a `Blob` — a claim on the bytes rather than the bytes.
+     *
+     * The distinction the pair of counts draws: listing a folder and opening a project ask for
+     * *claims*, and only what is actually decoded is read. Which is how "a project of three hundred
+     * pictures costs one listing" stops being a hope about `getFile()` and becomes an assertion.
+     */
+    blobs(): number;
 }
 
 /** A clock that only moves when this file tells it to, so `lastModified` is never a race. */
@@ -123,6 +131,7 @@ export function fakeFs(options: { move?: boolean } = {}): FakeFs {
     let picks = 0;
     let renames = 0;
     let reads = 0;
+    let blobs = 0;
     const remembered: RememberedFolder[] = [];
 
     /** A handle over one directory, given the name it answers to. */
@@ -222,6 +231,8 @@ export function fakeFs(options: { move?: boolean } = {}): FakeFs {
             name,
 
             async blob() {
+                blobs += 1;
+
                 // A real `Blob` over a copy, so a caller can hand it to `URL.createObjectURL` and so
                 // that editing the tree afterwards cannot change what an already-made URL serves.
                 return new Blob([new Uint8Array(entry.bytes) as Uint8Array<ArrayBuffer>]);
@@ -394,6 +405,7 @@ export function fakeFs(options: { move?: boolean } = {}): FakeFs {
         picks: () => picks,
         renames: () => renames,
         reads: () => reads,
+        blobs: () => blobs,
     };
 }
 

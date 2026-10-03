@@ -42,6 +42,15 @@ export interface OpenedImage {
               detail?: string | undefined;
           }
         | undefined;
+    /**
+     * The file itself, when the bytes never left the browser.
+     *
+     * A server cannot send one, so this is absent for every asset that came over the wire — which is
+     * why the graph has a second way to point a cover at a changed file. A folder this tab holds gives
+     * one for free: `getFile()` is a claim on the bytes rather than the bytes, and the app's own
+     * `localFile()` is how everything above asks whether a picture can be shown without a request.
+     */
+    file?: File | undefined;
 }
 
 /** One file in the project's `assets/`, as a listing reports it. Nothing reads it yet. */

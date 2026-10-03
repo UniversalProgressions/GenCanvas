@@ -27,6 +27,11 @@ const zh = {
   'project.error.notOpen': '这个标签页手上没有打开的项目',
   'project.error.requestFailed': '这次请求失败了',
   'project.error.unreachable': '连不上后端 —— 它可能在运行吗？',
+  'project.error.notAllowed': '浏览器不肯给这个页面写权限，所以这个文件夹打不开',
+  'project.error.folderGone': '这个文件夹已经不在了，或者打不开',
+  'project.error.writeFailed': '往磁盘写的时候失败了',
+  'project.error.notVerified': '写下去的内容读不回来，项目文件没有动过',
+  'project.error.targetUnverified': '文件已经换上了，但读不回来',
   'project.notice.stopped': '已停止',
   'project.notice.timedOut': '等得太久，已经放弃',
   'notice.dismiss': '知道了',
@@ -51,6 +56,14 @@ const zh = {
   'project.action.overwrite': '覆盖',
   'project.action.reload': '重新载入',
   'project.action.folder': '打开它所在的文件夹',
+  'project.action.openFolder': '打开文件夹…',
+  'project.action.import': '导入一个文件夹…',
+  'project.drop': '把项目文件夹拖到这里',
+  'project.unsupported':
+    '这个浏览器没有 File System Access API —— 目前只有 Chromium 系能用',
+  'project.leftover': '上次保存没有写完，留下一份半成品',
+  'project.action.useLeftover': '用它',
+  'project.notice.notAtomic': '这次保存不是原子的：这个浏览器没有 `move()`',
 
   'house.action': '整理…',
   'house.title': '文件整理',
@@ -191,6 +204,22 @@ const en: Record<MessageKey, string> = {
   'project.error.requestFailed': 'That request failed',
   'project.error.unreachable':
     'No answer from the backend — is it running?',
+  'project.error.notAllowed':
+    'The browser will not give this page write access, so this folder cannot be opened',
+  'project.error.folderGone': 'That folder is gone, or cannot be read',
+  'project.error.writeFailed': 'Writing to the disk failed',
+  'project.error.notVerified':
+    'What went down does not read back; the project file was not touched',
+  'project.error.targetUnverified': 'The file was replaced, and does not read back',
+  'project.action.openFolder': 'Open a folder…',
+  'project.action.import': 'Import a folder…',
+  'project.drop': 'Drop a project folder here',
+  'project.unsupported':
+    'This browser has no File System Access API — for now it is Chromium only',
+  'project.leftover': 'A previous save did not finish, and left a half-written file',
+  'project.action.useLeftover': 'Use it',
+  'project.notice.notAtomic':
+    'That save was not atomic: this browser has no `move()`',
   'project.notice.stopped': 'Stopped',
   'project.notice.timedOut': 'Gave up waiting',
   'notice.dismiss': 'Got it',

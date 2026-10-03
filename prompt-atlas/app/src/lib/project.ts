@@ -8,7 +8,7 @@ import {
     type ParsedMetadata,
     type ProjectViewport,
 } from 'prompt-atlas-shared';
-import { localFile, markUnavailable, setCoverHash } from './canvas/assets';
+import { localFile, markUnavailable, ownLocal, setCoverHash } from './canvas/assets';
 import {
     EDGE_TYPE_DERIVED,
     NODE_TYPE_GENERATION,
@@ -144,10 +144,16 @@ export function graphFromProject(
             const image = imageFromProject(asset, state);
             batchImages.push(image);
 
-            // A changed file is served under *its own* hash, because nothing lives under the
-            // recorded one any more. Kept as a side table rather than a field on the image, so
-            // the shared model stays writable to a project file.
-            if (state?.digest !== undefined && state.digest.hash !== hash) {
+            if (state?.file !== undefined) {
+                // The bytes are in this tab: an object URL serves them, and the browser reads behind it
+                // when something actually shows the picture. No hash to redirect either — this file
+                // *is* the file as it is now, changed or not, which is why the branch below is only
+                // for the other kind of answer.
+                ownLocal(image, state.file);
+            } else if (state?.digest !== undefined && state.digest.hash !== hash) {
+                // A changed file is served under *its own* hash, because nothing lives under the
+                // recorded one any more. Kept as a side table rather than a field on the image, so
+                // the shared model stays writable to a project file.
                 setCoverHash(image, state.digest.hash);
             }
 
