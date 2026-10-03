@@ -16,7 +16,8 @@ element take a note; a node can be marked as a turning point. A directory on the
 machine can be imported as well — the other door — and the covers for those images come from
 the API rather than from blob URLs. **A project can be saved and opened from the page**:
 New, Open… and Save in the header, one field between them, and a row above the canvas that
-says what is running while it runs.
+says what is running while it runs. **And its files can be tidied**: the four questions about
+what is on disk, answered as a diff, with the copying and the deleting wired into the save.
 
 The model is ready for saving: `AtlasAsset` (`shared/src/atlas/types.ts`) is exactly what a
 project file will store for an image, and everything the browser owns — the object URL, the
@@ -30,8 +31,8 @@ the page now calls all of them. The half that speaks to them is `app/src/lib/api
 everything above it is written against `app/src/lib/project-source.ts` instead, which is what
 keeps the server's types — and Bun's — out of the rest of the app.
 
-412 tests in four lanes, all green: `bun test` (shared, 204), `bun test` (server, 67),
-`bun run test` (app logic, 111) and `bun run test:browser` (30) in `prompt-atlas/app`; or
+424 tests in four lanes, all green: `bun test` (shared, 204), `bun test` (server, 67),
+`bun run test` (app logic, 120) and `bun run test:browser` (33) in `prompt-atlas/app`; or
 `bun run test` and `bun run check` from the root, which run all of them.
 
 ## Next: persistence
@@ -166,12 +167,27 @@ after it moved down by one.
       the one abort that has to cross a real socket; the browser lane presses the buttons, because a
       button wired to the wrong branch passes every typecheck. `AtlasIssue` grew `asset-missing` and
       `asset-changed` on the way, both carrying a path rather than a sentence.
-- [ ] **11. The housekeeping panel** — the live four-way diff (to upload / outside the
-      folder / orphans / missing) built from the listing, with collect and removal wired
-      to `save`.
+- [x] **11. The housekeeping panel** — done in `fc69bd9` (the diff), `d7bd7a2` (the two arguments
+      reaching the route) and `85c47e2` (the panel). The live four-way diff, built from the listing
+      `open` returns plus the record the canvas currently describes: nothing is fetched, and nothing
+      is refreshed, so clearing the canvas puts the files it referred to into the orphan list at
+      once. `collect` and the ticked paths are arguments to the next save rather than actions of
+      their own, which is what the line above its lists says.
+
+      Two things it needed that were not there: the save's reply was carrying `collected` and
+      `removed` and the app was discarding them (they are what keeps the listing straight after a
+      save), and the four questions had to be a pure function before they could be tested — the
+      panel is a rendering of `lib/housekeeping.ts` and holds no rules of its own.
+
+      One defect came out of the fixture this needed: the card's badge list was keyed by the issue
+      code, and a batch with two files missing has two of the same code, so Svelte threw
+      `each_key_duplicate` and took the canvas with it — fixed in `164698a`. A project with two of
+      its images deleted was unopenable, and nothing had a fixture that said so.
 - [ ] **12. Recents, and "save elsewhere"** — a recent list in `localStorage` (the record
       carries its own `root`, so this works without a server list), and a path field for
-      saving somewhere other than the default root.
+      saving somewhere other than the default root. And the way out of `ROOT_MISSING`: the
+      sentence exists, the second open that would let someone point at the project's new
+      location does not.
 
 ## Running the toolbox
 

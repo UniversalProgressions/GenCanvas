@@ -341,6 +341,25 @@ happened.
 the wire: the files are already on disk, so the server copies them itself. A hash
 already present in `assets/` is reused rather than copied again.
 
+**Built** 2026-10-03. `app/src/lib/housekeeping.ts` is the whole of it — a pure diff of a record
+against a listing — and the panel is a rendering of its four answers, opened by `Tidy…` in the header.
+The two decisions the panel carries reach the route as `collect` and `removeAssets`, and neither
+touches the disk at the moment it is made, which is what the line above its lists says.
+
+The diff is *derived* rather than refreshed, and that is the point of having the listing in the app:
+clearing the canvas puts the files it referred to into the orphan list immediately, with no call and
+no save. The session keeps the listing live by bringing it forward after each save — the paths it
+deleted leave, the ones it wrote join — because otherwise a save would make its own new paths look
+absent from the folder, and the panel would offer to delete a file it had just written.
+
+One clause in the table above needed a decision. "The app subtracts the record's relative paths and
+its own in-memory ones": the subtraction is the record's paths alone. A file in `assets/` whose name
+matches an image the browser is holding *is* the file the next upload will land on, but recognising
+it would mean the app knowing the server's naming rule, so such a file can appear as an orphan until
+the save. It cannot be deleted by mistake, and the rule that stops it is not the app's: a removal
+never deletes a path the record being written still refers to, and by then the record refers to that
+one.
+
 ## 8. The API
 
 Six endpoints, each of which does one of the four things only the backend can do: read
@@ -509,6 +528,8 @@ parts are parsed in the browser instead, from bytes it already has.
 | An asset with no `path` is reported `missing`, like one whose file has gone | Confirmed 2026-10-03 |
 | A changed asset is served under its own hash; the recorded hash stays the identity | Confirmed 2026-10-03 |
 | A relative `path` in `open` is a name under the projects root (`ATLAS_PROJECTS_ROOT`) | Confirmed 2026-10-03 |
+| The listing is kept in the app and brought forward by each save, so housekeeping is a diff rather than a report | Confirmed 2026-10-03 — a save's `collected` and `removed` are what that needs, and they were already in the reply |
+| A save that failed after uploading leaves files this session cannot see | Accepted 2026-10-03 — they are in the listing at the next open; re-reading the folder after every call is not worth it |
 | Overwriting a file that changed on disk is `force` on the save, not a re-sent baseline | Confirmed 2026-10-03 — the tab never read the version that is there, and saying otherwise would be a lie the check is built on |
 | A reload is `open` on the path this tab asked for, and the token it replaces is given back only once the new one succeeds | Confirmed 2026-10-03 — the reverse order would lose the token when a reload fails, and the tab can afford the false `alreadyOpen` that comes with it |
 
