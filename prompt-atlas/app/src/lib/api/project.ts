@@ -135,11 +135,19 @@ export function projectSourceOn(api: Treaty.Create<App>): ProjectSource {
             return { ok: true, path: written.path, mtime: written.mtime };
         },
 
-        save: async (token, record, savedAt, signal) => {
+        save: async (token, record, request, signal) => {
             let answer;
             try {
                 answer = await api.project.save.post(
-                    { token, record, savedAt },
+                    {
+                        token,
+                        record,
+                        savedAt: request.savedAt,
+                        // Sent as a boolean either way rather than left out when false: a body that
+                        // never mentions the flag is one the reader has to go and check, and this
+                        // is the field that decides whether a write skips the disk check.
+                        force: request.force === true,
+                    },
                     { fetch: { signal: signal ?? null } },
                 );
             } catch (cause) {

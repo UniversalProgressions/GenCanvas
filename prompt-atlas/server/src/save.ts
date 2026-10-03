@@ -18,6 +18,15 @@ export interface SaveRequest {
      * Absent for a project that has never been saved, where there is no file to compare with.
      */
     savedAt?: string | undefined;
+    /**
+     * Write even though the file on disk is not the one this tab opened.
+     *
+     * The check below protects the user from a stale tab; this is the user saying they know — they
+     * were told the file had changed and chose this tab's version over it. A flag rather than "send
+     * the disk's `savedAt` instead", which would be a lie about the one thing the comparison is for:
+     * this tab has never read that version.
+     */
+    force?: boolean | undefined;
     /** Copy every asset that lives outside the folder into it. */
     collect?: boolean | undefined;
     /** The exact paths the user confirmed for deletion, as the app showed them. */
@@ -88,7 +97,10 @@ export async function saveProject(
         };
     }
 
-    const changed = await changedOnDisk(session.file, request.savedAt);
+    const changed =
+        request.force === true
+            ? undefined
+            : await changedOnDisk(session.file, request.savedAt);
     if (changed !== undefined) {
         return { ok: false, code: "PROJECT_CHANGED_ON_DISK", message: changed };
     }

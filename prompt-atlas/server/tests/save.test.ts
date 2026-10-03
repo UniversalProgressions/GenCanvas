@@ -175,6 +175,22 @@ describe("POST /project/save", () => {
         expect((await onDisk(root)).name).toBe("renamed");
     });
 
+    test("and a tab that never read it can, when it says so", async () => {
+        const { root, token } = await project();
+        await save(token, { record: record() });
+
+        // The same request the test above refuses, with one flag. The user was told the file had
+        // changed and chose this tab's version, and there is nothing else in the request that
+        // could have been read as that.
+        const response = await save(token, {
+            record: record({ name: "renamed" }),
+            force: true,
+        });
+
+        expect(response.status).toBe(200);
+        expect((await onDisk(root)).name).toBe("renamed");
+    });
+
     test("refuses a removal list that leaves assets/, before writing anything", async () => {
         const { root, token } = await project();
         await writeFile(join(root, "outside.txt"), "do not delete me");

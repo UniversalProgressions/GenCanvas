@@ -231,7 +231,14 @@
         canvas?.showProject(graph);
     }
 
-    async function handleSave() {
+    /**
+     * Write the canvas down.
+     *
+     * `force` is the answer to "the file on disk is not the one this tab read": the user was told,
+     * and chose this tab's version over it. Nothing else may set it — a retry that skipped the check
+     * is the one way a save can lose the work the check exists to protect.
+     */
+    async function writeProject(force: boolean) {
         const project = projects.project;
         if (project === undefined || projectBusy) return;
 
@@ -243,7 +250,31 @@
             viewport: canvas?.viewport() ?? { x: 0, y: 0, zoom: 1 },
         });
 
-        await projects.save(record, pendingUploads(nodes));
+        await projects.save(record, pendingUploads(nodes), { force });
+    }
+
+    // Neither of these takes an argument, deliberately: the Save button passes its click event as
+    // the first one, and a `force` that is sometimes a MouseEvent is a bug waiting for a careless
+    // edit. `writeProject` is the only thing that decides it.
+    function handleSave() {
+        void writeProject(false);
+    }
+
+    function overwrite() {
+        void writeProject(true);
+    }
+
+    /**
+     * Look at the file again, rather than at what this tab remembers of it.
+     *
+     * The other answer to "the file changed", and the one that cannot throw anything away by
+     * accident: it goes through the same confirmation an Open does, so the canvas is replaced only
+     * after the user has said so — and only if the file can be read at all.
+     */
+    function reload() {
+        const path = projects.project?.path;
+        if (path === undefined) return;
+        void openInto(path);
     }
 
     /**
@@ -408,7 +439,7 @@
                           total: projects.busy.total,
                       })}</strong
             >
-            <button class="stop" onclick={() => projects.stop()}
+            <button class="action" onclick={() => projects.stop()}
                 >{t("project.stop")}</button
             >
         </div>
@@ -420,12 +451,33 @@
             {#if projects.notice.detail}
                 <span class="detail">{projects.notice.detail}</span>
             {/if}
-            <button
-                onclick={() => projects.dismiss()}
-                aria-label={t("notice.dismiss")}
-            >
-                ×
-            </button>
+            {#if projects.notice.key === "project.error.changedOnDisk"}
+                <!--
+                    The two answers to a file that changed under this tab, and the app cannot tell
+                    which one is right: the change may be another tab's save, an edit in a text
+                    editor, or this tab's own save that timed out after the budget and landed
+                    anyway. So it asks.
+
+                    Reload first, because it is the one that cannot lose anything by accident:
+                    overwrite writes immediately, while reload goes through the confirmation an
+                    Open does and is the way to look at what is there before deciding again.
+                -->
+                <span class="ways">
+                    <button class="action" onclick={reload}
+                        >{t("project.action.reload")}</button
+                    >
+                    <button class="action" onclick={overwrite}
+                        >{t("project.action.overwrite")}</button
+                    >
+                </span>
+            {:else}
+                <button
+                    onclick={() => projects.dismiss()}
+                    aria-label={t("notice.dismiss")}
+                >
+                    ×
+                </button>
+            {/if}
         </div>
     {/if}
 
@@ -871,9 +923,8 @@
     }
 
     /* The way out of it, which is a real button rather than the × the others wear. */
-    .notice .stop {
+    .notice .action {
         flex: none;
-        margin-left: auto;
         padding: 3px 10px;
         font-size: 12px;
         line-height: normal;
@@ -882,6 +933,18 @@
         border: 1px solid var(--border);
         border-radius: 7px;
         cursor: pointer;
+    }
+
+    /* Two of them: the row's own gap separates them, and together they take the ×'s place. */
+    .ways {
+        flex: none;
+        margin-left: auto;
+        display: flex;
+        gap: 6px;
+    }
+
+    .ways .action {
+        margin-left: 0;
     }
 
     .warn {

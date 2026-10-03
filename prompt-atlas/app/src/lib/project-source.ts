@@ -103,6 +103,26 @@ export interface PendingUpload {
     file: File;
 }
 
+/**
+ * What a tab knows about the file it is writing over.
+ *
+ * `savedAt` is the version this tab last read or wrote. The server compares it with the file and
+ * refuses when they differ, which is what keeps a stale tab from writing over work it never saw —
+ * another tab's save, an edit by hand, a sync client.
+ */
+export interface ProjectSaveRequest {
+    /** The `savedAt` of the record this tab last read or wrote. Empty for a project never saved. */
+    savedAt: string;
+    /**
+     * Write over a file that changed on disk anyway.
+     *
+     * Only ever set after the user was told the file had changed and chose this tab's version over
+     * it. Never as a retry: a retry that skips the check is the one way a save can lose the work the
+     * check exists to protect.
+     */
+    force?: boolean | undefined;
+}
+
 export interface SavedProject {
     /** The record as written: a different `root`, a fresh `savedAt`, collected paths rewritten. */
     record: AtlasProjectRecord;
@@ -133,7 +153,7 @@ export interface ProjectSource {
     save(
         token: string,
         record: AtlasProjectRecord,
-        savedAt: string,
+        request: ProjectSaveRequest,
         signal?: AbortSignal,
     ): Promise<{ ok: true; saved: SavedProject } | ProjectFailure>;
 

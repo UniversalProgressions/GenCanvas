@@ -224,6 +224,8 @@ export const routes = new Elysia().post(
                 record: t.Unknown(),
                 /** The `savedAt` this tab last saw. Absent only for a project never saved. */
                 savedAt: t.Optional(t.String()),
+                /** Write over a file that changed on disk, after the user was told it had. */
+                force: t.Optional(t.Boolean()),
                 /** Copy every asset that lives outside the folder into it. */
                 collect: t.Optional(t.Boolean()),
                 /** The exact paths the user confirmed for deletion, as the app showed them. */

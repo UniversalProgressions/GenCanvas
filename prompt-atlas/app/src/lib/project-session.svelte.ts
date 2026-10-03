@@ -29,10 +29,24 @@ import type {
  */
 export interface OpenProject {
     token: string;
+    /**
+     * The path this tab asked for. Kept so the tab can ask the same question again: reloading is
+     * `open` on this, and nothing else reconstructs it — `open` accepts a file, a folder, or a name,
+     * and the tab cannot derive one from the other.
+     */
+    path: string;
     /** The record as the server last wrote or read it: the baseline the next save sends. */
     record: AtlasProjectRecord;
     /** Another tab already had this folder open when this one opened it. */
     alreadyOpen: boolean;
+}
+
+/** The part of a save the canvas does not decide: what the tab knows about the file it writes over. */
+export interface SaveOptions {
+    /**
+     * Write over a file that changed on disk, after the user was told and chose this tab's version.
+     */
+    force?: boolean | undefined;
 }
 
 export interface Busy {
@@ -88,7 +102,11 @@ export interface ProjectSession {
      * canvas — the nodes, the edges, the viewport. What this adds is the part the canvas cannot know:
      * where each uploaded image landed.
      */
-    save(record: AtlasProjectRecord, pending: PendingUpload[]): Promise<boolean>;
+    save(
+        record: AtlasProjectRecord,
+        pending: PendingUpload[],
+        options?: SaveOptions,
+    ): Promise<boolean>;
 
     /** Stop whatever is running. The call it is waiting on gets an aborted signal. */
     stop(): void;
@@ -204,6 +222,7 @@ export function projectSession(
         },
 
         async open(path) {
+            const current = project;
             const run = begin('open', 1);
             if (run === undefined) return undefined;
 
@@ -214,8 +233,20 @@ export function projectSession(
                     return undefined;
                 }
 
+                // Whatever this tab was holding, it is not holding it any more: a token is only ever
+                // used by the tab it was handed to, so giving it back takes nothing from another
+                // tab. After the new one succeeds, never before — a reload that fails has to leave
+                // the tab holding what it had, and a token that is closed cannot be brought back.
+                //
+                // One consequence of that ordering, for a reopen of the *same* folder: the server
+                // saw our own session when it answered, so `alreadyOpen` comes back true even when
+                // no other tab is involved. A warning about a session that has just been given back
+                // is the kind `persistence.md` already calls one users learn to ignore.
+                if (current !== undefined) source.close(current.token);
+
                 project = {
                     token: answer.project.token,
+                    path,
                     record: answer.project.record,
                     alreadyOpen: answer.project.alreadyOpen,
                 };
@@ -235,7 +266,7 @@ export function projectSession(
             }
         },
 
-        async save(record, pending) {
+        async save(record, pending, options) {
             const current = project;
             if (current === undefined) return false;
 
@@ -285,7 +316,10 @@ export function projectSession(
                 const saved = await source.save(
                     current.token,
                     next,
-                    current.record.savedAt,
+                    {
+                        savedAt: current.record.savedAt,
+                        force: options?.force,
+                    },
                     run.signal,
                 );
                 if (!saved.ok) {
@@ -297,6 +331,7 @@ export function projectSession(
                 // and a collected path may have been rewritten.
                 project = {
                     token: current.token,
+                    path: current.path,
                     record: saved.saved.record,
                     alreadyOpen: current.alreadyOpen,
                 };

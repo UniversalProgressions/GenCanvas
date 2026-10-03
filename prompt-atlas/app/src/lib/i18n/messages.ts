@@ -45,6 +45,8 @@ const zh = {
   'project.busy.save': '正在保存 {done}/{total}',
   'project.stop': '停止',
   'project.alreadyOpen': '另一个标签页也开着它',
+  'project.action.overwrite': '覆盖',
+  'project.action.reload': '重新载入',
 
   'canvas.drop': '把图片拖到这里',
   'canvas.dropHint': '除 seed 外参数相同的图会合并成同一个节点',
@@ -176,6 +178,8 @@ const en: Record<MessageKey, string> = {
   'project.busy.save': 'Saving {done}/{total}',
   'project.stop': 'Stop',
   'project.alreadyOpen': 'also open in another tab',
+  'project.action.overwrite': 'Overwrite',
+  'project.action.reload': 'Reload',
 
   'canvas.drop': 'Drop images here',
   'canvas.dropHint':

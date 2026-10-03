@@ -10,6 +10,7 @@ import type {
     OpenedProject,
     PendingUpload,
     ProjectFailure,
+    ProjectSaveRequest,
     ProjectSource,
 } from '../../src/lib/project-source';
 
@@ -82,6 +83,8 @@ async function stall(signal?: AbortSignal): Promise<void> {
 
 interface Fake extends ProjectSource {
     calls: string[];
+    /** Every save request as it was made, which is where the baseline and the flag are decided. */
+    requests: ProjectSaveRequest[];
 }
 
 type UploadResult = { ok: true; path: string; mtime: number } | ProjectFailure;
@@ -94,9 +97,11 @@ function fake(options: {
     upload?: (hash: string) => UploadResult | Promise<UploadResult>;
 } = {}): Fake {
     const calls: string[] = [];
+    const requests: ProjectSaveRequest[] = [];
 
     return {
         calls,
+        requests,
         async open(path, signal) {
             calls.push(`open ${path}`);
             if (options.open) return options.open(path, signal);
@@ -107,8 +112,9 @@ function fake(options: {
             if (options.upload) return options.upload(upload.image.asset.hash);
             return { ok: true, path: `assets/${upload.image.asset.name}`, mtime: 7 };
         },
-        async save(token, next) {
+        async save(token, next, request) {
             calls.push('save');
+            requests.push(request);
             return { ok: true, saved: { record: { ...next, savedAt: 'later' } } };
         },
         close(token) {
@@ -290,6 +296,74 @@ describe('the project session', () => {
 
         session.stop();
         await first;
+    });
+
+    test('a save writes over a changed file only when it is told to', async () => {
+        const source = fake();
+        const session = projectSession(source, STEADY);
+        await session.open('/proj');
+
+        await session.save(record(), []);
+        await session.save(record(), [], { force: true });
+
+        expect(source.requests.map((request) => request.force)).toEqual([
+            undefined,
+            true,
+        ]);
+        // The baseline is the version this tab read, either way: forcing says "write over whatever
+        // is there", not "this is what is there".
+        expect(source.requests.map((request) => request.savedAt)).toEqual([
+            '2026-10-02T09:00:00.000Z',
+            'later',
+        ]);
+    });
+
+    test('opening again gives the token it was holding back', async () => {
+        const source = fake();
+        const session = projectSession(source, STEADY);
+        await session.open('/proj');
+
+        await session.open('/proj');
+
+        // A reload, or the same folder named another way: either way this tab is no longer
+        // addressing the first session, and a token nobody will use again is one that turns into a
+        // warning about a tab that does not exist. What it is *not* is another tab's token.
+        expect(source.calls).toEqual([
+            'open /proj',
+            'open /proj',
+            'close token-1',
+        ]);
+        expect(session.project?.path).toBe('/proj');
+    });
+
+    test('a reload that fails leaves the tab holding what it had', async () => {
+        let first = true;
+        const source = fake({
+            open: async () => {
+                if (first) {
+                    first = false;
+                    return { ok: true, project: opened() };
+                }
+                return {
+                    ok: false,
+                    code: 'MALFORMED',
+                    message: 'nodes[0].images[2]',
+                };
+            },
+        });
+        const session = projectSession(source, STEADY);
+        await session.open('/proj');
+
+        expect(await session.open('/proj')).toBeUndefined();
+
+        // Nothing succeeded, so nothing was given back, and the tab still has a project it can
+        // save: the ordering — open, *then* close — is what buys that.
+        expect(source.calls).toEqual(['open /proj', 'open /proj']);
+        expect(session.project?.token).toBe('token-1');
+        expect(session.notice).toEqual({
+            key: 'project.error.malformed',
+            detail: 'nodes[0].images[2]',
+        });
     });
 
     test('giving the token back is what the way out does', async () => {

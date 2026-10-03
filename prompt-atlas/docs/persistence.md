@@ -267,10 +267,26 @@ The same project in two tabs is not prevented, it is *surfaced*, in two layers:
   `alreadyOpen`, so the tab can say so. A hard lock would be worse than the problem it
   solves: a crash leaves a stale session behind, and locking a user out of their own
   file is not acceptable.
+
+  One consequence of how a reload works: reloading is `open` again while this tab's own
+  session is still registered, so `alreadyOpen` comes back true for a tab that has just
+  replaced itself. The other order — give the old token back before opening — would trade
+  that false warning for a real loss: a reload that failed would have closed the token the
+  tab still needs in order to save. So the new token is taken first, and the old one is
+  given back only after the call succeeds.
 - **At save**: `open` also returns the file's `savedAt`, and `save` sends it back. If
   the file on disk is newer, the save is refused with `PROJECT_CHANGED_ON_DISK` and the
   UI offers overwrite or reload. This is the layer that prevents lost work, and it also
   catches edits made outside the app — a text editor, or a sync client.
+
+  The tab cannot tell which of three things happened — another tab saved, someone edited the
+  file by hand, or this tab's own save timed out and landed after all — so it does not guess.
+  The refusal arrives as a row carrying both answers: **overwrite**, which is `force: true` on
+  the next save, and **reload**, which is `open` on the same path again. `force` rather than
+  re-sending whatever `savedAt` the file has now: this tab has never read that version, and
+  claiming it had would be a lie about the one thing the comparison is for. Reload is listed
+  first because it is the one that cannot lose anything by accident — it goes through the same
+  confirmation an ordinary open does, while an overwrite writes immediately.
 
   The comparison is *equality*, not order: any file whose `savedAt` differs from the one the tab
   sent is a file that tab did not open. A file that cannot be read at all counts as changed for
@@ -338,7 +354,7 @@ could be taken but never given back would be a leak inside a route that already 
 | --- | --- |
 | `POST /project/open` | `{path}` — a project file, the folder holding one, or a folder that does not exist yet — → `{token, record, assets, files, alreadyOpen}`. It reads, hashes and parses every referenced asset, so **verification comes free**, and reports each one as `unchanged`, `changed` or `missing`. A folder with no file in it is a **new** project: opening it registers a session, and creates nothing on disk. A **relative** `path` is a name, resolved under the projects root — see the note in §1 for why that decision lives on this side |
 | `POST /assets` | `{token, files: [{name, hash, bytes}]}`, `bytes` base64 → each written to `assets/<name>-<hash8>.<ext>`, the hash recomputed and checked against the one it was given. Called in batches, so a first save of a hundred images has progress and no 128 MB request body. Every asset gets its own answer, matched back by hash |
-| `POST /project/save` | `{token, record, savedAt, collect?, removeAssets?}` → written atomically; returns `{record, collected, removed}` — the record **as written**, plus the two things the caller could not otherwise see: what was copied in, and which of the files it asked to remove were really there |
+| `POST /project/save` | `{token, record, savedAt, force?, collect?, removeAssets?}` → written atomically; returns `{record, collected, removed}` — the record **as written**, plus the two things the caller could not otherwise see: what was copied in, and which of the files it asked to remove were really there. `force` skips the disk check, and is only ever set from the row the refusal produced |
 | `POST /project/close` | `{token}` → the token stops working, so the tab that held it can no longer write anywhere. Idempotent, and **never an error**: a page on its way out may send it twice, and a token already given back is the state the caller wanted |
 | `POST /import/scan` | `{dir, recursive}` → `Digest[]`. Read-only: it creates nothing |
 | `GET /asset/<hash>` | the bytes, for `<img src>` and the inspector. No token, for the reason in §6 |
@@ -482,13 +498,16 @@ parts are parsed in the browser instead, from bytes it already has.
 | An asset with no `path` is reported `missing`, like one whose file has gone | Confirmed 2026-10-03 |
 | A changed asset is served under its own hash; the recorded hash stays the identity | Confirmed 2026-10-03 |
 | A relative `path` in `open` is a name under the projects root (`ATLAS_PROJECTS_ROOT`) | Confirmed 2026-10-03 |
+| Overwriting a file that changed on disk is `force` on the save, not a re-sent baseline | Confirmed 2026-10-03 — the tab never read the version that is there, and saying otherwise would be a lie the check is built on |
+| A reload is `open` on the path this tab asked for, and the token it replaces is given back only once the new one succeeds | Confirmed 2026-10-03 — the reverse order would lose the token when a reload fails, and the tab can afford the false `alreadyOpen` that comes with it |
 
 ## 12. Still open
 
-- The UI strings for `ROOT_MISSING` and `PROJECT_CHANGED_ON_DISK`, and the notice that says a
-  project is already open in another tab. (The two asset codes and their wording are done:
-  `AtlasIssue` has `asset-missing` and `asset-changed`, carrying the path rather than a sentence,
-  and both locales are filled in.)
+- `ROOT_MISSING` names the problem but offers no way out: the design's "point at the project's new
+  location" is a second open, and nothing in the shell does that yet. (The two asset codes and their
+  wording are done: `AtlasIssue` has `asset-missing` and `asset-changed`, carrying the path rather
+  than a sentence, and both locales are filled in. `PROJECT_CHANGED_ON_DISK` is done the same way:
+  the refusal's row carries overwrite and reload.)
 - The import threshold (files or bytes) that triggers a warning during a scan.
 - Whether the "outside the folder" list appears by default or only when the user asks
   about tidiness.

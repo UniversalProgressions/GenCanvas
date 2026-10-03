@@ -147,7 +147,7 @@ describe('the project calls', () => {
         const saved = await source.save(
             opened.project.token,
             record,
-            opened.project.record.savedAt,
+            { savedAt: opened.project.record.savedAt },
         );
         if (!saved.ok) throw new Error(`save failed: ${saved.message}`);
 
@@ -173,14 +173,14 @@ describe('the project calls', () => {
         const first = await source.save(
             opened.project.token,
             opened.project.record,
-            opened.project.record.savedAt,
+            { savedAt: opened.project.record.savedAt },
         );
         if (!first.ok) throw new Error('the first save should have gone through');
 
         const stale = await source.save(
             opened.project.token,
             opened.project.record,
-            opened.project.record.savedAt,
+            { savedAt: opened.project.record.savedAt },
         );
         expect(stale).toMatchObject({ ok: false, code: 'PROJECT_CHANGED_ON_DISK' });
 
@@ -191,6 +191,32 @@ describe('the project calls', () => {
         // every comparison in the app and every `Map` keyed by a hash.
         expect(typeof first.saved.record.savedAt).toBe('string');
         expect(onDisk.savedAt).toBe(first.saved.record.savedAt);
+    });
+
+    test('an overwrite gets through what the same stale baseline was refused by', async () => {
+        const { file } = await projectFolder();
+        const opened = await source.open(file);
+        if (!opened.ok) throw new Error('open failed');
+
+        const first = await source.save(
+            opened.project.token,
+            opened.project.record,
+            { savedAt: opened.project.record.savedAt },
+        );
+        if (!first.ok) throw new Error('the first save should have gone through');
+
+        // The stale baseline again, and one flag this time. What the flag buys is on the wire, not
+        // in this module: the request that was refused a moment ago now lands.
+        const forced = await source.save(
+            opened.project.token,
+            { ...opened.project.record, name: 'renamed' },
+            { savedAt: opened.project.record.savedAt, force: true },
+        );
+        if (!forced.ok) throw new Error(`forced save failed: ${forced.message}`);
+
+        expect(
+            (JSON.parse(await readFile(file, 'utf8')) as AtlasProjectRecord).name,
+        ).toBe('renamed');
     });
 
     test('says which image the server would not take, and why', async () => {
@@ -252,7 +278,9 @@ describe('the project calls', () => {
 
         expect(urls).toEqual([`${API_PREFIX}/project/close`]);
         expect(
-            await source.save(opened.project.token, opened.project.record, ''),
+            await source.save(opened.project.token, opened.project.record, {
+                savedAt: '',
+            }),
         ).toMatchObject({ ok: false, code: 'PROJECT_NOT_OPEN' });
     });
 
