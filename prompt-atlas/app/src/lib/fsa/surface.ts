@@ -57,18 +57,26 @@ export interface FileBytes {
 /** A file inside a folder this session holds. */
 export interface FileHandle {
     readonly name: string;
-    /** The bytes as they are on disk right now. */
-    read(): Promise<FileBytes>;
+    /**
+     * The bytes as a **reference**, which is what an image needs and what nothing else can give.
+     *
+     * This is the member that makes a project of three hundred pictures showable: `URL.createObjectURL`
+     * wants a `Blob`, a `Blob` from `getFile()` is a claim on the bytes rather than the bytes, and the
+     * browser reads behind the URL when an `<img>` actually asks. So the atlas can point every cover at
+     * a URL it made in one pass over the folder's listing, and only the pictures a person scrolls to
+     * get read — which is exactly what the server's `GET /asset/<hash>` used to buy, without a server.
+     */
+    blob(): Promise<Blob>;
     /**
      * What the disk says about the file, **without reading it**.
      *
      * Its own member because of how often it is wanted and how expensive the other one is: every open
      * lists the project's `assets/` (the housekeeping panel's four questions are answered from that
-     * listing), and a listing that read the files would read every image in the project. The API has
-     * this shape on purpose — `getFile()` hands back a `File`, whose `size` and `lastModified` are the
-     * disk's, and whose bytes are not touched until somebody asks for them.
+     * listing), and a listing that read the files would read every image in the project.
      */
     info(): Promise<FileInfo>;
+    /** The bytes, read right through. */
+    read(): Promise<FileBytes>;
     /**
      * Replace the file's whole contents, and only report success once they are committed.
      *

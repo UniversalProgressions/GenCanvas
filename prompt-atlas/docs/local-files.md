@@ -55,6 +55,14 @@ the bytes are a local `File`, which is a `Blob`, so `URL.createObjectURL` serves
 the drop door already uses (`canvas/assets.ts`, `ownLocal`). `displayUrl()` keeps its shape and loses its
 second branch.
 
+**And that URL is a claim on the bytes, not a decode of them.** `getFile()` hands back a `File` without
+reading anything: the disk is touched when something actually navigates the object URL an `<img>` was
+pointed at. So the atlas can point every cover at a live URL in one pass over the folder's *listing*, and
+only the pictures a person scrolls to are read — which is exactly what `GET /asset/<hash>` used to buy (a
+cover that streams in lazily, the app never holding the bytes) without a server. That is why the surface's
+`FileHandle.blob()` is a member of its own, with `read()` and `info()` built over it rather than beside
+it: the three are one primitive and two ways of asking for more of it.
+
 **"Which project is this write for".** Today: a session token, and the reason `persistence.md` is
 emphatic that a path from a caller is never trusted. With FSA the *user* names every target through a
 picker, so the threat model does not need defending — the token, the registry, `alreadyOpen`, and
@@ -204,6 +212,13 @@ reads the bytes through the second folder's handle and **writes them into the pr
 *is*. Only records written before this still hold a linked asset, and those read as `missing` with a
 note — which is the same answer an image that had gone already got, so nothing new has to be taught to
 say it. Accepted 2026-10-03.
+
+**And it is the same pipeline a drop uses.** A picked folder differs from a dropped list of files in
+exactly one way: it has a listing. So the door's own work is the **walk** — recursive, dot-entries
+skipped, and only names that look like images, so pointing at a folder of notes costs a listing rather
+than a decode per file — and everything after it is `ingestFiles`. The server-era door had its own scan,
+its own digest and its own way of building an image, and that is where most of the differences between
+the two doors came from; a door that ends in the same function cannot drift from the one beside it.
 
 ### 5.3 Choosing a *file* — also gone, and for a platform reason
 

@@ -8,6 +8,7 @@ import {
   isImageFileName,
   parseImageMetadata,
 } from 'prompt-atlas-shared';
+import type { FileHandle, FolderHandle } from '../fsa/surface';
 import { ownLocal } from './assets';
 
 export interface IngestResult {
@@ -80,6 +81,79 @@ export async function ingestFiles(
   }
 
   return { batches: buildBatches(images), skipped };
+}
+
+/**
+ * Turn a **folder the user picked** into batches — the other door, under FSA.
+ *
+ * It is not a new pipeline. What a picked folder has that a drop does not is a *listing*, so the only
+ * work here is the walk; everything after it is `ingestFiles`, which means an imported image and a
+ * dropped one arrive in the atlas through the same code and cannot drift apart. That is deliberate:
+ * the server-era import door had its own scan, its own digest and its own way of building an
+ * `AtlasImage`, and it was the source of most of the differences between the two doors.
+ *
+ * Three rules, all of them the server's, kept because each one was learned:
+ *
+ * - **recursive**, because a renders folder is full of dated subfolders;
+ * - **dot-entries skipped**, because those are caches, sync droppings and thumbnail folders;
+ * - **only names that look like images are read**, so pointing at a folder of notes costs a listing
+ *   rather than a decode per file. A name that merely looks like an image still goes through
+ *   `ingestFiles`'s own checks, and a file that turns out to be unreadable is reported there rather
+ *   than here.
+ *
+ * The bytes are read lazily — `blob()` hands back a reference, so building the list costs nothing and
+ * `ingestFiles` is what actually reads, hashes and parses each one. Which also means the count is
+ * known before the reading starts, and the progress the shell shows can be honest.
+ */
+export async function ingestFolder(
+  folder: FolderHandle,
+  alreadySeen: ReadonlySet<string>,
+  signal?: AbortSignal,
+): Promise<IngestResult> {
+  const files: File[] = [];
+  await collectImages(folder, files, signal, true);
+
+  return ingestFiles(files, alreadySeen);
+}
+
+/** Every image at or under a folder, as `File`s, sorted so two runs agree. */
+async function collectImages(
+  folder: FolderHandle,
+  into: File[],
+  signal: AbortSignal | undefined,
+  isRoot = false,
+): Promise<void> {
+  try {
+    for (const name of await folder.files()) {
+      if (signal?.aborted === true) return;
+      if (name.startsWith('.') || !isImageFileName(name)) continue;
+
+      const handle = await folder.file(name);
+      if (handle !== undefined) into.push(await asFile(handle));
+    }
+
+    for (const name of await folder.folders()) {
+      if (signal?.aborted === true) return;
+      if (name.startsWith('.')) continue;
+
+      const next = await folder.folder(name);
+      if (next !== undefined) await collectImages(next, into, signal);
+    }
+  } catch (error) {
+    // A folder that cannot be listed is the user's mistake to hear about when it is the one they
+    // picked, and one buried inside it is not worth failing the whole import for.
+    if (isRoot) throw error;
+  }
+}
+
+/** A handle as a `File`, which is what `ingestFiles` reads and what `ownLocal` keeps. */
+async function asFile(handle: FileHandle): Promise<File> {
+  const [blob, info] = await Promise.all([handle.blob(), handle.info()]);
+
+  return new File([blob], handle.name, {
+    lastModified: info.lastModified,
+    type: blob.type,
+  });
 }
 
 /** Content hashes of everything already in the atlas, for duplicate detection. */

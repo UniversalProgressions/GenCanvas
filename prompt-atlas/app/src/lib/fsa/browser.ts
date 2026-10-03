@@ -94,6 +94,17 @@ function fileHandle(raw: RawFile): FileHandle {
             return raw.name;
         },
 
+        async blob(): Promise<Blob> {
+            // A `File`, which is a `Blob` — and a reference to the bytes rather than the bytes. Handed
+            // straight out: wrapping it would only add a layer between the browser and its own cache.
+            return raw.getFile();
+        },
+
+        async info(): Promise<FileInfo> {
+            const file = await raw.getFile();
+            return { size: file.size, lastModified: file.lastModified };
+        },
+
         async read(): Promise<FileBytes> {
             const file = await raw.getFile();
             return {
@@ -101,13 +112,6 @@ function fileHandle(raw: RawFile): FileHandle {
                 lastModified: file.lastModified,
                 size: file.size,
             };
-        },
-
-        async info(): Promise<FileInfo> {
-            // `getFile()` and nothing else: a `File` is a reference to the bytes, not the bytes, so
-            // its `size` and `lastModified` come back without anything being read off the disk.
-            const file = await raw.getFile();
-            return { size: file.size, lastModified: file.lastModified };
         },
 
         async write(bytes): Promise<void> {

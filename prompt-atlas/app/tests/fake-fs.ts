@@ -221,6 +221,12 @@ export function fakeFs(options: { move?: boolean } = {}): FakeFs {
         const handle: FileHandle = {
             name,
 
+            async blob() {
+                // A real `Blob` over a copy, so a caller can hand it to `URL.createObjectURL` and so
+                // that editing the tree afterwards cannot change what an already-made URL serves.
+                return new Blob([new Uint8Array(entry.bytes) as Uint8Array<ArrayBuffer>]);
+            },
+
             async read(): Promise<FileBytes> {
                 reads += 1;
 
