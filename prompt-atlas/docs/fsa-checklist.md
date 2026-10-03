@@ -15,7 +15,15 @@ the user in their own Chromium on 2026-10-03, and the save around it worked; §3
 each says what it decides, so that a later change to the code can be checked against an answer rather
 than a guess.
 
-## 1. The drop door — to be measured
+## 1. The drop door — to be measured, and now the only item that decides code
+
+> **2026-10-03: the probe page is not the way to do this any more.** The user dragged a project folder
+> onto the app and got a complaint that it "is not an image" — the canvas's own drop handler, which sits
+> *inside* the shell's and does not stop propagation, tried to ingest the folder as pictures. The shell's
+> door then did nothing at all. So the question is no longer "what does the API report" but "which
+> handler owns which drop, and why is the failure silent"; answering it needs one drag and a log, not
+> this page. The probe stays until that is settled — its own comment says to delete it once the answers
+> are in — and §4 of `local-files.md` is where the door itself is described.
 
 The one open question about this door is the one the reference does not answer: **what permission
 does a dropped handle arrive with, and is asking for `readwrite` still a gesture after an `await`?**
@@ -85,9 +93,19 @@ The rest, now that the wiring has landed:
 
 - **A cancelled picker is not an error.** Close the dialog with Escape and with Cancel: the app must
   say nothing rather than report a failure.
-- **A folder the browser will not write to.** The reference warns that "the browser may limit the
-  user's ability to save to certain folders, for example, core operating system folders" and then
-  asks for another. Pick one, and check that it reads as "that folder, not that write" — §5.4.
+- **A folder the browser will not write to — answered 2026-10-03, by the user: the app says
+  nothing.** They picked `C:\Windows` from `打开项目…` and **no message appeared and nothing loaded**;
+  the canvas stayed empty and no project opened. So the browser did refuse it — and the refusal
+  reached the app as a *cancelled pick*, which `pickFolder` collapses with a user's `Escape` on
+  purpose: "there is no second picker to offer, and the caller's choice is the same either way". The
+  important half of §5.4's promise therefore holds — nothing half-opened, and it does not read as a
+  generic save failure — but the other half does not: **"that folder is not writable" and "you
+  cancelled" are the same silence.** Whether to split them is a question for the app, not for a
+  browser, and it is not decided here.
+- **`assets/` is created by the first save — answered 2026-10-03, by the user.** A project folder they
+  saved into holds `test.atlas.json` **and** `assets/`, with the images that were uploaded as nodes
+  before the save inside it. That is `collect` working: what the import door read is copied in rather
+  than linked (§5.2).
 - **The download fallback — not a measurement, and not code either.** *Found 2026-10-03, while
   answering "is any of this still worth running".* There is nothing here to measure: `src/` has no
   download path at all, so with a refused write the record stays in the tab and **there is no way to
@@ -95,10 +113,13 @@ The rest, now that the wiring has landed:
   offered as a download of the same JSON rather than thrown away … the plan should take it" — and the
   plan did not. It is the third item of that kind, beside the leftover offer and the non-atomic notice,
   and `TODO.md` holds all three with the symptom that would bring each forward.
-- **`assets/` is created by the first save** into a folder that has none, and `collect` copies a
-  linked image in rather than losing it.
 
 ## 3. `move()` — measured 2026-10-03, on the user's Chromium
+
+**The version line, captured 2026-10-03: `154.0.8037.97 (Official Build) (64-bit)`** — Chrome on
+Windows, read from `chrome://version` in the browser the measurement below was made in. (`chrome://`
+URLs cannot be opened in the editor's own browser tab, which is where the earlier probe was run, so this
+is the one field that had to come from the user's browser rather than from a page.)
 
 `showDirectoryPicker({ mode: 'readwrite' })` → `perm: granted`; a file written into the folder;
 `tmpHandle.move(dirHandle, 'atlas-moved.txt')` → `RENAME OK → atlas-moved.txt`; cleaned up. The
