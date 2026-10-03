@@ -6,6 +6,16 @@ const zh = {
   'app.edgeCount': '{count} 条边',
   'app.clear': '清空',
 
+  'import.label': '服务器上的目录路径',
+  'import.placeholder': '例如 /home/you/renders',
+  'import.button': '导入',
+  'import.working': '导入中…',
+  'import.error.unreadable': '服务器读不了这个目录',
+  'import.error.tooLarge': '这个目录里的图片太多了',
+  'import.error.refused': '服务器拒绝了这次导入',
+  'import.error.unreachable': '连不上后端 —— 它可能在运行吗？',
+  'notice.dismiss': '知道了',
+
   'canvas.drop': '把图片拖到这里',
   'canvas.dropHint': '除 seed 外参数相同的图会合并成同一个节点',
   'canvas.parsing': '正在解析…',
@@ -80,6 +90,16 @@ const en: Record<MessageKey, string> = {
   'app.nodeCount': '{count} nodes',
   'app.edgeCount': '{count} edges',
   'app.clear': 'Clear',
+
+  'import.label': 'A directory path on the machine running the server',
+  'import.placeholder': 'e.g. /home/you/renders',
+  'import.button': 'Import',
+  'import.working': 'Importing…',
+  'import.error.unreadable': 'The server cannot read that directory',
+  'import.error.tooLarge': 'That directory holds too many images',
+  'import.error.refused': 'The server refused the import',
+  'import.error.unreachable': 'No answer from the backend — is it running?',
+  'notice.dismiss': 'Got it',
 
   'canvas.drop': 'Drop images here',
   'canvas.dropHint':

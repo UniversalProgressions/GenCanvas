@@ -1,6 +1,6 @@
 <script lang="ts">
     import { SvelteFlowProvider } from "@xyflow/svelte";
-    import type { SkippedFile } from "prompt-atlas-shared";
+    import type { AtlasBatch, SkippedFile } from "prompt-atlas-shared";
     import CanvasStage from "./CanvasStage.svelte";
     import type { AtlasEdge, AtlasNode, AtlasSelection } from "./types";
 
@@ -17,6 +17,19 @@
         onskipped,
         onselect,
     }: Props = $props();
+
+    let stage = $state<ReturnType<typeof CanvasStage>>();
+
+    /**
+     * Batches that came from outside the canvas, forwarded to the stage.
+     *
+     * It passes through here rather than being handled here because the two halves have to
+     * stay apart: the stage is the only place that knows what the viewport is looking at,
+     * and the app is the only place that knows how to reach the server.
+     */
+    export function addBatches(batches: AtlasBatch[]): void {
+        stage?.addBatches(batches);
+    }
 </script>
 
 <!--
@@ -25,5 +38,5 @@
   an element *outside* `<SvelteFlow>` (the library's props have no drop events).
 -->
 <SvelteFlowProvider>
-    <CanvasStage bind:nodes bind:edges {onskipped} {onselect} />
+    <CanvasStage bind:this={stage} bind:nodes bind:edges {onskipped} {onselect} />
 </SvelteFlowProvider>

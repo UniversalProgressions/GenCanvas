@@ -5,6 +5,8 @@ import type { AtlasBatch, AtlasImage } from 'prompt-atlas-shared';
 import App from '../../src/App.svelte';
 import AtlasCanvas from '../../src/lib/canvas/AtlasCanvas.svelte';
 import { ownLocal } from '../../src/lib/canvas/assets';
+import { API_PREFIX } from '../../src/lib/api/prefix';
+import type { DirectorySource } from '../../src/lib/directory-source';
 import {
   EDGE_TYPE_DERIVED,
   NODE_TYPE_GENERATION,
@@ -65,6 +67,33 @@ function makeBatch(id: string, imageCount: number): AtlasBatch {
   };
 }
 
+/** A 64-character hex hash: the identity the API serves an asset's bytes under. */
+function hashOf(index: number): string {
+  return index.toString(16).padStart(64, '0');
+}
+
+/**
+ * One image as the server describes it: a location on disk, and no bytes in the browser.
+ *
+ * That absence is the whole difference between the two doors — there is no entry in
+ * `assets.ts` for it, so `displayUrl()` falls through to the route.
+ */
+function makeScannedImage(index: number): AtlasImage {
+  return {
+    id: `scanned-${index}`,
+    asset: {
+      hash: hashOf(index),
+      name: `render-${index}.png`,
+      size: 4096,
+      path: `/renders/render-${index}.png`,
+      mtime: 1_700_000_000_000,
+    },
+    // The light metadata a digest carries: status, container and software, and no `raw` —
+    // the member only an expanded inspector section ever asks for.
+    metadata: { status: 'parsed', container: 'png', software: 'comfyui' },
+  };
+}
+
 function makeNode(
   id: string,
   data: Partial<AtlasNode['data']> = {},
@@ -119,13 +148,32 @@ function mountCanvas(nodes: AtlasNode[], edges: AtlasEdge[] = []): void {
 /**
  * The whole app, which is the only way to reach the inspector: it owns the
  * selection, and the canvas deliberately does not.
+ *
+ * It takes a way to import a directory because the app takes one. That injection is what
+ * lets this lane test Door B with no server behind it — and it is also what keeps the app
+ * out of the program that imports the server's types.
  */
-function mountApp(): void {
+function mountApp(importDirectory: DirectorySource = noImport): void {
   host = document.createElement('div');
   host.style.width = '1200px';
   host.style.height = '800px';
   document.body.append(host);
-  mounted = mount(App, { target: host });
+  mounted = mount(App, { target: host, props: { importDirectory } });
+  flushSync();
+}
+
+/** The default source: answers, and never reaches a server. */
+const noImport: DirectorySource = async () => ({
+  ok: false,
+  code: 'UNREACHABLE',
+  message: '',
+});
+
+/** Type a path into the header and submit it, the way a user would. */
+async function submitPath(path: string): Promise<void> {
+  const field = document.querySelector<HTMLInputElement>('.import input')!;
+  await userEvent.fill(field, path);
+  document.querySelector<HTMLFormElement>('.import')!.requestSubmit();
   flushSync();
 }
 
@@ -235,6 +283,58 @@ describe('a node cover', () => {
     // size comes from CSS rather than from the image.
     expect(cover!.src).toMatch(/^blob:/);
     await expect.poll(() => cover!.naturalWidth).toBeGreaterThan(0);
+  });
+});
+
+describe('importing a directory', () => {
+  test('places batches handed to it from outside, with no drop', async () => {
+    mountCanvas([]);
+    // The canvas exposes this because placing a node needs the viewport, and the app that
+    // asked the server has no viewport to speak of.
+    mounted!.addBatches([makeBatch('imported', 2)]);
+    flushSync();
+
+    expect(cards()).toHaveLength(1);
+  });
+
+  test('imports what the server reports, with the cover served rather than owned', async () => {
+    const batch: AtlasBatch = {
+      id: 'scanned',
+      software: 'comfyui',
+      images: [makeScannedImage(1), makeScannedImage(2)],
+      issues: [],
+    };
+    mountApp(async () => ({ ok: true, batches: [batch], skipped: [] }));
+
+    await submitPath('/renders');
+    await expect
+      .poll(() => document.querySelectorAll('.svelte-flow__node').length)
+      .toBe(1);
+
+    // The difference between the doors, in one assertion: a dropped image is rendered from
+    // a blob the browser holds, and a scanned one from a URL the server answers. Nothing
+    // here has bytes, so nothing here can be a blob.
+    const cover = document.querySelector<HTMLImageElement>('.card .cover');
+    expect(cover!.getAttribute('src')).toBe(
+      `${API_PREFIX}/asset/${batch.images[0]!.asset.hash}`,
+    );
+  });
+
+  test('says why when the directory cannot be read, and adds nothing', async () => {
+    mountApp(async () => ({
+      ok: false,
+      code: 'DIR_UNREADABLE',
+      message: 'Cannot read /elsewhere: ENOENT',
+    }));
+
+    await submitPath('/elsewhere');
+
+    // The server's own words, shown beside the translated line — so this cannot pass on an
+    // empty notice, and it cannot pass on a message the app invented.
+    await expect
+      .poll(() => document.querySelector('.notice')?.textContent ?? '')
+      .toContain('Cannot read /elsewhere: ENOENT');
+    expect(document.querySelectorAll('.svelte-flow__node')).toHaveLength(0);
   });
 });
 

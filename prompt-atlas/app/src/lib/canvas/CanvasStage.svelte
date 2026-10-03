@@ -9,7 +9,7 @@
     } from "@xyflow/svelte";
     import type { Connection, Node } from "@xyflow/svelte";
     import { untrack } from "svelte";
-    import { type SkippedFile, createId } from "prompt-atlas-shared";
+    import { type AtlasBatch, type SkippedFile, createId } from "prompt-atlas-shared";
     import { t } from "../i18n/index.svelte";
     import ArrowMarkers from "./ArrowMarkers.svelte";
     import { canConnect } from "./connections";
@@ -188,6 +188,66 @@
         releaseBatches(removed.map((node) => node.data.batch));
     }
 
+    /**
+     * Put these batches on the canvas, near `origin` (in graph coordinates).
+     *
+     * Shared by both doors. A drop lands nodes under the cursor and an imported directory
+     * lands them in the middle of what the user is looking at, but the rule about not
+     * landing on top of an existing card is the same rule.
+     */
+    function placeBatches(batches: AtlasBatch[], origin: { x: number; y: number }): void {
+        if (batches.length === 0) return;
+
+        const wanted = batches.map((_, index) => ({
+            x: origin.x - CARD_HALF_WIDTH + index * NODE_SPACING,
+            y: origin.y - CARD_HALF_HEIGHT + index * 16,
+        }));
+
+        // Nothing about the graph should decide where a *new* node goes, but
+        // landing it on an existing card loses the drop silently.
+        const shift = clearShift(
+            wanted,
+            nodes.map((node) => node.position),
+        );
+
+        const created = batches.map((batch, index): AtlasNode => {
+            const spot = wanted[index] ?? origin;
+            return {
+                id: createId("node"),
+                type: NODE_TYPE_GENERATION,
+                position: {
+                    x: spot.x + shift.x,
+                    y: spot.y + shift.y,
+                },
+                data: { batch },
+            };
+        });
+
+        nodes = [...nodes, ...created];
+    }
+
+    /**
+     * Add batches that came from somewhere other than a drop — today, a directory the
+     * server read.
+     *
+     * Called from outside through `bind:this`, and that is deliberate: placing a node needs
+     * the viewport transform, which only lives in here, and the app is the half that knows
+     * how to ask a server. Neither should have to learn the other's business.
+     */
+    export function addBatches(batches: AtlasBatch[]): void {
+        const { x, y, zoom } = flow.getViewport();
+
+        // The inverse of the transform the pan above reads: a graph coordinate maps to
+        // `graph * zoom + viewport`, so the middle of the stage maps back the other way.
+        // At a zoom of 0 there is no canvas to place anything on.
+        if (zoom === 0) return;
+
+        placeBatches(batches, {
+            x: (stageWidth / 2 - x) / zoom,
+            y: (stageHeight / 2 - y) / zoom,
+        });
+    }
+
     async function handleDrop(event: DragEvent) {
         event.preventDefault();
         dragDepth = 0;
@@ -209,32 +269,7 @@
                 seenHashes(existing),
             );
 
-            const wanted = batches.map((_, index) => ({
-                x: origin.x - CARD_HALF_WIDTH + index * NODE_SPACING,
-                y: origin.y - CARD_HALF_HEIGHT + index * 16,
-            }));
-
-            // Nothing about the graph should decide where a *new* node goes, but
-            // landing it on an existing card loses the drop silently.
-            const shift = clearShift(
-                wanted,
-                nodes.map((node) => node.position),
-            );
-
-            const created = batches.map((batch, index): AtlasNode => {
-                const spot = wanted[index] ?? origin;
-                return {
-                    id: createId("node"),
-                    type: NODE_TYPE_GENERATION,
-                    position: {
-                        x: spot.x + shift.x,
-                        y: spot.y + shift.y,
-                    },
-                    data: { batch },
-                };
-            });
-
-            nodes = [...nodes, ...created];
+            placeBatches(batches, origin);
             if (skipped.length > 0) onskipped(skipped);
         } finally {
             busy = false;

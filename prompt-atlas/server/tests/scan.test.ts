@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { server as app } from "../src/app";
 import { scanDirectory } from "../src/scan";
+import { parseImageMetadata } from "prompt-atlas-shared";
 
 /**
  * What a scan of a directory turns into.
@@ -71,6 +72,41 @@ describe("POST /api/atlas/import/scan", () => {
         const { body } = await post({ dir: BATCH });
         const paths = body.files.map((file: { path: string }) => file.path);
         expect(paths).toEqual([...paths].sort());
+    });
+
+    test("carries everything a node needs, and nothing only the inspector reads", async () => {
+        const { body } = await post({ dir: BATCH });
+        const [file] = body.files;
+
+        // Grouping reads `params`, `status` and `software`; a badge quotes `detail`. A
+        // scanned image has to answer for all of it, because the browser never held
+        // these bytes and has no parse of its own to fall back on.
+        expect(typeof file.software).toBe("string");
+        expect(file.container).toBe("png");
+        expect(file.detail).toBeUndefined(); // a healthy file has nothing to say
+
+        // The two heavy members are deliberately absent: that is what keeps a scan of a
+        // thousand files a small response, and the inspector fetches them itself.
+        expect(file.raw).toBeUndefined();
+        expect(file.comfyNodes).toBeUndefined();
+    });
+
+    test("a file it could not read still says why", async () => {
+        const dir = await makeDirectory();
+        const path = join(dir, "broken.png");
+        await writeFile(path, "not really a png");
+
+        const { body } = await post({ dir });
+        const [file] = body.files;
+
+        const metadata = await parseImageMetadata(
+            new Uint8Array(await Bun.file(path).arrayBuffer()),
+        );
+        expect(metadata.status).not.toBe("parsed");
+        // The precondition, so the comparison below cannot pass on two undefineds.
+        expect(typeof metadata.detail).toBe("string");
+        expect(file.status).toBe(metadata.status);
+        expect(file.detail).toBe(metadata.detail);
     });
 
     test("reports a file that is not an image rather than hiding it", async () => {
