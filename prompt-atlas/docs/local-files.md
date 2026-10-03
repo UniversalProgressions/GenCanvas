@@ -125,6 +125,13 @@ same instinct as the token model it replaces — never write anywhere nobody poi
 to a **flow** rather than to the format, and it is the one thing this document owes to §1 of
 `persistence.md`.
 
+**`root` becomes documentation.** The field is required by the format and `parseRecord` still insists it
+is a string, but the base for every relative path is now the folder that was picked, always. So the app
+writes the folder's **name** there and overwrites whatever a file said — the same rule the server applied
+to its token, which is the invariant worth keeping: *the thing the user pointed at decides where this
+lives, never the record*. Nothing resolves against `root` any more. `assets[].path` is unaffected: those
+are relative, and reading one means walking the picked handle.
+
 ## 5. What is lost
 
 Three things, and each needs a replacement that is written down rather than assumed.
@@ -189,6 +196,14 @@ Gone, and not recoverable: **an absolute path** is not something FSA ever hands 
 *relative* one (§4), because the record stores relative paths anyway. Door B's current shape — type
 `/home/you/renders` and the server reads it — becomes "pick the folder", which is what a user has to do
 on a machine without a server. Accepted 2026-10-03.
+
+**And what it finds is copied in, not linked.** The import door used to leave an image where it was and
+record an absolute `path` for it, which is a link; under FSA that link is unreadable (§5.3), so the door
+reads the bytes through the second folder's handle and **writes them into the project's `assets/`**.
+`collect` therefore stops being a second verb that a save may be asked for and becomes what importing
+*is*. Only records written before this still hold a linked asset, and those read as `missing` with a
+note — which is the same answer an image that had gone already got, so nothing new has to be taught to
+say it. Accepted 2026-10-03.
 
 ### 5.3 Choosing a *file* — also gone, and for a platform reason
 
@@ -369,5 +384,7 @@ Neither is deleted, and neither is silently rewritten:
 | The FSA layer sits behind one interface, with a fake for tests and a manual checklist for the real thing | Proposed 2026-10-03 |
 | **The folder is the unit**, and one `showDirectoryPicker` is the only picker | Confirmed 2026-10-03 — a file picker cannot reach the `assets/` beside the file, so opening by file is not a narrower version of opening by folder; it is not an open project. §5.3 |
 | Remembered folders are keyed by name | Confirmed 2026-10-03, in `store.ts` — see §10 |
+| The import door survives as a **second folder picker**, and what it finds is **copied in** | Confirmed 2026-10-03 — a link is an absolute path, and an absolute path is the one thing FSA cannot reach, so `collect` becomes what importing *is* (§5.2) |
+| `root` holds the picked folder's **name**, and is documentation rather than a base | Confirmed 2026-10-03 — the same invariant the token had: what the user pointed at decides where this lives, never the record (§4) |
 | **Dropping a folder on the page is the second way in**, beside the picker | Confirmed 2026-10-03 — the reference's own words: `DataTransferItem.getAsFileSystemHandle()` returns a `FileSystemDirectoryHandle` for a dragged directory, so a drop and a picker produce the same handle and nothing downstream can tell them apart. `kind` cannot answer "is it a folder" (it says `"file"` for both), and the item is readable only during the drop. **Whether a dropped handle carries write permission is to be measured** — `docs/fsa-checklist.md` |
 | `persistence.md` and `api-wiring.md` get dated notes rather than edits | Proposed 2026-10-03 |
