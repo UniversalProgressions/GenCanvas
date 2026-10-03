@@ -6,7 +6,7 @@ import {
     type UploadResult,
 } from "./asset";
 import { ScanError, scanDirectory } from "./scan";
-import { findSession } from "./sessions";
+import { closeSession, findSession } from "./sessions";
 
 /** The largest single image this server will take. */
 const MAX_UPLOAD_BYTES = 32 * 1024 * 1024;
@@ -118,6 +118,29 @@ export const routes = new Elysia().post(
                         bytes: t.String(),
                     }),
                 ),
+            }),
+        },
+    )
+    .post(
+        "/project/close",
+        ({ body }) => {
+            // Idempotent, and it never fails. A page on its way out may send this twice, and a
+            // token that was already given back is not an error to report to a closing tab — it
+            // is the state the caller wanted. So the answer states what is true *after* the call
+            // rather than what the call did, and that is the same thing either way.
+            closeSession(body.token);
+            return { open: false };
+        },
+        {
+            body: t.Object({
+                /**
+                 * The token to give back.
+                 *
+                 * A token this server never issued is not a problem: nothing is released, and
+                 * nothing has to be. The route is sent by `sendBeacon` while a page is going
+                 * away, which is also why it is the one route whose answer nobody reads.
+                 */
+                token: t.String(),
             }),
         },
     )

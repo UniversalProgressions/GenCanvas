@@ -27,7 +27,7 @@ and listens in `src/index.ts`, so the app can import its type without side effec
 directory, serves the bytes behind a hash, and writes uploaded bytes into an open project's
 `assets/` — the last of those with no caller yet.
 
-336 tests in four lanes, all green: `bun test` (shared, 204), `bun test` (server, 40),
+339 tests in four lanes, all green: `bun test` (shared, 204), `bun test` (server, 43),
 `bun run test` (app logic, 72) and `bun run test:browser` (20) in `prompt-atlas/app`; or
 `bun run test` and `bun run check` from the root, which run all of them.
 
@@ -90,7 +90,10 @@ after it moved down by one.
       ways and hide an `alreadyOpen`. Holds nothing else on purpose — not the record, not its
       `savedAt`: the tab sends the record to `save`, and the disk check re-reads the file, so a
       remembered copy would be a second source of truth. Two tabs on one project get two tokens.
-      Testable on its own, before `open` exists to fill it.
+      Testable on its own, before `open` exists to fill it. The route that gives a token back is
+      `POST /project/close` — idempotent, and never an error, because the caller is a page on its
+      way out which may already have sent it. That makes six endpoints, and the design now says
+      six.
 - [x] **7. `POST /assets`** — `{token, files: [{name, hash, bytes}]}` with the bytes base64, and
       one answer per asset matched back by hash, so one bad image cannot discard the rest of a
       batch. Taking JSON and nothing else is the decision here rather than a detail: a form-data
@@ -109,7 +112,9 @@ after it moved down by one.
       digests, the `assets/` listing and the missing/changed states, with `alreadyOpen`
       and `savedAt` for the multi-tab story. Never let one bad file fail the open. Needs
       new `AtlasIssue` codes for missing and changed assets, and UI strings for
-      `ROOT_MISSING`, `PROJECT_CHANGED_ON_DISK` and the three refusals above.
+      `ROOT_MISSING`, `PROJECT_CHANGED_ON_DISK` and the three refusals above. The tab also sends
+      `POST /project/close` when it goes away — `sendBeacon` on `pagehide` — so a reload does not
+      leave a warning about itself behind.
 - [ ] **10. The housekeeping panel** — the live four-way diff (to upload / outside the
       folder / orphans / missing) built from the listing, with collect and removal wired
       to `save`.
@@ -165,9 +170,8 @@ the main line; they are ordered by what they cost if left alone.
 ## Open questions parked in the design
 
 `prompt-atlas/docs/persistence.md` §12 is the live list. As of now it holds: the wording
-for the new issue codes and error strings, the size or count that makes a scan warn, whether
-the "outside the folder" list is shown always or only when asked, and how a tab gives its
-token back — §6 promises a release on `beforeunload` and §8 lists no endpoint to carry it.
+for the new issue codes and error strings, the size or count that makes a scan warn, and whether
+the "outside the folder" list is shown always or only when asked.
 
 ## Deliberately not doing
 

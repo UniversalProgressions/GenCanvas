@@ -257,8 +257,14 @@ The same project in two tabs is not prevented, it is *surfaced*, in two layers:
   UI offers overwrite or reload. This is the layer that prevents lost work, and it also
   catches edits made outside the app — a text editor, or a sync client.
 
-A tab that closes releases its token on a best-effort basis (`beforeunload`), so a
-closed tab does not leave a warning behind.
+A tab that closes gives its token back with `POST /project/close`, sent by `sendBeacon` on
+`pagehide` — not `beforeunload`, which does not fire reliably once a page is being kept for
+back/forward navigation. Best effort in both directions: a tab that crashes never sends it, and a
+request fired while a page is going away is one the browser may drop. What a lost release costs
+is the warning above, which is why the warning is only a warning — and why sending it is worth
+doing at all: a token lives only in the tab that asked for it, so without this **every reload
+would orphan a session**, and an `alreadyOpen` warning that is usually about a tab that no longer
+exists is one users learn to ignore.
 
 ## 7. Asset housekeeping, in the app
 
@@ -294,16 +300,19 @@ already present in `assets/` is reused rather than copied again.
 
 ## 8. The API
 
-Five endpoints, each of which does one of the four things only the backend can do: read
+Six endpoints, each of which does one of the four things only the backend can do: read
 bytes from disk, write bytes or JSON, list a directory, delete a file. Anything that
 does not reduce to one of those is not an endpoint — it is either folded into one that
-does, or moved into the browser.
+does, or moved into the browser. `close` is the one exception, and earns its place the other
+way round: it is the counterpart of `open`, which is itself half bookkeeping, and a token that
+could be taken but never given back would be a leak inside a route that already exists.
 
 | Endpoint | What it is |
 | --- | --- |
 | `POST /project/open` | `{path}` (a project file, or its folder) → `{token, record, assets: Digest[], files: FileEntry[], states, alreadyOpen}`. It reads and parses every referenced asset, so **verification comes free**, and reports what it found |
 | `POST /assets` | `{token, files: [{name, hash, bytes}]}`, `bytes` base64 → each written to `assets/<name>-<hash8>.<ext>`, the hash recomputed and checked against the one it was given. Called in batches, so a first save of a hundred images has progress and no 128 MB request body. Every asset gets its own answer, matched back by hash |
 | `POST /project/save` | `{token, record, savedAt, collect?, removeAssets?}` → written atomically; returns the record as written |
+| `POST /project/close` | `{token}` → the token stops working, so the tab that held it can no longer write anywhere. Idempotent, and **never an error**: a page on its way out may send it twice, and a token already given back is the state the caller wanted |
 | `POST /import/scan` | `{dir, recursive}` → `Digest[]`. Read-only: it creates nothing |
 | `GET /asset/<hash>` | the bytes, for `<img src>` and the inspector. No token, for the reason in §6 |
 
@@ -437,7 +446,8 @@ parts are parsed in the browser instead, from bytes it already has.
 | Eden Treaty is adopted alongside the first endpoint | Confirmed 2026-10-02 |
 | The app maps `elysia` to the server's copy | Confirmed 2026-10-02 — two installs otherwise, Elysia's optional `typescript` peer following the app's TypeScript 6 |
 | The app accepts Bun globals leaking into its program | Accepted 2026-10-02 — the price of Eden; `Bun` typechecks in app code and would fail in the browser |
-| The API is five endpoints (§8) | Confirmed |
+| The API is six endpoints (§8) | Confirmed 2026-10-03 — five, plus `POST /project/close`, so a tab can give its token back |
+| Giving a token back is idempotent and never an error | Confirmed 2026-10-03 — the caller is a page on its way out, which may have already sent it |
 
 ## 12. Still open
 
@@ -449,10 +459,3 @@ parts are parsed in the browser instead, from bytes it already has.
   reports them, so the confirmation is not a guess.
 - Whether the "outside the folder" list appears by default or only when the user asks
   about tidiness.
-- **How a tab gives its token back.** §6 promises a release on `beforeunload`, and §8's table
-  has no endpoint that could carry it, so `closeSession` in the registry has nothing to call
-  it. A sixth route (`POST /project/close {token}`) is the obvious reading, and the decision
-  row above says five. Doing nothing is the third option and is worse than it sounds: a token
-  lives only in the tab that asked for it, so **every reload orphans a session**, and an
-  `alreadyOpen` warning that is usually about a tab that no longer exists is one users learn
-  to ignore.
