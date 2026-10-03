@@ -25,7 +25,16 @@ export type DirectoryImportCode =
     | "DIR_TOO_LARGE"
     | "REQUEST_FAILED"
     /** Nothing answered at all, which is a different thing from being refused. */
-    | "UNREACHABLE";
+    | "UNREACHABLE"
+    /**
+     * Stopped by the user, or by its deadline.
+     *
+     * One code for both for the reason `deadline.ts` gives: a call that received a signal can only
+     * say that it was aborted, and whoever set the budget is the one who knows which of the two it
+     * was. A scan can be as slow as anything else here — the design's own worst case is about 53
+     * seconds — so it gets a budget too.
+     */
+    | "ABORTED";
 
 /**
  * How this app asks for a directory.
@@ -38,4 +47,6 @@ export type DirectoryImportCode =
 export type DirectorySource = (
     dir: string,
     alreadySeen: ReadonlySet<string>,
+    /** Aborts the call. Optional, so a source that never looks at it still satisfies the contract. */
+    signal?: AbortSignal,
 ) => Promise<DirectoryImport>;

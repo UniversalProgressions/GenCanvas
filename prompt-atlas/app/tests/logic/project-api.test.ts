@@ -14,6 +14,7 @@ import {
 } from 'prompt-atlas-shared';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { projectSourceOn } from '../../src/lib/api/project';
+import { deadline } from '../../src/lib/deadline';
 import { API_PREFIX } from '../../src/lib/api/prefix';
 import type { PendingUpload } from '../../src/lib/project-source';
 
@@ -268,5 +269,57 @@ describe('the project calls', () => {
         // 503 rather than a thrown error, which is what made `try`/`catch` around the call useless:
         // measured here, and it decided how the layer tells "no answer" from a refusal.
         expect(refused).toMatchObject({ ok: false, code: 'UNREACHABLE' });
+    });
+});
+
+describe('the deadline and the stop', () => {
+    test('a call that was stopped says so, rather than blaming the backend', async () => {
+        const budget = deadline(1_000);
+        budget.stop();
+
+        try {
+            // The server answers in this lane — the fetcher is in process — and the answer is still
+            // not wanted: a call the user stopped is stopped.
+            const refused = await source.open('/nowhere', budget.signal);
+
+            expect(refused).toMatchObject({ ok: false, code: 'ABORTED' });
+        } finally {
+            budget.release();
+        }
+    });
+
+    test('an abort is not read as a dead backend, even at the end of a real socket', async () => {
+        // The only place this can be settled. A custom fetcher never sees the signal — Eden applies
+        // a call's options to its own fetch, not to one handed to it — so this uses a real server and
+        // the real transport, and asserts the one thing the layer promises: a call that was stopped
+        // says it was stopped.
+        const stalled = Bun.serve({
+            port: 0,
+            fetch: async () => {
+                await Bun.sleep(5_000);
+                return new Response('late');
+            },
+        });
+
+        try {
+            const slow = projectSourceOn(
+                treaty<App>(
+                    `http://localhost:${stalled.port}${API_PREFIX}`,
+                ) as unknown as Parameters<typeof projectSourceOn>[0],
+            );
+
+            const budget = deadline(30);
+            try {
+                expect(await slow.open('/nowhere', budget.signal)).toMatchObject({
+                    ok: false,
+                    code: 'ABORTED',
+                });
+                expect(budget.ended()).toBe('timed-out');
+            } finally {
+                budget.release();
+            }
+        } finally {
+            await stalled.stop(true);
+        }
     });
 });

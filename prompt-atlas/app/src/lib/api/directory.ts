@@ -7,6 +7,7 @@ import {
     type ParsedMetadata,
     type SkippedFile,
 } from "prompt-atlas-shared";
+import { isAbort } from "../deadline";
 import type {
     DirectoryImport,
     DirectoryImportCode,
@@ -71,15 +72,28 @@ export function batchesFromScan(
 }
 
 /** Read a directory on the machine the server runs on. */
-export const importDirectory: DirectorySource = async (dir, alreadySeen) => {
+export const importDirectory: DirectorySource = async (
+    dir,
+    alreadySeen,
+    signal,
+) => {
     let response;
     try {
-        response = await client.import.scan.post({ dir });
+        response = await client.import.scan.post(
+            { dir },
+            { fetch: { signal: signal ?? null } },
+        );
     } catch (cause) {
         // A refused connection, not a refusal. There is no health route by design: a call
         // that cannot be made is already the answer.
+        if (signal?.aborted === true || isAbort(cause)) return aborted();
         return { ok: false, code: "UNREACHABLE", message: String(cause) };
     }
+
+    // Checked before the error, for the reason `project.ts` gives: an aborted fetch is one of the
+    // failures Eden wraps into an error object, and calling that "the server refused the import"
+    // would be a different wrong answer.
+    if (signal?.aborted === true) return aborted();
 
     if (response.error) {
         // A connection that never happened arrives as `503`, not as a throw — measured while adding
@@ -143,6 +157,11 @@ function nameOf(path: string): string {
  * say something useful. Anything else is a surprise, and saying so is better than inventing
  * a reason.
  */
+/** Stopped, by the user or by its deadline. Which one is not visible from inside a call. */
+function aborted(): DirectoryImportFailure {
+    return { ok: false, code: "ABORTED", message: "stopped" };
+}
+
 function refusal(value: unknown): DirectoryImportFailure {
     // Fallbacks first, so every branch below only has to narrow.
     const fallback: DirectoryImportFailure = {

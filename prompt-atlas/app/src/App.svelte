@@ -58,6 +58,7 @@
         DIR_TOO_LARGE: "import.error.tooLarge",
         REQUEST_FAILED: "import.error.refused",
         UNREACHABLE: "import.error.unreachable",
+        ABORTED: "import.error.aborted",
     };
 
     async function handleImport(event: SubmitEvent) {

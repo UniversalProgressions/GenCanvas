@@ -82,7 +82,14 @@ export type ProjectFailureCode =
     // The wire itself
     | 'PROJECT_NOT_OPEN'
     | 'REQUEST_FAILED'
-    | 'UNREACHABLE';
+    | 'UNREACHABLE'
+    /**
+     * The call was stopped — by the user, or by its deadline.
+     *
+     * One code for both, deliberately: the signal cannot tell the two apart, and the caller who set
+     * the budget can. `deadline.ts` remembers which, and the UI asks it.
+     */
+    | 'ABORTED';
 
 export interface ProjectFailure {
     ok: false;
@@ -112,11 +119,13 @@ export interface SavedProject {
 export interface ProjectSource {
     open(
         path: string,
+        signal?: AbortSignal,
     ): Promise<{ ok: true; project: OpenedProject } | ProjectFailure>;
 
     upload(
         token: string,
         pending: PendingUpload,
+        signal?: AbortSignal,
     ): Promise<
         { ok: true; path: string; mtime: number } | ProjectFailure
     >;
@@ -125,6 +134,7 @@ export interface ProjectSource {
         token: string,
         record: AtlasProjectRecord,
         savedAt: string,
+        signal?: AbortSignal,
     ): Promise<{ ok: true; saved: SavedProject } | ProjectFailure>;
 
     /**

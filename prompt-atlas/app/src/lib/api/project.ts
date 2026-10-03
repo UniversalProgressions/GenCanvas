@@ -2,6 +2,7 @@ import type { Treaty } from '@elysiajs/eden';
 import type { App } from 'prompt-atlas-server';
 import type { AtlasProjectRecord } from 'prompt-atlas-shared';
 import { toBase64 } from '../base64';
+import { isAbort } from '../deadline';
 import type {
     OpenedProject,
     PendingUpload,
@@ -51,18 +52,30 @@ const REFUSALS: readonly string[] = [
 
 export function projectSourceOn(api: Treaty.Create<App>): ProjectSource {
     return {
-        open: async (path) => {
+        open: async (path, signal) => {
             let answer;
             try {
-                answer = await api.project.open.post({ path });
+                answer = await api.project.open.post(
+                    { path },
+                    // `?? null` rather than the bare value: `RequestInit.signal` is
+                    // `AbortSignal | null`, and `exactOptionalPropertyTypes` will not let an
+                    // `undefined` stand in for "no signal".
+                    { fetch: { signal: signal ?? null } },
+                );
             } catch (cause) {
+                if (signal?.aborted === true || isAbort(cause)) return aborted();
                 return unreachable(cause);
             }
 
+            // The abort is checked before the error, not after: an aborted fetch is one of the
+            // failures Eden wraps into an error object, and reporting that as `UNREACHABLE` would
+            // say "the backend is not running" about a call the user stopped.
+            if (signal?.aborted === true) return aborted();
             if (answer.error) return refused(answer.error);
-            return { ok: true, project: projectFrom(answer.data) };        },
+            return { ok: true, project: projectFrom(answer.data) };
+        },
 
-        upload: async (token, pending) => {
+        upload: async (token, pending, signal) => {
             let bytes: Uint8Array<ArrayBuffer>;
             try {
                 // Nothing has been uploaded yet, so this is the first time these bytes are read.
@@ -77,20 +90,25 @@ export function projectSourceOn(api: Treaty.Create<App>): ProjectSource {
                 // bounded body as the reasons; one at a time gives both and makes every refusal
                 // about exactly one thing, so image 27 hashing wrong cannot cost the other
                 // ninety-nine.
-                answer = await api.assets.post({
-                    token,
-                    files: [
-                        {
-                            name: pending.image.asset.name,
-                            hash: pending.image.asset.hash,
-                            bytes: toBase64(bytes),
-                        },
-                    ],
-                });
+                answer = await api.assets.post(
+                    {
+                        token,
+                        files: [
+                            {
+                                name: pending.image.asset.name,
+                                hash: pending.image.asset.hash,
+                                bytes: toBase64(bytes),
+                            },
+                        ],
+                    },
+                    { fetch: { signal: signal ?? null } },
+                );
             } catch (cause) {
+                if (signal?.aborted === true || isAbort(cause)) return aborted();
                 return unreachable(cause);
             }
 
+            if (signal?.aborted === true) return aborted();
             if (answer.error) return refused(answer.error);
 
             // Matched by hash, which is what the route promises — an index would make this side
@@ -117,14 +135,19 @@ export function projectSourceOn(api: Treaty.Create<App>): ProjectSource {
             return { ok: true, path: written.path, mtime: written.mtime };
         },
 
-        save: async (token, record, savedAt) => {
+        save: async (token, record, savedAt, signal) => {
             let answer;
             try {
-                answer = await api.project.save.post({ token, record, savedAt });
+                answer = await api.project.save.post(
+                    { token, record, savedAt },
+                    { fetch: { signal: signal ?? null } },
+                );
             } catch (cause) {
+                if (signal?.aborted === true || isAbort(cause)) return aborted();
                 return unreachable(cause);
             }
 
+            if (signal?.aborted === true) return aborted();
             if (answer.error) return refused(answer.error);
             // The record as written, which is what the tab keeps as the baseline for the next
             // save: its `savedAt` is the server's, and a collected path may have been rewritten.
@@ -184,6 +207,11 @@ function recordFrom(record: AtlasProjectRecord): AtlasProjectRecord {
         savedAt:
             savedAt instanceof Date ? savedAt.toISOString() : record.savedAt,
     };
+}
+
+/** Stopped, by the user or by its deadline. Which one is not visible from inside a call. */
+function aborted(): ProjectFailure {
+    return { ok: false, code: 'ABORTED', message: 'stopped' };
 }
 
 /** A refused connection, rather than a refusal. There is no health route by design. */

@@ -14,6 +14,7 @@ const zh = {
   'import.error.tooLarge': '这个目录里的图片太多了',
   'import.error.refused': '服务器拒绝了这次导入',
   'import.error.unreachable': '连不上后端 —— 它可能在运行吗？',
+  'import.error.aborted': '这次导入被停掉了',
   'notice.dismiss': '知道了',
 
   'canvas.drop': '把图片拖到这里',
@@ -106,6 +107,7 @@ const en: Record<MessageKey, string> = {
   'import.error.tooLarge': 'That directory holds too many images',
   'import.error.refused': 'The server refused the import',
   'import.error.unreachable': 'No answer from the backend — is it running?',
+  'import.error.aborted': 'That import was stopped',
   'notice.dismiss': 'Got it',
 
   'canvas.drop': 'Drop images here',
