@@ -43,6 +43,19 @@ export interface ProjectNode {
   note?: string | undefined;
   /** A node the user marked as a starting point. Absent means they did not. */
   pivot?: boolean | undefined;
+  /**
+   * Which image of this batch represents the node: an asset hash from `images`.
+   *
+   * Absent means the first image, which is what every project written before this field existed says.
+   * A hash rather than an index: `images` is frozen, but an index into it would be a promise about its
+   * *order* that nothing else in this format makes, while a hash is already how an image is identified
+   * everywhere else — it is what a node refers to, what the asset table is keyed by, and what
+   * duplicate detection uses.
+   *
+   * The version is deliberately not bumped (`persistence.md` §3): an older build drops this key and
+   * reads everything else, so the file still means what it meant. `covers.md` has the reasoning.
+   */
+  cover?: string | undefined;
   images: string[];
 }
 

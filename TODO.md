@@ -32,8 +32,8 @@ the page now calls all of them. The half that speaks to them is `app/src/lib/api
 everything above it is written against `app/src/lib/project-source.ts` instead, which is what
 keeps the server's types — and Bun's — out of the rest of the app.
 
-479 tests in four lanes, all green: `bun test` (shared, 205), `bun test` (server, 67),
-`bun run test` (app logic, 149) and `bun run test:browser` (58) in `prompt-atlas/app`; or
+488 tests in four lanes, all green: `bun test` (shared, 205), `bun test` (server, 69),
+`bun run test` (app logic, 156) and `bun run test:browser` (58) in `prompt-atlas/app`; or
 `bun run test` and `bun run check` from the root, which run all of them.
 
 ## Next: persistence

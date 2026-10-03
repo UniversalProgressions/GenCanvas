@@ -25,6 +25,13 @@ export type AtlasNodeData = {
    * as edges are drawn.
    */
   pivot?: boolean | undefined;
+  /**
+   * Which image of `batch` represents this node: an asset hash from `batch.images`.
+   *
+   * Absent means the first image. It lives here, beside `note` and `pivot`, rather than on the batch: a
+   * batch is what was parsed, and this is what somebody decided. See `covers.md`.
+   */
+  cover?: string | undefined;
 };
 
 export type AtlasNode = Node<AtlasNodeData, typeof NODE_TYPE_GENERATION>;

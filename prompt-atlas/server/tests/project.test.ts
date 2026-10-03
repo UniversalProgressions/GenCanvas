@@ -71,6 +71,34 @@ describe("parseRecord", () => {
         expect(read).toEqual({ ok: true, record: original });
     });
 
+    test("keeps a node's cover, because this reader is the door that drops things", () => {
+        // A field the app writes and this function has never heard of survives exactly zero saves:
+        // the reader rebuilds each node from the keys it names. So the pin has to be listed here,
+        // not merely typed in `shared`, or the user pins a cover, saves, and reopens to nothing.
+        const original = project();
+        original.nodes[0]!.cover = HASH_A;
+
+        const read = parseRecord(throughFile(original));
+
+        expect(read).toEqual({ ok: true, record: original });
+        // The membership question — does the node hold this hash? — is the app's to ask, on the way
+        // into the canvas. This reader knows about shapes, and a string is the shape of a cover.
+        expect(read.ok && read.record.nodes[0]?.cover).toBe(HASH_A);
+    });
+
+    test("refuses a cover that is not a hash at all, naming the field", () => {
+        const read = parseRecord(
+            damaged((file) => {
+                const nodes = file.nodes as Array<Record<string, unknown>>;
+                nodes[0]!.cover = 42;
+            }),
+        );
+
+        expect(read).toMatchObject({ ok: false, code: "MALFORMED" });
+        if (read.ok) return;
+        expect(read.message).toContain("nodes[0].cover");
+    });
+
     test("refuses a JSON that is not one of ours", () => {
         expect(parseRecord({ hello: "world" })).toEqual({
             ok: false,

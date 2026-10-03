@@ -188,6 +188,41 @@ describe('graphFromProject', () => {
         ]);
     });
 
+    test('a pinned cover makes the trip, and one naming nothing does not', () => {
+        const previous = record({
+            assets: [
+                asset(HASH_A, 'assets/a-aaaaaaaa.png'),
+                asset(HASH_B, 'assets/b-bbbbbbbb.png'),
+            ],
+            nodes: [
+                { id: 'n_1', x: 0, y: 0, images: [HASH_A, HASH_B], cover: HASH_B },
+                // A pin naming an image this node does not hold. The record is untrusted input —
+                // hand-edited, or written by a build this one has not met — and everything below
+                // reads a pin as a promise that the image is in the batch.
+                { id: 'n_2', x: 0, y: 0, images: [HASH_A], cover: HASH_B },
+            ],
+        });
+
+        const { nodes } = graphFromProject(previous, [
+            { hash: HASH_A, state: 'unchanged', digest: digested(HASH_A) },
+            { hash: HASH_B, state: 'unchanged', digest: digested(HASH_B) },
+        ]);
+
+        expect(nodes[0]?.data.cover).toBe(HASH_B);
+        // Dropped rather than carried, and dropped means the ordinary answer: the first image.
+        expect(nodes[1]?.data.cover).toBeUndefined();
+
+        // And out again, which is the other half of the trip — the half the server's own reader
+        // sits in the middle of, and the reason the test above is in that lane as well.
+        const written = recordFromGraph(previous, {
+            nodes,
+            edges: [],
+            viewport: { x: 0, y: 0, zoom: 1 },
+        });
+        expect(written.nodes[0]?.cover).toBe(HASH_B);
+        expect(written.nodes[1]?.cover).toBeUndefined();
+    });
+
     test('a file that changed says so, without claiming the image is gone', () => {
         const previous = record({
             assets: [asset(HASH_A, 'assets/a-aaaaaaaa.png')],

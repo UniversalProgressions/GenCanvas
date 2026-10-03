@@ -59,6 +59,7 @@ export function recordFromGraph(
             y: node.position.y,
             note: node.data.note,
             pivot: node.data.pivot,
+            cover: node.data.cover,
             images: batch.images.map((image) => image.asset.hash),
         };
     });
@@ -165,6 +166,17 @@ export function graphFromProject(
             }
         }
 
+        /*
+         * A pin naming an image this node does not hold is dropped here rather than carried: a record is
+         * untrusted input — hand-edited, or written by a build this one has not met — and everything
+         * below reads the pin as a promise that the image is really in the batch. Dropping a broken one
+         * has the same visible outcome as the fallback it protects, which is the first image.
+         */
+        const cover =
+            node.cover !== undefined && node.images.includes(node.cover)
+                ? node.cover
+                : undefined;
+
         return {
             id: node.id,
             type: NODE_TYPE_GENERATION,
@@ -173,6 +185,7 @@ export function graphFromProject(
                 batch: batchFrom(node.id, batchImages, issues),
                 note: node.note,
                 pivot: node.pivot,
+                cover,
             },
         };
     });

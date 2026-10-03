@@ -106,6 +106,9 @@ function node(value: unknown, field: string): ProjectNode {
         y: amount(entry.y, `${field}.y`),
         note: maybeText(entry.note, `${field}.note`),
         pivot: maybeFlag(entry.pivot, `${field}.pivot`),
+        // Named here because this function is the door that drops what it does not name: a field the app
+        // writes and this reader has never heard of survives exactly zero saves.
+        cover: maybeText(entry.cover, `${field}.cover`),
         images: list(entry.images, `${field}.images`).map((image, index) =>
             text(image, `${field}.images[${index}]`),
         ),
