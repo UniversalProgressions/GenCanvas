@@ -42,8 +42,10 @@ export function displayUrl(image: AtlasImage): string {
 /**
  * The bytes behind an image, when this session still has them.
  *
- * No reader yet: saving is what will call it, to upload an image that has never
- * been written anywhere.
+ * The inspector is its first reader, and it reads exactly this to tell the two doors apart:
+ * bytes here mean the metadata was parsed in full when the image arrived, and bytes absent
+ * mean the heavy members have to be fetched before they can be shown. Saving will be the
+ * second reader, to upload an image that has never been written anywhere.
  */
 export function localFile(image: AtlasImage): File | undefined {
     return locals.get(image.id)?.file;

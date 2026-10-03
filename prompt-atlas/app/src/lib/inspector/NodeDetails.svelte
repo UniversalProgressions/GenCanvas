@@ -3,15 +3,18 @@
         compareParams,
         rawEntries,
         softwareLabels,
+        type ParsedMetadata,
+        type RawEntry,
     } from "prompt-atlas-shared";
     import { summarizeComparison } from "../canvas/comparison";
-    import { displayUrl } from "../canvas/assets";
+    import { displayUrl, localFile } from "../canvas/assets";
     import { formatSeeds } from "../canvas/ingest";
     import { issueDetail, issueLabel, issueTone } from "../canvas/issues";
     import type { AtlasEdge, AtlasNode, AtlasSelection } from "../canvas/types";
     import { t } from "../i18n/index.svelte";
     import CollapsibleDump from "./CollapsibleDump.svelte";
     import { formatBytes } from "./format";
+    import { loadHeavyMetadata } from "./heavy";
     import ParamList from "./ParamList.svelte";
     import PromptTags from "./PromptTags.svelte";
 
@@ -32,8 +35,83 @@
     let currentIndex = $state(0);
 
     const image = $derived(batch.images[currentIndex] ?? batch.images[0]);
-    const raw = $derived(image?.metadata.raw);
-    const comfyNodes = $derived(image?.metadata.comfyNodes);
+
+    /**
+     * Whether the browser holds this image's bytes.
+     *
+     * This is the whole difference between the two doors, and it is what tells an absent
+     * `raw` apart from "nobody has asked yet". A dropped image was parsed in full on the way
+     * in, so an absent `raw` means there is nothing there; a scanned one arrived as a digest
+     * — everything except the two heavy members — and has to fetch the bytes before it can
+     * answer at all.
+     */
+    const bytesHere = $derived(
+        image !== undefined && localFile(image) !== undefined,
+    );
+
+    /** What the fetch-and-parse produced, for the image currently on screen. */
+    let heavy = $state<ParsedMetadata | null>(null);
+
+    /** A different image is a different parse, and the sections have to forget the old one. */
+    const imageId = $derived(image?.id ?? "");
+    $effect(() => {
+        if (imageId === "") return;
+        heavy = null;
+    });
+
+    const raw = $derived(image?.metadata.raw ?? heavy?.raw);
+    const comfyNodes = $derived(image?.metadata.comfyNodes ?? heavy?.comfyNodes);
+
+    /**
+     * The node count is only known once the graph has been read, so the title gains it then
+     * rather than claiming zero.
+     */
+    const graphTitle = $derived(
+        comfyNodes
+            ? `${t("inspector.comfyGraph")} · ${t("inspector.comfyNodeCount", {
+                  count: Object.keys(comfyNodes).length,
+              })}`
+            : t("inspector.comfyGraph"),
+    );
+
+    /**
+     * The heavy members for the image on screen, from wherever they are.
+     *
+     * `null` means the bytes could not be read at all — the asset has gone, or the backend is
+     * not running — so a section can say that instead of claiming there is nothing to show.
+     */
+    async function heavyMetadata(): Promise<ParsedMetadata | null> {
+        if (!image) return null;
+
+        // Dropped bytes were parsed in full on the way in, so there is nothing to fetch.
+        if (bytesHere) return image.metadata;
+
+        const result = await loadHeavyMetadata(image);
+        if (!result.ok) return null;
+
+        heavy = result.metadata;
+        return result.metadata;
+    }
+
+    async function rawSection(): Promise<RawEntry[] | null> {
+        const metadata = await heavyMetadata();
+        if (metadata === null) return null;
+        return metadata.raw ? rawEntries(metadata.raw) : [];
+    }
+
+    async function graphSection(): Promise<RawEntry[] | null> {
+        const metadata = await heavyMetadata();
+        if (metadata === null) return null;
+        if (!metadata.comfyNodes) return [];
+
+        return [
+            {
+                label: "graph",
+                text: JSON.stringify(metadata.comfyNodes, null, 2),
+            },
+        ];
+    }
+
     const seeds = $derived(
         batch.images
             .map((item) => item.seed)
@@ -230,23 +308,20 @@
     {/if}
 </div>
 
-{#if raw}
-    <CollapsibleDump title={t("inspector.raw")} load={() => rawEntries(raw)} />
-{/if}
+<!--
+    Keyed on the image, because a section reads once and a `<details>` that stayed mounted
+    would keep showing the previous image's dump. Keying remounts them, which also collapses
+    them — the right state for an image nobody has looked at yet.
+-->
+{#key imageId}
+    {#if raw !== undefined || !bytesHere}
+        <CollapsibleDump title={t("inspector.raw")} load={rawSection} />
+    {/if}
 
-{#if comfyNodes}
-    <CollapsibleDump
-        title="{t('inspector.comfyGraph')} · {t('inspector.comfyNodeCount', {
-            count: Object.keys(comfyNodes).length,
-        })}"
-        load={() => [
-            {
-                label: "graph",
-                text: JSON.stringify(comfyNodes, null, 2),
-            },
-        ]}
-    />
-{/if}
+    {#if comfyNodes !== undefined || !bytesHere}
+        <CollapsibleDump title={graphTitle} load={graphSection} />
+    {/if}
+{/key}
 
 <button class="delete" onclick={ondelete}>{t("inspector.nodeDelete")}</button>
 

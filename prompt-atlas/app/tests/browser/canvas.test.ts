@@ -124,6 +124,12 @@ let mounted: ReturnType<typeof mount> | undefined;
 const NODE_SPACING = 260;
 
 function mountCanvas(nodes: AtlasNode[], edges: AtlasEdge[] = []): void {
+  // A test that focuses a field — typing a path, writing a note — can scroll the page, and
+  // the next test's host is then appended below the fold. `elementFromPoint` answers `null`
+  // for a point outside the viewport, so a hit test would fail with "(nothing)" and read
+  // like a clipping bug in the card.
+  window.scrollTo(0, 0);
+
   host = document.createElement('div');
   host.style.width = '1200px';
   host.style.height = '800px';
@@ -154,6 +160,8 @@ function mountCanvas(nodes: AtlasNode[], edges: AtlasEdge[] = []): void {
  * out of the program that imports the server's types.
  */
 function mountApp(importDirectory: DirectorySource = noImport): void {
+  window.scrollTo(0, 0);
+
   host = document.createElement('div');
   host.style.width = '1200px';
   host.style.height = '800px';
@@ -335,6 +343,61 @@ describe('importing a directory', () => {
       .poll(() => document.querySelector('.notice')?.textContent ?? '')
       .toContain('Cannot read /elsewhere: ENOENT');
     expect(document.querySelectorAll('.svelte-flow__node')).toHaveLength(0);
+  });
+});
+
+describe('the heavy members, when the bytes are elsewhere', () => {
+  test('offers both sections, and says so when it cannot read them', async () => {
+    // Where every scanned image starts: a digest, and no bytes in the browser. There is no
+    // server behind this lane either, so the path that runs is the honest failure — the one
+    // that has to be distinguishable from "there is nothing to show".
+    const batch: AtlasBatch = {
+      id: 'scanned',
+      software: 'comfyui',
+      images: [makeScannedImage(1)],
+      issues: [],
+    };
+    mountApp(async () => ({ ok: true, batches: [batch], skipped: [] }));
+
+    await submitPath('/renders');
+    await expect
+      .poll(() => document.querySelectorAll('.svelte-flow__node').length)
+      .toBe(1);
+
+    await userEvent.click(
+      document.querySelector<HTMLElement>('.svelte-flow__node .card')!,
+    );
+    await expect
+      .poll(() => document.querySelectorAll('.inspector .dump').length)
+      .toBe(2);
+
+    document.querySelector<HTMLElement>('.inspector .dump summary')!.click();
+
+    // Reading waits for the section to open, and then has to fetch bytes this browser never
+    // held. It gets nothing, and that is what it has to say.
+    await expect
+      .poll(
+        () => document.querySelector('.inspector .dump .note')?.textContent ?? '',
+      )
+      .not.toBe('');
+    expect(document.querySelector('.inspector .dump pre')).toBeNull();
+  });
+
+  test('shows none for a dropped image that has nothing to show', async () => {
+    mountApp();
+    await dropImages();
+
+    await userEvent.click(
+      document.querySelector<HTMLElement>('.svelte-flow__node .card')!,
+    );
+    await expect
+      .poll(() => Boolean(document.querySelector('.inspector')))
+      .toBe(true);
+
+    // A 1x1 PNG carries no metadata, and its bytes *are* here — so absent means there is
+    // nothing there, and no section belongs on screen. This is the contrast the digest's
+    // missing `raw` would otherwise be unable to make.
+    expect(document.querySelectorAll('.inspector .dump')).toHaveLength(0);
   });
 });
 
