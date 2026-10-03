@@ -23,6 +23,12 @@ export interface FlatParam {
  *
  * Absent values are reported as `undefined` rather than being skipped, so a
  * parameter that is missing on one side shows up as a difference.
+ *
+ * That includes a whole absent section: `sampling` is required by this package's
+ * `GenerationParams` and optional in the library that produces it, so a params
+ * object which never passed through `parse.ts` can have none — and this function is
+ * called during the inspector's render, where a throw takes every section below it
+ * out of the panel rather than being caught anywhere.
  */
 export function flattenParams(params: GenerationParams | undefined): FlatParam[] {
   if (!params) return [];
@@ -37,13 +43,13 @@ export function flattenParams(params: GenerationParams | undefined): FlatParam[]
   push('model.name', 'Model', params.model?.name);
   push('model.hash', 'Model hash', params.model?.hash);
   push('model.vae', 'VAE', params.model?.vae);
-  push('sampling.sampler', 'Sampler', params.sampling.sampler);
-  push('sampling.scheduler', 'Schedule type', params.sampling.scheduler);
-  push('sampling.steps', 'Steps', params.sampling.steps);
-  push('sampling.cfg', 'CFG scale', params.sampling.cfg);
-  push('sampling.seed', 'Seed', params.sampling.seed);
-  push('sampling.clipSkip', 'Clip skip', params.sampling.clipSkip);
-  push('sampling.denoise', 'Denoise', params.sampling.denoise);
+  push('sampling.sampler', 'Sampler', params.sampling?.sampler);
+  push('sampling.scheduler', 'Schedule type', params.sampling?.scheduler);
+  push('sampling.steps', 'Steps', params.sampling?.steps);
+  push('sampling.cfg', 'CFG scale', params.sampling?.cfg);
+  push('sampling.seed', 'Seed', params.sampling?.seed);
+  push('sampling.clipSkip', 'Clip skip', params.sampling?.clipSkip);
+  push('sampling.denoise', 'Denoise', params.sampling?.denoise);
   push('hires.scale', 'Hires upscale', params.hires?.scale);
   push('hires.upscaler', 'Hires upscaler', params.hires?.upscaler);
   push('hires.steps', 'Hires steps', params.hires?.steps);

@@ -4,6 +4,7 @@ import {
   flattenParams,
   paramsFingerprint,
 } from '../src/index';
+import type { GenerationParams } from '../src/index';
 import { makeParams } from './helpers';
 
 describe('flattenParams', () => {
@@ -18,6 +19,31 @@ describe('flattenParams', () => {
     const vae = flat.find((row) => row.key === 'model.vae');
     expect(vae).toBeDefined();
     expect(vae?.value).toBeUndefined();
+  });
+
+  test('survives a params object with no sampler section at all', () => {
+    // `sampling` is required by this package's `GenerationParams` and optional in
+    // `@enslo/sd-metadata`, which is what actually produces one — `parse.ts` fills it
+    // in on the way through, but a params object that came off a disk instead (a
+    // project file written by an older version, or edited by hand) never passed that
+    // door. The cast is the gap between the two types, written down on purpose.
+    //
+    // This used to throw. `flattenParams` runs during the inspector's render, so the
+    // throw took out every section below the parameters — including the picture above
+    // them, because the render effect that creates them is the one that dies.
+    const partial = {
+      prompt: 'a',
+      negativePrompt: '',
+      width: 512,
+      height: 512,
+    } as unknown as GenerationParams;
+
+    const flat = flattenParams(partial);
+
+    expect(flat.find((row) => row.key === 'sampling.sampler')?.value).toBeUndefined();
+    // And the rest of the list is still read, so this is a missing section rather than
+    // a function that gave up on the whole object.
+    expect(flat.find((row) => row.key === 'size')?.value).toBe('512x512');
   });
 
   test('treats an empty prompt as absent', () => {
