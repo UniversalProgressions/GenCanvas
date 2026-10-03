@@ -38,5 +38,11 @@
   an element *outside* `<SvelteFlow>` (the library's props have no drop events).
 -->
 <SvelteFlowProvider>
-    <CanvasStage bind:this={stage} bind:nodes bind:edges {onskipped} {onselect} />
+    <CanvasStage
+        bind:this={stage}
+        bind:nodes
+        bind:edges
+        {onskipped}
+        {onselect}
+    />
 </SvelteFlowProvider>

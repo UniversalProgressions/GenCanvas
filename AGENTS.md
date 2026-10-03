@@ -39,11 +39,12 @@ parameter changes between them are recorded along the edges.
   convention that follows: types a **parser** builds declare `?: T | undefined` (see the
   comment in `prompt-atlas/shared/src/metadata/types.ts`), while **options** objects stay
   strict and the call site is what changes.
-- Commands: `bun run test` and `bun run check` from the root run all four test lanes and
-  all three typechecks. The `run` matters — bare `bun test` is Bun's runner and cannot
-  run the app's lanes, which need Vitest; the two `bunfig.toml` files scope it. `TODO.md`
-  holds what is left to build, `docs/api-wiring.md` how an app and a server are joined,
-  and `prompt-atlas/docs/persistence.md` the reasoning behind the save/open design.
+- Commands: `bun run test` and `bun run check` from the root run all four test lanes, all
+  three typechecks (the app's being two `svelte-check` passes) and the app's build, which is
+  what catches a runtime import of the server. The `run` matters — bare `bun test` is Bun's
+  runner and cannot run the app's lanes, which need Vitest; the two `bunfig.toml` files scope
+  it. `TODO.md` holds what is left to build, `docs/api-wiring.md` how an app and a server are
+  joined, and `prompt-atlas/docs/persistence.md` the reasoning behind the save/open design.
 
 ## Dependencies with a pattern file
 

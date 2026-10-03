@@ -9,7 +9,11 @@
     } from "@xyflow/svelte";
     import type { Connection, Node } from "@xyflow/svelte";
     import { untrack } from "svelte";
-    import { type AtlasBatch, type SkippedFile, createId } from "prompt-atlas-shared";
+    import {
+        type AtlasBatch,
+        type SkippedFile,
+        createId,
+    } from "prompt-atlas-shared";
     import { t } from "../i18n/index.svelte";
     import ArrowMarkers from "./ArrowMarkers.svelte";
     import { canConnect } from "./connections";
@@ -195,7 +199,10 @@
      * lands them in the middle of what the user is looking at, but the rule about not
      * landing on top of an existing card is the same rule.
      */
-    function placeBatches(batches: AtlasBatch[], origin: { x: number; y: number }): void {
+    function placeBatches(
+        batches: AtlasBatch[],
+        origin: { x: number; y: number },
+    ): void {
         if (batches.length === 0) return;
 
         const wanted = batches.map((_, index) => ({

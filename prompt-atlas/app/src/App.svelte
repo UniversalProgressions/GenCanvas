@@ -177,10 +177,7 @@
                 spellcheck="false"
                 autocomplete="off"
             />
-            <button
-                type="submit"
-                disabled={importing || dirPath.trim() === ""}
-            >
+            <button type="submit" disabled={importing || dirPath.trim() === ""}>
                 {importing ? t("import.working") : t("import.button")}
             </button>
         </form>

@@ -102,6 +102,21 @@ test is what says so.
 Eden returns `{ data, error, status, response, headers }` rather than throwing. `error` is
 an `EdenFetchError` carrying `.status` **and `.value`**, the parsed body.
 
+**The server is a types-only dependency of the app**, and that is enforced rather than hoped
+for. `vite.config.ts` resolves `prompt-atlas-server` to a path that does not exist, so a value
+import fails the build — `[UNLOADABLE_DEPENDENCY]`, naming the file and the line — while a
+type import, erased before the bundler ever sees it, is untouched: the built bundle is
+byte-identical with the alias in place. The check has to be the build, because nothing earlier
+notices. Measured, with a value import added: both svelte-check configs report zero errors —
+the file is *allowed* to import the server — and a build without the alias **succeeds**,
+quietly putting Elysia in the browser bundle, 309 kB of JavaScript becoming 601 kB. So the
+app's `check` ends with `vite build`.
+
+The same instinct applies one layer in: `shared` sets `"lib": ["ESNext"]`, so the DOM is not
+in its program and `document` in that package is `TS2584` rather than a mistake that reaches
+the server. Both packages run in Bun, and `fetch` and `crypto` still arrive through
+`bun-types`.
+
 ## The bytes stay plain URLs
 
 Eden covers the JSON calls and nothing else. Every image the browser renders is an
@@ -325,7 +340,9 @@ Worth deciding on purpose, because the reflex is to add one:
    app's `App` type, and point `module`/`types`/`exports` at that file.
 3. `app`: `bun add @elysiajs/eden` and `bun add -d prompt-atlas-server` for its types. Do
    not add `elysia`: it is a peer of Eden's and lands in the app's context either way, so
-   declaring it only misleads about the dependency.
+   declaring it only misleads about the dependency. Then make the types-only rule real —
+   resolve `prompt-atlas-server` to a path that does not exist in `vite.config.ts`, and end
+   the app's `check` with `vite build`.
 4. If the app ends up on a different TypeScript than the server, add the `paths` alias for
    `elysia` in the app's tsconfig, with the reason in a comment. Check first
    (`ls -d node_modules/.bun/elysia@*`) — with one TypeScript across the workspace there is

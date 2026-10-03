@@ -56,7 +56,7 @@ Run the app:
 cd prompt-atlas/app && bun run dev
 ```
 
-Run everything — four test lanes and three typechecks, from the root:
+Run everything — four test lanes, three typechecks and the app's build, from the root:
 
 ```bash
 bun run test

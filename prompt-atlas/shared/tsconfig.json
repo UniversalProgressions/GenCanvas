@@ -5,6 +5,16 @@
     "types": ["bun"],
     "noEmit": true,
 
+    //
+    // Only the language, never the DOM.
+    //
+    // Left unset, `target: ESNext` pulls the DOM library in as well, and then `document`
+    // typechecks in a package that both the server and the browser import — which is a
+    // mistake the browser would not forgive. Pinning it here is what makes "this package
+    // knows nothing about a page" a rule instead of a wish; `fetch` and `crypto` still
+    // arrive through `bun-types`, which is the environment this package actually runs in.
+    "lib": ["ESNext"],
+
     // Bundler-style: imports carry no extensions, and each file is transpiled on
     // its own, which `verbatimModuleSyntax` and `isolatedModules` are what make
     // safe.
