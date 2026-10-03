@@ -115,15 +115,18 @@ The rest, now that the wiring has landed:
 
 - **A cancelled picker is not an error.** Close the dialog with Escape and with Cancel: the app must
   say nothing rather than report a failure.
-- **A folder the browser will not write to — answered 2026-10-03, by the user: the app says
-  nothing.** They picked `C:\Windows` from `打开项目…` and **no message appeared and nothing loaded**;
-  the canvas stayed empty and no project opened. So the browser did refuse it — and the refusal
-  reached the app as a *cancelled pick*, which `pickFolder` collapses with a user's `Escape` on
-  purpose: "there is no second picker to offer, and the caller's choice is the same either way". The
-  important half of §5.4's promise therefore holds — nothing half-opened, and it does not read as a
-  generic save failure — but the other half does not: **"that folder is not writable" and "you
-  cancelled" are the same silence.** Whether to split them is a question for the app, not for a
-  browser, and it is not decided here.
+- **A folder the browser will not write to — answered 2026-10-03, and the two browsers behaved
+  differently.** In the user's Chrome, picking `C:\Windows` made **Chrome itself** warn that a system
+  path cannot be opened — the user is told, by the browser — and nothing loaded; the refusal reaches
+  the app as a *cancelled pick*, which `pickFolder` collapses with a user's `Escape` on purpose
+  ("there is no second picker to offer, and the caller's choice is the same either way"). So §5.4's
+  important half holds — nothing half-opened, and it does not read as a generic save failure — and its
+  other half does not: **in the app's own words, "that folder is not writable" and "you cancelled" are
+  the same silence.** Whether to split them is the app's question, not a browser's.
+  In the **editor's own browser tab the same click froze the tab** — Electron's picker, not this app's
+  code — which is worth knowing for a different reason: **picker and drag experiments belong in a real
+  browser**, and the editor's tab is for the tests and the layout. (`chrome://` does not open there
+  either, which is why §3's version line came from the user too.)
 - **`assets/` is created by the first save — answered 2026-10-03, by the user.** A project folder they
   saved into holds `test.atlas.json` **and** `assets/`, with the images that were uploaded as nodes
   before the save inside it. That is `collect` working: what the import door read is copied in rather
