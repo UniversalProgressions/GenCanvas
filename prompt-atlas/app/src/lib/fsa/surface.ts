@@ -33,6 +33,13 @@
 /** What the browser says about a handle, in the three states the API has. */
 export type Permission = 'granted' | 'denied' | 'prompt';
 
+/** A file's size and timestamp, which is all a listing needs of it. */
+export interface FileInfo {
+    size: number;
+    /** The disk's own timestamp, the same number `read()` reports. */
+    lastModified: number;
+}
+
 /** A file's bytes, and what the disk says about them. */
 export interface FileBytes {
     bytes: Uint8Array<ArrayBuffer>;
@@ -52,6 +59,16 @@ export interface FileHandle {
     readonly name: string;
     /** The bytes as they are on disk right now. */
     read(): Promise<FileBytes>;
+    /**
+     * What the disk says about the file, **without reading it**.
+     *
+     * Its own member because of how often it is wanted and how expensive the other one is: every open
+     * lists the project's `assets/` (the housekeeping panel's four questions are answered from that
+     * listing), and a listing that read the files would read every image in the project. The API has
+     * this shape on purpose — `getFile()` hands back a `File`, whose `size` and `lastModified` are the
+     * disk's, and whose bytes are not touched until somebody asks for them.
+     */
+    info(): Promise<FileInfo>;
     /**
      * Replace the file's whole contents, and only report success once they are committed.
      *

@@ -83,6 +83,15 @@ export interface FakeFs {
     picks(): number;
     /** How many files were moved into place by a rename — the atomic path, counted. */
     renames(): number;
+    /**
+     * How many files were opened and read right through.
+     *
+     * Here so that "a listing does not read the images" is something a test can assert: `info()`
+     * exists precisely so that listing a folder of three hundred pictures costs three hundred
+     * timestamps rather than three hundred decodes, and a count is the only way to see the difference
+     * from the outside.
+     */
+    reads(): number;
 }
 
 /** A clock that only moves when this file tells it to, so `lastModified` is never a race. */
@@ -113,6 +122,7 @@ export function fakeFs(options: { move?: boolean } = {}): FakeFs {
     let refuse = false;
     let picks = 0;
     let renames = 0;
+    let reads = 0;
     const remembered: RememberedFolder[] = [];
 
     /** A handle over one directory, given the name it answers to. */
@@ -212,6 +222,8 @@ export function fakeFs(options: { move?: boolean } = {}): FakeFs {
             name,
 
             async read(): Promise<FileBytes> {
+                reads += 1;
+
                 // The same rule the API has, and the one §5.3 leans on: a handle read after the
                 // bytes changed underneath it fails. Copied out, so a caller cannot edit the tree
                 // by writing into the array it was handed.
@@ -219,6 +231,15 @@ export function fakeFs(options: { move?: boolean } = {}): FakeFs {
                     bytes: new Uint8Array(entry.bytes) as Uint8Array<ArrayBuffer>,
                     lastModified: entry.lastModified,
                     size: entry.bytes.byteLength,
+                };
+            },
+
+            async info() {
+                // Deliberately not counted above: `info()` exists so that listing a folder costs
+                // timestamps rather than decodes, and the count is how a test sees the difference.
+                return {
+                    size: entry.bytes.byteLength,
+                    lastModified: entry.lastModified,
                 };
             },
 
@@ -366,6 +387,7 @@ export function fakeFs(options: { move?: boolean } = {}): FakeFs {
         },
         picks: () => picks,
         renames: () => renames,
+        reads: () => reads,
     };
 }
 

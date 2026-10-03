@@ -1,6 +1,7 @@
 import type {
     FileBytes,
     FileHandle,
+    FileInfo,
     FolderHandle,
     Fsa,
     Permission,
@@ -100,6 +101,13 @@ function fileHandle(raw: RawFile): FileHandle {
                 lastModified: file.lastModified,
                 size: file.size,
             };
+        },
+
+        async info(): Promise<FileInfo> {
+            // `getFile()` and nothing else: a `File` is a reference to the bytes, not the bytes, so
+            // its `size` and `lastModified` come back without anything being read off the disk.
+            const file = await raw.getFile();
+            return { size: file.size, lastModified: file.lastModified };
         },
 
         async write(bytes): Promise<void> {
