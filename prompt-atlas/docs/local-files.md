@@ -89,14 +89,38 @@ Three things, and each needs a replacement that is written down rather than assu
 ### 5.1 Atomic saves — the one real downgrade
 
 `persistence.md` §3 promises: "Written atomically (temp file + rename), so a crash mid-save cannot corrupt
-a project". **FSA has no rename for a file outside the origin private file system.** `createWritable()`
-truncates and writes in place, and `FileSystemHandle.move()` — the one call that would have been a
-rename — is, per the reference in `docs/`, "behind a flag for files if the source or destination is
-outside of the OPFS", and is not supported for directories at all. So the promise cannot be kept as
-written, and a flag is not something a tool may require of the browser a person actually uses.
+a project". **Measured 2026-10-03, and the promise can be kept.**
 
-**The door stays open.** If `move()` ever ships unflagged outside OPFS, the promise comes back in one
-line of step 3 below. This is a downgrade with a date on it, not a conclusion about the platform.
+The reference in `docs/` says `FileSystemHandle.move()` is "behind a flag for files if the source or
+destination is outside of the OPFS". On the user's own Chromium it is not: a probe that first took a
+project-shaped folder with `showDirectoryPicker({ mode: 'readwrite' })`, wrote a file into it, and called
+`tmpHandle.move(dirHandle, 'atlas-moved.txt')` printed `perm: granted`, `wrote: atlas-tmp-test.txt`,
+`RENAME OK → atlas-moved.txt`. A rename of a real file, in a real folder, with no flag. The version line
+of that probe was not captured; the probe prints it if it is ever run again, and the folder it was run
+against was a scratch one called `test`.
+
+Where the reference and the browser disagree, the browser wins — **for the browser it was measured in.**
+That is why the implementation detects rather than assumes: `typeof handle.move === 'function'` decides
+between two paths, and the second one is the plan as it stood before.
+
+1. write the whole record to `name.atlas.json.tmp` and close it;
+2. **read it back and run it through `parseRecord`** — a file we cannot read is not written to the target;
+3. **`await tmpHandle.move(dirHandle, 'name.atlas.json')`** — the atomic step, and the destination is the
+directory handle we already hold with write permission, which is the only shape in which a rename means
+anything (`move()` needs write access to the folder, not just the file);
+4. delete nothing until the target's own read-back parses.
+
+**When `move()` is absent** — a browser where the reference is right — step 3 becomes a plain write to the
+target, and the plan degrades to what it was before this was measured: the `.tmp` from step 1 is still
+there, and **the next open offers it**. The worst case is "the last save is recoverable by hand" rather
+than "the journal is gone". `assets/` copies are never the thing being rewritten, so images cannot be lost
+this way.
+
+What the first version of this section got wrong is worth keeping, because it was a **probe** mistake and
+not a reading one: the first attempt called `move()` on a *file* handle from `showOpenFilePicker`, and a
+rename needs write access to the *parent directory*. Had it failed there, it would have failed on
+permission while looking exactly like a platform limit. Raised by the user, before it produced a wrong
+conclusion.
 
 What FSA does allow, and what this design proposes:
 
@@ -257,6 +281,6 @@ Neither is deleted, and neither is silently rewritten:
 | Opening is a picker plus a remembered handle; the typed path is given up | Confirmed 2026-10-03 |
 | `shared` folds into the app | Confirmed 2026-10-03 |
 | All tests move to Vitest | Confirmed 2026-10-03 — **and they move with the code, not before it**: a package that is going to fold into the app is not worth converting where it stands (§7) |
-| Atomicity is downgraded to temp-file-plus-verify, and said out loud | Confirmed 2026-10-03 — §5.1, after reading the prototype, which has nothing stronger and does not acknowledge the window |
+| Atomicity is kept **where `move()` exists**, with verify-then-write as the fallback | Confirmed 2026-10-03 — measured: `move(dirHandle, name)` renamed a real file in the user's Chromium, while the reference says it is flag-gated outside OPFS. So the app detects rather than assumes |
 | The FSA layer sits behind one interface, with a fake for tests and a manual checklist for the real thing | Proposed 2026-10-03 |
 | `persistence.md` and `api-wiring.md` get dated notes rather than edits | Proposed 2026-10-03 |
