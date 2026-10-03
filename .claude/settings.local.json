@@ -1,0 +1,60 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(find:*)",
+      "Bash(wc:*)",
+      "Bash(grep:*)",
+      "Bash(npm install:*)",
+      "Bash(npm run lint)",
+      "Bash(findstr:*)",
+      "Bash(node --version)",
+      "Bash(node test-remove-spaces.js:*)",
+      "Bash(npm run format:*)",
+      "Bash(dir \"C:\\\\Windows\\\\Media\\\\*.wav\" /b)",
+      "Bash(gh issue list:*)",
+      "WebFetch(domain:github.com)",
+      "Bash(git add:*)",
+      "Bash(git push)",
+      "Bash(python 99_server.py:*)",
+      "Bash(timeout:*)",
+      "Bash(git checkout:*)",
+      "Bash(curl:*)",
+      "Bash(taskkill:*)",
+      "Bash(netstat:*)",
+      "Bash(ls:*)",
+      "Bash(dir /s /b \"C:\\\\01_work\\\\00_Git\\\\manga-editor-desu\\\\js\\\\*generator*\")",
+      "Bash(node format-translations.js:*)",
+      "Bash(move:*)",
+      "Bash(node format-translations.cjs:*)",
+      "Bash(ren:*)",
+      "Bash(node -c:*)",
+      "Bash(node -e:*)",
+      "Bash(dd:*)",
+      "Bash(node debug-json.cjs:*)",
+      "Bash(dir \"C:\\\\01_work\\\\00_Git\\\\manga-editor-desu\\\\tmpclaude*\")"
+    ]
+  },
+  "hooks": {
+    "Notification": [
+      {
+        "matcher": "",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"C:/Users/sanka/.claude/scripts/play-sound.js\""
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"C:/Users/sanka/.claude/scripts/play-sound.js\""
+          }
+        ]
+      }
+    ]
+  }
+}
