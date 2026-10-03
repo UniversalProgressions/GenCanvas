@@ -77,7 +77,13 @@
                 {#if softwareLabel}
                     <span class="badge software">{softwareLabel}</span>
                 {/if}
-                {#each batch.issues as issue (issue.code)}
+                <!--
+                    Keyed by position, because the code is not unique: a batch can have two files
+                    missing, and two of those are two badges. Keying by `issue.code` made Svelte
+                    throw `each_key_duplicate`, which took the whole card with it — found by a
+                    fixture with two deleted files rather than by anyone clicking.
+                -->
+                {#each batch.issues as issue, index (index)}
                     <span
                         class="badge {issueTone(issue)}"
                         title={issueDetail(issue)}

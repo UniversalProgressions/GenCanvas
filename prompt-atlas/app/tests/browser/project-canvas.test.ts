@@ -116,4 +116,33 @@ describe('showProject', () => {
         expect(host?.querySelector('[data-id="n_1"]')).toBeNull();
         expect(cardAt('n_2').x).toBeCloseTo(10, 0);
     });
+
+    test('a batch with two files missing wears two badges', () => {
+        mountEmpty();
+        if (!mounted) throw new Error('not mounted');
+
+        // Two of one code, which is what a batch with two deleted files produces. The card's issue
+        // list was keyed by the code, so this threw `each_key_duplicate` and took the card — and
+        // with it the whole canvas — down. A fixture with two deleted files found it; no amount of
+        // clicking on a project with one would have.
+        const node = makeNode('n_1', 10, 10);
+        node.data.batch.issues = [
+            { code: 'asset-missing', detail: 'assets/a.png' },
+            { code: 'asset-missing', detail: 'assets/b.png' },
+        ];
+
+        mounted.showProject({
+            nodes: [node],
+            edges: [],
+            viewport: { x: 0, y: 0, zoom: 1 },
+        });
+        flushSync();
+
+        expect(host?.querySelectorAll('.svelte-flow__node')).toHaveLength(1);
+        const badges = host?.querySelectorAll('.badge.danger') ?? [];
+        expect(badges).toHaveLength(2);
+        // Named, not just counted: the two badges are about two different files.
+        expect(badges[0]?.getAttribute('title')).toContain('assets/a.png');
+        expect(badges[1]?.getAttribute('title')).toContain('assets/b.png');
+    });
 });
