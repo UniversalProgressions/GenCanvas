@@ -1,10 +1,10 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 import {
     PROJECT_FORMAT,
     PROJECT_VERSION,
+    parseRecord,
     type AtlasProjectRecord,
 } from "prompt-atlas-shared";
-import { parseRecord } from "../src/project";
 
 /**
  * Reading a project file back.

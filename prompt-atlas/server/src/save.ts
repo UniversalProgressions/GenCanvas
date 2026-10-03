@@ -1,9 +1,13 @@
 import { mkdir, rm } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
-import type { AtlasProjectRecord } from "prompt-atlas-shared";
-import { ASSETS_DIR, writeAsset } from "./asset";
+import {
+    ASSETS_DIR,
+    parseRecord,
+    type AtlasProjectRecord,
+    type ProjectProblem,
+} from "prompt-atlas-shared";
+import { writeAsset } from "./asset";
 import { writeAtomically } from "./atomic";
-import { parseRecord, type ProjectProblem } from "./project";
 import type { ProjectSession } from "./sessions";
 
 /** What a save was asked to do. Every field here arrived in a request body, so none is trusted. */

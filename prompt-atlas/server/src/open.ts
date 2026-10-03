@@ -2,13 +2,14 @@ import { readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import {
+    ASSETS_DIR,
     PROJECT_FORMAT,
     PROJECT_SUFFIX,
     PROJECT_VERSION,
+    parseRecord,
     type AtlasProjectRecord,
+    type ProjectProblem,
 } from "prompt-atlas-shared";
-import { ASSETS_DIR } from "./asset";
-import { parseRecord, type ProjectProblem } from "./project";
 import { rememberAsset } from "./registry";
 import { describeAsset, type AssetDigest } from "./scan";
 import { isOpen, openSession } from "./sessions";

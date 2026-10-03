@@ -1,40 +1,26 @@
 import { readdir, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import {
-    hashBytes,
+    describeBytes,
     isImageFileName,
-    parseImageMetadata,
-    type ContainerFormat,
-    type GenerationParams,
-    type GenerationSoftware,
-    type MetadataStatus,
+    type BytesDigest,
 } from "prompt-atlas-shared";
 import { rememberAsset } from "./registry";
 
-/** One image the server has read: everything the canvas needs to place a node. */
-export interface AssetDigest {
+/**
+ * One image the server has read: what the bytes said, plus where the file is.
+ *
+ * The bytes half is shared, because a browser reading a file it was handed learns the same things
+ * from it. The four members here are about a file *in a place* — which is exactly what a server
+ * walking a directory has and a browser holding one handle does not.
+ */
+export interface AssetDigest extends BytesDigest {
     /** Absolute, on the machine the server runs on. */
     path: string;
     name: string;
     size: number;
     /** Milliseconds, as `stat` reports them. A change detector, never an identity. */
     mtime: number;
-    /** SHA-256 of the bytes — the value the browser computes for the same file. */
-    hash: string;
-    status: MetadataStatus;
-    container: ContainerFormat;
-    /** Absent when nothing readable was found. The digest still describes the file. */
-    params?: GenerationParams | undefined;
-    /**
-     * Which tool wrote it. Not derivable from `params`, and the node card shows it.
-     *
-     * Everything a *dropped* image gets from a full parse is here except the two heavy
-     * members — `raw` and `comfyNodes` — so a scanned node answers for itself without a
-     * second request. The inspector fetches those two only when a section is opened.
-     */
-    software?: GenerationSoftware | undefined;
-    /** A C2PA vendor, a decoder error: whatever the parser had to say in words. */
-    detail?: string | undefined;
 }
 
 export interface SkippedEntry {
@@ -110,19 +96,13 @@ export async function scanDirectory(
 export async function describeAsset(path: string): Promise<AssetDigest> {
     const bytes = new Uint8Array(await Bun.file(path).arrayBuffer());
     const info = await stat(path);
-    const metadata = await parseImageMetadata(bytes);
 
     return {
+        ...(await describeBytes(bytes)),
         path,
         name: basename(path),
         size: info.size,
         mtime: Math.round(info.mtimeMs),
-        hash: await hashBytes(bytes),
-        status: metadata.status,
-        container: metadata.container,
-        params: metadata.params,
-        software: metadata.software,
-        detail: metadata.detail,
     };
 }
 

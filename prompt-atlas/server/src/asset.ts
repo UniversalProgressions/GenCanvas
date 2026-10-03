@@ -1,6 +1,11 @@
 import { mkdir, stat } from "node:fs/promises";
-import { basename, extname, join } from "node:path";
-import { hashBytes, isImageFileName } from "prompt-atlas-shared";
+import { basename, join } from "node:path";
+import {
+    ASSETS_DIR,
+    hashBytes,
+    isImageFileName,
+    storedName,
+} from "prompt-atlas-shared";
 import { writeAtomically } from "./atomic";
 import { assetPath, rememberAsset } from "./registry";
 
@@ -29,14 +34,6 @@ export async function findAsset(hash: string): Promise<AssetLookup> {
 export type AssetWrite =
     | { ok: true; path: string; size: number; mtime: number }
     | { ok: false; code: "NOT_AN_IMAGE" | "HASH_MISMATCH" };
-
-/**
- * The subfolder every collected image lives in — and the only one pruning may touch.
- *
- * Exported because deleting files is the one thing `save` does that cannot be undone, and the
- * check that keeps a removal list inside this folder has to use the same string as the writes do.
- */
-export const ASSETS_DIR = "assets";
 
 /**
  * Write uploaded bytes into a project's `assets/`, and say where they landed.
@@ -94,13 +91,6 @@ export async function writeAsset(
         // make every written asset look changed the moment it was written.
         mtime: Math.round(info.mtimeMs),
     };
-}
-
-/** `render-0001.png` and `71c480df…` → `render-0001-71c480df.png`. */
-function storedName(fileName: string, hash: string): string {
-    const extension = extname(fileName);
-    const stem = fileName.slice(0, fileName.length - extension.length);
-    return `${stem}-${hash.slice(0, 8)}${extension}`;
 }
 
 /** One file as it arrived: the name and the hash the browser says it has, plus the bytes. */

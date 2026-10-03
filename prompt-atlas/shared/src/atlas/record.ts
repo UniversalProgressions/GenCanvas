@@ -1,27 +1,32 @@
 import {
-    PROJECT_FORMAT,
-    PROJECT_VERSION,
-    type AtlasAsset,
-    type AtlasProjectRecord,
-    type ProjectEdge,
-    type ProjectNode,
-    type ProjectViewport,
-} from "prompt-atlas-shared";
+  PROJECT_FORMAT,
+  PROJECT_VERSION,
+  type AtlasProjectRecord,
+  type ProjectEdge,
+  type ProjectNode,
+  type ProjectViewport,
+} from './project';
+import type { AtlasAsset } from './types';
 
 /**
  * Reading a project file.
  *
- * Two things arrive here and neither is trusted: a `*.atlas.json` that may have been
- * hand-edited or may be a different tool's JSON altogether, and the body of a `save`, which
- * a hand-made request can say anything in. Both are shapes of the same kind, so both go
- * through one reader — and the reader *rebuilds* the record field by field rather than
- * passing the value along, which is also what keeps unknown keys from riding into a file we
- * write later.
+ * Two shapes arrive here and neither is trusted: a `*.atlas.json` that may have been hand-edited or
+ * may be a different tool's JSON altogether, and the record a save is about to write — the app's own
+ * value, put through the same reader anyway, because the file it becomes is the one thing that has to
+ * be right. Both are shapes of the same kind, so both go through one reader — and the reader
+ * *rebuilds* the record field by field rather than passing the value along, which is also what keeps
+ * unknown keys from riding into a file we write later.
  *
  * Field by field rather than whole-object, because the three problems are three different
  * sentences to a user: this is not one of our projects, this one is from a newer version,
  * this one is damaged here. A single "invalid project file" would leave someone staring at
  * a hand-edited JSON with nothing to go on.
+ *
+ * It lives here rather than beside either of its two callers because both of them need it and
+ * neither owns it: this is the format, not the transport. `local-files.md` §3 is why it survived the
+ * server's removal unchanged — a file a person picked from their own disk is no more trustworthy
+ * than a request body was.
  */
 
 export type ProjectProblem =

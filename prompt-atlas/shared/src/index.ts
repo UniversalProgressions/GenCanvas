@@ -64,6 +64,16 @@ export type {
 } from './atlas/project';
 
 // ---------------------------------------------------------------------------
+// The project file: reading it, and where a written image goes
+// ---------------------------------------------------------------------------
+
+export { parseRecord } from './atlas/record';
+export type { ProjectProblem, ProjectRead } from './atlas/record';
+export { ASSETS_DIR, storedName } from './atlas/stored-name';
+export { describeBytes } from './atlas/digest';
+export type { BytesDigest } from './atlas/digest';
+
+// ---------------------------------------------------------------------------
 // Re-exported from the metadata library, so the app never imports it directly
 // ---------------------------------------------------------------------------
 
