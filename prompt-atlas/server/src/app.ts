@@ -288,6 +288,26 @@ export type App = typeof routes;
 export const NAMESPACE = "/api/atlas";
 
 /**
+ * How long a connection may sit saying nothing before the runtime closes it, in seconds.
+ *
+ * Elysia's Bun adapter defaults to **30**, and that default is a trap for the routes here, which do
+ * unbounded work: `open` reads and parses every asset a project names, `save` can copy a folder's
+ * worth of files, and `scan` walks a directory. The design's own worst case is a 5000-file scan at
+ * the 10.6 ms/image it measured, which is about 53 seconds — past the ceiling.
+ *
+ * Measured, with a throwaway probe that slept 45 seconds in a handler: the connection is closed at
+ * **32.7 s**, and what a caller sees is a **503** — the same thing a *refused* connection produces,
+ * so an app that says "the backend is not running" when it gets one is telling the truth in one case
+ * and a lie in the other. Raising the ceiling is what stops the lie from ever being told; the client
+ * takes its own timeout below this, so its message wins when something really is stuck.
+ *
+ * Exported because it is the *tool's* knowledge — which of its routes can be slow — while the knob
+ * itself belongs to whoever runs the server. A tool started on its own passes it in `index.ts`; a
+ * root server composing several tools can read each one's and take the largest.
+ */
+export const IDLE_TIMEOUT = 120;
+
+/**
  * The routes as they are actually served.
  *
  * `.use` applies the prefix to the plugin's routes without disturbing the plugin, so

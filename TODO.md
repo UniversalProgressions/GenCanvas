@@ -197,8 +197,22 @@ the main line; they are ordered by what they cost if left alone.
       an undeclared 500 falls back to `EdenFetchError<number, unknown>`, so `.value` is
       `unknown` and a caller has to narrow it. There is no shared place to do that narrowing
       yet, and none is needed until there are more callers.
-- [ ] **No timeout and no cancellation.** A request that hangs hangs. Worth a decision before
-      anything slow arrives: uploads and `save` are both slower than a scan.
+- [x] **The server's idle timeout was the wrong number — raised, and measured.** Elysia's Bun
+      adapter defaults to 30 s, and the design's own worst case (a 5000-file scan at 10.6 ms/image)
+      is about 53 s. Measured with a throwaway probe: a handler that slept 45 s was cut off at
+      **32.7 s**, and the caller saw a **503** — indistinguishable from a refused connection, so the
+      app would have said "the backend is not running" about a server that was running fine.
+      `IDLE_TIMEOUT` is exported from `app.ts` (120 s) and passed to the tool's own `listen`, so a
+      composer of several tools can read each one's; measured after the fix, the same handler answers
+      in 46.2 s. The reasoning is in `docs/api-wiring.md`.
+- [ ] **The client still has no deadline and no way to stop.** Now that the server will wait, the
+      app is the only thing that can decide a call is stuck. Decided: a per-call budget below the
+      ceiling (110 s for `open`/`save`, 60 s for one upload), one `AbortController` per operation so
+      the user can stop it, and two codes of its own — the deadline and the abort — because "we
+      stopped waiting" and "nothing answered" are different sentences. Retry safety is per route:
+      `scan` and `open` change nothing and may be retried blindly, `upload` is idempotent (the same
+      asset lands on the same name), and a `save` that timed out **may have landed** — so a conflict
+      that arrives afterwards must be answered by re-opening to re-read, never by overwriting.
 - [x] **The route prefix showed up in the client chain** — `client.api.import.scan.post(...)`,
       where the leading `api` was the server's `prefix: "/api"` rather than a namespace in
       the client. Fixed 2026-10-02, before a second tool could make it worse: the tool's

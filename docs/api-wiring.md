@@ -376,6 +376,21 @@ Two things are **not decided**, and both are about what is served at `/`:
 neighbour: a tool's tests that needed the others running would be tests of the toolbox, which is a
 different thing from a test of the tool — and a slower, flakier one.
 
+**A tool declares its own idle timeout.** Elysia's Bun adapter passes `idleTimeout: 30`, and the
+number is the adapter's default rather than a decision: `{ idleTimeout: 30, ...app.config.serve,
+...options }`, so a tool's own `listen` can override it. That matters for a tool whose routes do
+unbounded work — reading every asset a project names, copying a folder's worth of files, walking a
+directory — because the measurement is unforgiving. With a throwaway probe that slept 45 seconds in
+a handler: the connection was **closed at 32.7 s**, and the caller saw a **503**, which is the same
+thing a *refused* connection produces. "The backend is not running" is therefore a lie in one of the
+two cases, and nothing on the wire distinguishes them.
+
+The knob belongs to whoever runs the server; the knowledge belongs to the tool. So the tool exports
+it — `IDLE_TIMEOUT` in `prompt-atlas/server/src/app.ts`, 120 seconds, derived from the worst case the
+design allows (a 5000-file scan at the 10.6 ms/image it measured, about 53 s) rather than guessed —
+and passes it to its own `listen`. A root server composing several tools reads each one's and takes
+the largest. Measured after the fix: the same 45-second handler answers, in 46.2 s.
+
 ## Checklist for a new tool
 
 1. Three packages under the workspace: `shared`, `server`, `app`. `shared` gets the types
