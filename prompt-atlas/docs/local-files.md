@@ -133,6 +133,27 @@ same instinct as the token model it replaces — never write anywhere nobody poi
 to a **flow** rather than to the format, and it is the one thing this document owes to §1 of
 `persistence.md`.
 
+**A folder with no project file adopts what is on the canvas, and 「保存」 is how a canvas without one
+asks for a folder.** *Added 2026-10-03, after using the tool: two nodes dropped on the canvas, and a
+Save button that was grey with nothing said about it.* The rule above was written for the order "choose
+a folder, then work in it", and the app's own front door is the other order — the canvas invites a drop
+before there is anywhere to put it. Nothing was written down for that state, and what the app did with
+it was worse than the grey button: 「打开文件夹…」 asked "this replaces what is on the canvas" about an
+**empty** folder too, and then emptied it. So:
+
+- **a folder with no project file of its own is a new project, and a new project adopts the canvas.**
+  The question is asked only when the folder actually holds a project, because only then is anything
+  being replaced. An existing project is still a replacement, and still asks first;
+- **with no folder open, 「保存」 asks for one first** — the same picker, the same `readwrite` — and the
+  canvas becomes that folder's new project. A folder that already holds a project is refused, with a
+  sentence naming the file it found, rather than adopted: `保存` writing over a journal this tab has
+  never read is the one thing it must not do, and 「打开文件夹…」 is the button for that;
+- so Save is disabled only when there is **nothing to write** — no folder *and* an empty canvas — or
+  while an operation is running.
+
+This keeps the earlier decision whole — the folder is still the unit, and still the thing the user
+points at — and answers the case it left out: work that exists before its folder does.
+
 **`root` becomes documentation.** The field is required by the format and `parseRecord` still insists it
 is a string, but the base for every relative path is now the folder that was picked, always. So the app
 writes the folder's **name** there and overwrites whatever a file said — the same rule the server applied
@@ -395,6 +416,7 @@ Neither is deleted, and neither is silently rewritten:
 | The tool becomes a pure front end using FSA | Confirmed 2026-10-03 |
 | Opening is a picker plus a remembered handle; the typed path is given up | Confirmed 2026-10-03 |
 | `shared` folds into the app | Confirmed 2026-10-03 — **done 2026-10-03, stage 5**: the modules are at `app/src/domain/`, their 205 tests in the app's logic lane, and nothing outside `repos/` names the package |
+| A folder with no project file adopts the canvas; with no folder open, 「保存」 asks for one | Confirmed 2026-10-03 — from the state the app's own front door produces: work on the canvas and nowhere to write it. §4 |
 | All tests move to Vitest | Confirmed 2026-10-03 — **and they move with the code, not before it**: a package that is going to fold into the app is not worth converting where it stands (§7) |
 | Atomicity is kept **where `move()` exists**, with verify-then-write as the fallback | Confirmed 2026-10-03 — measured: `move(dirHandle, name)` renamed a real file in the user's Chromium, while the reference says it is flag-gated outside OPFS. So the app detects rather than assumes |
 | The FSA layer sits behind one interface, with a fake for tests and a manual checklist for the real thing | Proposed 2026-10-03 |

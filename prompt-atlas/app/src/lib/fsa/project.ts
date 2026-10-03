@@ -110,6 +110,45 @@ export type OpenResult =
     | { ok: true; opened: OpenedProject }
     | { ok: false; code: OpenProblem; message: string };
 
+/**
+ * Whether a folder already holds a project of its own — the question the shell has to answer *before*
+ * it opens one, because the answer is what decides whether opening a folder **replaces** the canvas
+ * or **adopts** it (§4).
+ *
+ * The rule is the one `openProject` applies, asked one step earlier: the candidate file, and whether
+ * it is there. Listing the folder is the whole of the work — no record is read and no asset is
+ * touched — and the price of it is one root listing, which is a handful of names because the pictures
+ * live one level down in `assets/`.
+ *
+ * The three lines of listing are `openProject`'s own, written twice rather than shared: handing the
+ * listing out of the open would be more surface than the duplication costs, and the rule that has to
+ * agree — `locateIn` — is the one function both call.
+ *
+ * It also does **not** ask whether this tab may write, which is the first thing `openProject` does:
+ * `writable()` calls `requestPermission`, and a request is a prompt. A question about what a folder
+ * *holds* must not make a dialog appear, so this is a listing and nothing else. A folder it cannot
+ * list answers `FOLDER_GONE`, and the open that follows is where a missing grant is reported.
+ */
+export type ProjectPresence =
+    | { ok: true; file: string; existing: boolean }
+    | { ok: false; code: OpenProblem; message: string };
+
+export async function projectPresence(
+    folder: FolderHandle,
+): Promise<ProjectPresence> {
+    let names: string[];
+    try {
+        names = await folder.files();
+    } catch (cause) {
+        return { ok: false, code: 'FOLDER_GONE', message: `${folder.name}: ${String(cause)}` };
+    }
+
+    const located = locateIn(names, folder.name);
+    if (!located.ok) return located;
+
+    return { ok: true, file: located.file, existing: names.includes(located.file) };
+}
+
 export type SaveProblem =
     | ProjectProblem
     /** A path to delete that was not inside `assets/`. */

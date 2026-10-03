@@ -10,6 +10,7 @@ import {
 import {
     locateIn,
     openProject,
+    projectPresence,
     saveProject,
     writeAsset,
     type OpenResult,
@@ -100,6 +101,66 @@ describe('which file in the folder is the project', () => {
 
         expect(found.ok).toBe(false);
         if (!found.ok) expect(found.code).toBe('NOT_A_PROJECT');
+    });
+});
+
+describe('whether a folder already holds a project', () => {
+    test('an empty folder does not, and says which file would be its own', async () => {
+        const fake = fakeFs();
+
+        expect(await projectPresence(fake.picked)).toEqual({
+            ok: true,
+            file: FILE,
+            existing: false,
+        });
+    });
+
+    test('a folder with a project file does, without reading it', async () => {
+        const fake = fakeFs();
+        // Deliberately not a document: this is a listing, and a record that will not parse is the
+        // open's to report, with the field it dislikes named. A presence query that had to read the
+        // file could not answer about one this tab is about to refuse.
+        fake.picked.put(FILE, 'this is not a project document at all');
+
+        expect(await projectPresence(fake.picked)).toEqual({
+            ok: true,
+            file: FILE,
+            existing: true,
+        });
+    });
+
+    test('several candidates and none named after the folder is the open to refuse', async () => {
+        const fake = fakeFs();
+        fake.picked.put('a.atlas.json', '{}');
+        fake.picked.put('b.atlas.json', '{}');
+
+        const presence = await projectPresence(fake.picked);
+
+        // The same refusal the open gives, rather than a guess in either direction: "there is no
+        // project here" would let the shell adopt a folder it cannot decide about.
+        expect(presence.ok).toBe(false);
+        if (!presence.ok) expect(presence.code).toBe('NOT_A_PROJECT');
+    });
+
+    test('a folder it cannot list answers nothing, rather than answering "empty"', async () => {
+        const fake = fakeFs();
+        // A folder that has moved, or one whose grant was revoked: the *listing* is what fails, and
+        // this is the shape `openProject` reports as `FOLDER_GONE` too. The fake itself does not
+        // refuse to list — `setPermission` guards the writes — so the folder is wrapped rather than
+        // asked, which is also what makes the case exactly one line about failing.
+        const gone: FolderHandle = {
+            ...fake.picked,
+            async files() {
+                throw new DOMException('picked is not there', 'NotFoundError');
+            },
+        };
+
+        const presence = await projectPresence(gone);
+
+        // "I could not look" must not read as "there is nothing there": the shell would adopt the
+        // canvas into a folder nobody has seen.
+        expect(presence.ok).toBe(false);
+        if (!presence.ok) expect(presence.code).toBe('FOLDER_GONE');
     });
 });
 

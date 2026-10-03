@@ -3,11 +3,13 @@ import type { AtlasEdge, AtlasNode } from './canvas/types';
 import { PROJECT_BUDGET_MS, deadline, type Deadline } from './deadline';
 import {
     openProject,
+    projectPresence,
     saveProject,
     writeAsset,
     type AssetReport,
     type OpenProblem,
     type ProjectFile,
+    type ProjectPresence,
     type SaveProblem,
 } from './fsa/project';
 import type { FolderHandle, Fsa, RememberedFolder } from './fsa/surface';
@@ -118,6 +120,16 @@ export interface ProjectSession {
      * screen"), and what the session does with one is the same either way.
      */
     open(folder: FolderHandle): Promise<Graph | undefined>;
+
+    /**
+     * Whether a folder already holds a project, asked *before* an open.
+     *
+     * The shell needs it, and the shell cannot tell: a folder with no project file of its own is a
+     * new project (§4), and the difference between that and an existing one is whether opening the
+     * folder replaces the canvas or adopts it. One listing, no read, and no permission request —
+     * see `projectPresence` for why that matters.
+     */
+    hasProject(folder: FolderHandle): Promise<ProjectPresence>;
 
     /**
      * Write everything that has no home yet, then the record.
@@ -333,6 +345,11 @@ export function projectSession(
         },
 
         open: take,
+
+        // Forwarded rather than reimplemented: the rule is the one `openProject` applies, and two
+        // copies of it would be two answers to the same question. The declaration above says why the
+        // shell needs it.
+        hasProject: projectPresence,
 
         async save(record, pending = [], options) {
             const current = project;

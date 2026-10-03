@@ -372,8 +372,10 @@ describe('a save', () => {
     test('writes the record the canvas built, and collects what has no home', async () => {
         const { fake, projects } = mountShell();
 
-        // A folder with no project file in it *is* a new project (§4), and that is what has to be
-        // open before Save is anything but a grey button.
+        // A folder with no project file in it *is* a new project (§4), and opening one is how a
+        // project is made. It is not the only way any more — Save asks for a folder when there is
+        // none (see "a canvas with no folder yet" below) — but it is the way that is a button of its
+        // own, and it is what this test is about.
         await pressOpenFolder();
         await expect.poll(() => projects.project?.existing).toBe(false);
 
@@ -579,6 +581,104 @@ describe('a save', () => {
             .poll(() => text('.notice'))
             .toContain(t('project.notice.timedOut'));
         expect(nodeCount()).toBe(0);
+    });
+});
+
+describe('a canvas with no folder yet', () => {
+    /**
+     * The state the app's own front door produces: a picture is in the journal, and there is nowhere
+     * it could be written. The drop zone and the import door both lead here — the pictures arrive
+     * through the same pipeline either way — and what used to happen was a grey Save button and no
+     * sentence about it.
+     */
+    async function workOnTheCanvas(fake: FakeFs): Promise<void> {
+        putPictures(fake, ['render-0001.png']);
+        await pressImport();
+        await expect.poll(nodeCount).toBe(1);
+    }
+
+    /** The Save entry, by the position the harness presses. */
+    function save(): HTMLButtonElement {
+        return document.querySelector<HTMLButtonElement>(
+            '.project button:nth-of-type(3)',
+        )!;
+    }
+
+    test('Save is grey only when there is nothing to write', async () => {
+        const { fake } = mountShell();
+
+        // No folder, and nothing on the canvas: there is nothing a save could do.
+        expect(save().disabled).toBe(true);
+
+        await workOnTheCanvas(fake);
+
+        // Work and no folder is the one state that needs the button *live*, because the click is what
+        // asks for the folder.
+        expect(save().disabled).toBe(false);
+    });
+
+    test('a click on Save asks for a folder, and that folder adopts the canvas', async () => {
+        const { fake, projects } = mountShell();
+        await workOnTheCanvas(fake);
+        expect(projects.project).toBeUndefined();
+
+        await pressSave();
+
+        // The picker answered with `picked`, it held no project, and the canvas became its project —
+        // not the other way round: the two nodes are still here, and they are what was written.
+        await expect.poll(() => projects.project?.existing).toBe(true);
+        expect(nodeCount()).toBe(1);
+
+        const written = JSON.parse(
+            fake.picked.text(PROJECT_FILE) ?? '{}',
+        ) as AtlasProjectRecord;
+        expect(written.nodes.map((node) => node.id)).toEqual(nodeIds());
+        expect(written.assets.map((asset) => asset.name)).toEqual([
+            'render-0001.png',
+        ]);
+    });
+
+    test('a folder with no project file of its own adopts the canvas, and asks nothing', async () => {
+        const { fake, projects } = mountShell();
+        await workOnTheCanvas(fake);
+
+        await pressOpenFolder();
+
+        // No question. A folder with no project file in it is a new project (§4), and the work on the
+        // canvas is what it is being made for — there was nothing to replace it *with*, so the old
+        // "this replaces what is on the canvas" was a question whose only answer lost the work.
+        expect(document.querySelector('.notice')).toBeNull();
+        await expect.poll(() => projects.project?.existing).toBe(false);
+        expect(nodeCount()).toBe(1);
+    });
+
+    test('a folder that already holds a project is refused, and nothing is written', async () => {
+        const { fake, projects } = mountShell();
+        await workOnTheCanvas(fake);
+
+        // The same folder, now with a project of its own in it.
+        await putProjectWith(fake);
+        const before = fake.picked.text(PROJECT_FILE);
+
+        await pressSave();
+
+        // Refused with a sentence rather than adopted: `保存` writing over a journal this tab has not
+        // read is the one thing it must not do, and opening *that* folder is the other button.
+        await expect
+            .poll(() => text('.notice'))
+            .toContain(t('project.notice.hasProject'));
+        expect(projects.project).toBeUndefined();
+        expect(fake.picked.text(PROJECT_FILE)).toBe(before);
+        expect(nodeCount()).toBe(1);
+
+        // And the sentence goes when the user has read it. Found by its label rather than its
+        // words, because the word on it is a multiplication sign.
+        const dismiss = document.querySelector<HTMLButtonElement>(
+            `button[aria-label="${t('notice.dismiss')}"]`,
+        )!;
+        await userEvent.click(dismiss);
+        flushSync();
+        expect(document.querySelector('.notice')).toBeNull();
     });
 });
 

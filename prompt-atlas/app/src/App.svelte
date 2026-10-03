@@ -227,30 +227,50 @@
     /** A folder the user asked for, waiting on the answer to "this replaces what is on screen". */
     let confirming = $state<FolderHandle>();
 
+    /**
+     * A sentence the shell owes the user that the session has no code for.
+     *
+     * One case so far: a folder picked for a save that already holds a project. The session's notices
+     * are about the folder it has open; this one is about a folder it never opened, and about the
+     * button that asked.
+     */
+    let said = $state<{ key: MessageKey; detail?: string | undefined }>();
+
     const projectBusy = $derived(projects.busy !== undefined);
 
     /**
-     * Ask before replacing a canvas that has something on it.
+     * Open a folder, after deciding what the canvas does with it.
      *
      * A journal is not a document that was saved a moment ago: what is on the canvas may be a drop
      * nobody has written down yet, and replacing it silently is the one thing here that loses work
-     * with no way back.
+     * with no way back. So the canvas is only ever replaced after a question — but the question is
+     * only worth asking when there is something to replace the canvas **with**:
+     *
+     * - nothing on the canvas: open it, and the canvas is whatever the folder holds;
+     * - something on the canvas, and the folder already holds a project: ask. This is the only case
+     *   where anything is replaced;
+     * - something on the canvas, and the folder holds no project of its own: **adopt** it. A folder
+     *   with no project file in it *is* a new project (§4), and the work on the canvas is what it is
+     *   being made for. Asking "this replaces what is on the canvas" about a folder that has nothing
+     *   to replace it with was a question with one answer — and the answer threw the work away.
      */
     async function openInto(folder: FolderHandle) {
-        if (nodes.length > 0) {
-            confirming = folder;
+        if (nodes.length === 0) {
+            await openFolder(folder, false);
             return;
         }
 
-        await replaceWith(folder);
+        const presence = await projects.hasProject(folder);
+        // A folder nobody can look at, or one whose candidates are ambiguous, is the open's to report:
+        // it fails, says why, and nothing was touched on the way there.
+        if (presence.ok && !presence.existing) {
+            await openFolder(folder, true);
+            return;
+        }
+
+        confirming = folder;
     }
 
-    /**
-     * Open first, clear second.
-     *
-     * The other order would empty the canvas before finding out whether the project can be read at
-     * all, so a folder that cannot be opened would cost the atlas that was already there.
-     */
     /**
      * Pick a project folder, and open it through `openInto` so a canvas with work on it asks first.
      *
@@ -285,11 +305,20 @@
         await openInto(dropped);
     }
 
-    async function replaceWith(folder: FolderHandle) {
+    /**
+     * Open first, keep-or-replace second.
+     *
+     * The other order would empty the canvas before finding out whether the project can be read at
+     * all, so a folder that cannot be opened would cost the atlas that was already there. `keep` is
+     * the difference §4 draws, and it is decided by the caller because the caller is what asked: a
+     * folder with no project file of its own adopts the canvas, and the canvas is already it.
+     */
+    async function openFolder(folder: FolderHandle, keep: boolean) {
         confirming = undefined;
 
         const graph = await projects.open(folder);
         if (graph === undefined) return;
+        if (keep) return;
 
         clear();
         canvas?.showProject(graph);
@@ -429,7 +458,45 @@
     // the first one, and a `force` that is sometimes a MouseEvent is a bug waiting for a careless
     // edit. `writeProject` is the only thing that decides it.
     function handleSave() {
+        // No folder yet: the folder comes first (§4), and the canvas becomes its new project.
+        if (projects.project === undefined) {
+            void startProject();
+            return;
+        }
+
         void writeProject(false);
+    }
+
+    /**
+     * 「保存」 with no folder open: pick one, and the canvas becomes its new project (§4).
+     *
+     * The same picker as Open, and the same `readwrite`, because a project is read and written and one
+     * prompt covers both (§4). A folder that already holds a project is **refused** rather than
+     * adopted — saving into it would write over a journal this tab has never read — and that refusal
+     * is the one sentence here. Nothing is written when it refuses, and the canvas is not touched.
+     */
+    async function startProject() {
+        if (projectBusy) return;
+
+        const picked = await fs.pickFolder();
+        if (picked === "cancelled") return;
+
+        const presence = await projects.hasProject(picked);
+        if (presence.ok && presence.existing) {
+            said = { key: "project.notice.hasProject", detail: presence.file };
+            return;
+        }
+
+        // An empty canvas has nothing to adopt — that is the ordinary new-project path — while a
+        // canvas with work on it is adopted rather than replaced, which is the whole point of this
+        // door.
+        await openFolder(picked, nodes.length > 0);
+
+        // The open failed, and the session has already said why. With no folder there is nowhere to
+        // write, so this stops rather than reporting a second failure on top of the first.
+        if (projects.project === undefined) return;
+
+        await writeProject(false);
     }
 
     function overwrite() {
@@ -502,10 +569,17 @@
             >
                 {importing ? t("import.working") : t("project.action.import")}
             </button>
+            <!--
+                Save is enabled with no folder open, and that click is what asks for one: the canvas
+                may be work nobody has given a home to yet, which is the state this app invites (§4).
+                So it is disabled only when there is nothing to write — no folder *and* an empty
+                canvas — or while an operation is running.
+            -->
             <button
                 class="entry"
                 onclick={handleSave}
-                disabled={projects.project === undefined || projectBusy}
+                disabled={projectBusy ||
+                    (projects.project === undefined && nodes.length === 0)}
             >
                 {t("project.action.save")}
             </button>
@@ -597,6 +671,26 @@
         </div>
     {/if}
 
+    {#if said !== undefined}
+        <!--
+            The shell's own sentence: the case the session has no code for, because it is about a
+            folder the session never opened. Dismissible rather than a question — there is nothing to
+            answer, and the button that would answer it is in the header, right beside this notice.
+        -->
+        <div class="notice" role="alert">
+            <strong>{t(said.key)}</strong>
+            {#if said.detail !== undefined}
+                <span class="detail">{said.detail}</span>
+            {/if}
+            <button
+                onclick={() => (said = undefined)}
+                aria-label={t("notice.dismiss")}
+            >
+                ×
+            </button>
+        </div>
+    {/if}
+
     {#if confirming !== undefined}
         <!--
             Opening replaces the atlas, and a canvas with something on it may be a drop nobody has
@@ -609,7 +703,7 @@
             <button
                 onclick={() => {
                     const path = confirming;
-                    if (path !== undefined) void replaceWith(path);
+                    if (path !== undefined) void openFolder(path, false);
                 }}>{t("project.confirm.yes")}</button
             >
             <button onclick={() => (confirming = undefined)}

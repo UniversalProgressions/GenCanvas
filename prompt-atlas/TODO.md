@@ -37,18 +37,20 @@ barrel, with the atlas's own code left in `src/lib/`.
 with it, and the root scripts no longer run its lane. What is left of the backend in the tree is
 `docs/api-wiring.md`, which now carries a dated note saying it is about the next tool that has one.
 
-**451 tests green in three lanes**, both gates run from the root and both exit 0 after the fold — app
-logic 382 in 30 files, app browser 68 in 5 files, and the manga editor's single test, which the root
-script also runs. The `run` matters, because bare `bun test` is Bun's runner and cannot run the app's
-lanes; the two `bunfig.toml` files are what say so.
+**461 tests green in three lanes**, both gates run from the root and both exit 0 — app logic 388 in 31
+files, app browser 72 in 5 files, and the manga editor's single test, which the root script also runs.
+The `run` matters, because bare `bun test` is Bun's runner and cannot run the app's lanes; the two
+`bunfig.toml` files are what say so.
 
-The arithmetic moved by one, and the reason is written where it happened rather than smoothed over: the
-pre-fold lanes held 452 (`shared` 205, app logic 178, app browser 68, manga editor 1) and this is 451.
-`hash.test.ts` had a test comparing `hashBytes` against `new Bun.CryptoHasher('sha256')` — a second
-implementation in the same process, and a `Bun.*` type inside the app's program, which is the trap the
-guard config existed for and which the guard config went with. The three published vectors in that file
-already make the same claim, against `sha256sum` instead of against ourselves, so the test was dropped
-rather than ported.
+The arithmetic moved by one at the fold, and the reason is written where it happened rather than
+smoothed over: the pre-fold lanes held 452 (`shared` 205, app logic 178, app browser 68, manga editor 1)
+and the fold left 451. `hash.test.ts` had a test comparing `hashBytes` against
+`new Bun.CryptoHasher('sha256')` — a second implementation in the same process, and a `Bun.*` type
+inside the app's program, which is the trap the guard config existed for and which the guard config went
+with. The three published vectors in that file already make the same claim, against `sha256sum` instead
+of against ourselves, so the test was dropped rather than ported. Stage 6 has added ten since — two for
+the picker's argument, four for the presence query, four for the browser buttons — and each is counted
+in the lane it landed in.
 
 ## What stage 3 found on the way through
 
@@ -72,6 +74,27 @@ defect back:
   save, which is also the only place a stop can land without leaving something half-written. `Budgets`
   lost the `upload` number nothing read, and `deadline.ts`'s rationale is about local work rather than
   about a ceiling below the server's idle timeout.
+
+## What using the tool found, after stage 5
+
+Stage 6 is the manual checklist, and its first two answers came out of *using* the thing rather than
+measuring it — both are cases the checklist would have gone looking for with a browser, and neither
+needed one:
+
+- **the picker never asked for write access.** `pickFolder` called `showDirectoryPicker()` with no
+  options at all, so the user answered one prompt to read and a second to save, where §4 decided on one.
+  What hid it is worth keeping: `picker()`'s type was `() => Promise<RawFolder>`, a function type with
+  **no parameter list**, so passing `{ mode: 'readwrite' }` was a *type error* while omitting it
+  typechecked — and the comment above the call already claimed the decision had been implemented, by
+  which call. Fixed, and the argument is now pinned by a test that fails when it is taken back out;
+- **the app could make work it had nowhere to keep, and offering it a folder destroyed it.** Two nodes
+  dropped on the canvas left Save grey (`projects.project === undefined`), and the only way to hand it a
+  folder — 「打开文件夹…」 — asked "this replaces what is on the canvas" about an *empty* folder too, and
+  then emptied it. A folder with no project file of its own now adopts the canvas, and Save with no
+  folder asks for one; the whole decision is the dated paragraph in §4 of `local-files.md`.
+
+Both were found by pressing buttons rather than by driving the checklist, which is the argument for
+doing the checklist *after* using the tool and not instead of it.
 
 ## The cutover, in six stages
 
@@ -148,11 +171,14 @@ but never a state where a gate fails.
           every one of them a parse or a tag split whose text has a newline in it.
       - **One test was dropped rather than ported**, and the arithmetic in "Where things stand" says
         which and why.
-- [ ] **6. The checklist.** `docs/fsa-checklist.md`, with the answers written beside the checks. Owed:
-      the drop probe (what permission a dropped handle carries, and whether asking for write still
-      counts as a gesture after an `await`), one prompt rather than two on open-then-save, a cancelled
-      picker, a folder the browser refuses to write to, the download fallback when a save is refused,
-      and the `move()` probe's **version line**, which the measurement of 2026-10-03 never captured.
+- [ ] **6. The checklist.** `docs/fsa-checklist.md`, with the answers written beside the checks. Two of
+      its items are answered from the code rather than from a browser, and both are marked there: the
+      picker asking for `readwrite`, which it did not, and the state that prompted it — see the section
+      above. Still owed to a browser: the drop probe (what permission a dropped handle carries, whether
+      asking for write still counts as a gesture after an `await`, and its **version line**, which §3's
+      `move()` measurement never captured), that one prompt really is one, a cancelled picker, a folder
+      the browser refuses to write to, the download fallback when a save is refused, and `assets/`
+      appearing on the first save into a folder that has none.
 
 Then §8 of the design, which is not part of this: a service worker and a manifest, so the tool opens
 without a network and can be installed.

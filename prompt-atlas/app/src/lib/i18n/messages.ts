@@ -34,6 +34,7 @@ const zh = {
   'project.error.targetUnverified': '文件已经换上了，但读不回来',
   'project.notice.stopped': '已停止',
   'project.notice.timedOut': '等得太久，已经放弃',
+  'project.notice.hasProject': '这个文件夹里已经有项目 —— 要打开它用「打开文件夹…」，要保存现在这份就选一个空文件夹',
   'notice.dismiss': '知道了',
   'project.action.new': '新建',
   'project.action.open': '打开…',
@@ -64,7 +65,6 @@ const zh = {
   'project.leftover': '上次保存没有写完，留下一份半成品',
   'project.action.useLeftover': '用它',
   'project.notice.notAtomic': '这次保存不是原子的：这个浏览器没有 `move()`',
-
   'house.action': '整理…',
   'house.title': '文件整理',
   'house.hint': '下面都是打算 —— 保存的时候才会写到磁盘',
@@ -221,6 +221,8 @@ const en: Record<MessageKey, string> = {
     'That save was not atomic: this browser has no `move()`',
   'project.notice.stopped': 'Stopped',
   'project.notice.timedOut': 'Gave up waiting',
+  'project.notice.hasProject':
+    'That folder already holds a project. Open it with "Open a folder…", or pick an empty folder to save this canvas',
   'notice.dismiss': 'Got it',
   'project.action.new': 'New',
   'project.action.open': 'Open…',
