@@ -3,7 +3,7 @@
 ## Project
 
 `sdtoolbox` — a personal AI image-generation toolbox built on Bun. Tools live
-side by side as Bun workspace packages under `prompt-atlas/`.
+side by side as Bun workspace packages at the repository root.
 
 ### Workspace layout
 
@@ -12,6 +12,7 @@ side by side as Bun workspace packages under `prompt-atlas/`.
 | `prompt-atlas/app` | `prompt-atlas-app` | Svelte 5 + Vite 8 + Svelte Flow |
 | `prompt-atlas/server` | `prompt-atlas-server` | Elysia on Bun |
 | `prompt-atlas/shared` | `prompt-atlas-shared` | Shared TypeScript, consumed by both |
+| `sd-manga-editor/app` | `sd-manga-editor-app` | Svelte 5 + Vite 8; currently an FSA prototype |
 
 `prompt-atlas` is a graph-based exploration journal for prompt and
 Stable Diffusion parameter tuning: dropped images become nodes, and the
@@ -21,7 +22,8 @@ parameter changes between them are recorded along the edges.
 
 - **Two TypeScript compilers, on purpose.** `tsc` 7 (the native compiler) is hoisted at
   the root and runs the CLI checks for `shared`, `server` and the root. **The app stays on
-  6.x**, because `svelte-check` refuses 7 and prints the arrangement it supports. Aligning
+  6.x**, because `svelte-check` refuses 7 and prints the arrangement it supports. The
+  initial `sd-manga-editor/app` package also uses this Svelte-supported TypeScript line. Aligning
   the app on 7 has been tried once already and reverted.
 - That split has two consequences when the app imports the server's types (Eden does).
   **Elysia installs twice**, because it declares `typescript` as an optional peer and Bun
@@ -93,6 +95,9 @@ git subtree pull --prefix=repos/sd-metadata https://github.com/enslo/sd-metadata
 The upstream Manga Editor Desu source is vendored at `repos/manga-editor-desu`.
 Its reverse-engineering notes live in `research/manga-editor-source-anatomy/`;
 this is research material, not a project workspace or package.
+Open reimplementation discussions are tracked separately in
+`research/manga-editor-rebuild-discussion.md`; do not treat undecided options
+there as settled architecture.
 
 ### `repos/sd-metadata`
 

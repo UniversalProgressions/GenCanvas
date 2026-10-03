@@ -1,10 +1,11 @@
 # sdtoolbox
 
 A personal toolbox for AI image generation, built on [Bun](https://bun.com).
-Every tool lives in its own workspace package under `prompt-atlas/`, so they can
-share the parsing code without sharing a UI.
+Tools live in workspace packages; each tool can share code without sharing a UI.
 
-One tool so far.
+One implemented tool so far. The Svelte app under `sd-manga-editor/app/` is
+currently a File System Access API prototype; its eventual package layout and
+production feature scope are still open.
 
 ## Tools
 
@@ -98,3 +99,8 @@ failures.
 - `repos/` — external repositories vendored with `git subtree`, read-only.
 - `research/manga-editor-source-anatomy/` — source-level analysis of upstream
   Manga Editor Desu, separate from any future project or package design.
+- `research/manga-editor-rebuild-discussion.md` — evolving notes on the
+  reimplementation direction; decisions and the first implementation entry
+  point remain open.
+- `sd-manga-editor/app/` — initial Svelte/Vite app and localhost file-system
+  access prototype; run instructions are in its README.
