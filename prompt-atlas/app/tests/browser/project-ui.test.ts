@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { flushSync, mount, unmount } from 'svelte';
 import { userEvent } from 'vitest/browser';
 import {
@@ -13,6 +13,7 @@ import {
     projectSession,
     type ProjectSession,
 } from '../../src/lib/project-session.svelte';
+import { recents } from '../../src/lib/recents.svelte';
 import type {
     OpenedProject,
     ProjectFailure,
@@ -584,5 +585,68 @@ describe('the housekeeping panel', () => {
             .toContain(t('house.orphans', { count: 2 }));
         expect(text('.house')).toContain(t('house.upload', { count: 0 }));
         expect(text('.house')).toContain(t('house.outside', { count: 0 }));
+    });
+});
+
+describe('the recents list', () => {
+    beforeEach(() => {
+        // `localStorage` is real in this lane and shared by every test in the page, so a project
+        // opened by an earlier one would be on offer here. Empty it, and the module's view of it.
+        localStorage.removeItem('prompt-atlas.recent');
+        recents.items = [];
+    });
+
+    test('offers what this browser has opened, and opens it again', async () => {
+        const { source, calls } = scripted({
+            open: (path) => ({
+                ok: true,
+                project: opened({ record: record({ name: path }) }),
+            }),
+        });
+        mountShell(source);
+
+        await askFor('new', 'my journal');
+        await expect.poll(() => calls.open).toEqual(['my journal']);
+
+        // The list is written when the open *worked*, not when it was asked for.
+        expect(recents.items.map((item) => item.path)).toEqual(['my journal']);
+
+        await userEvent.click(button(t('project.action.open')));
+        await expect.poll(() => text('.recents')).toContain('my journal');
+
+        // Clicking an entry is the same call the field makes. Not the same *code path* — the field
+        // submits a form and this does not — which is exactly why it is worth asserting.
+        await userEvent.click(button('my journal'));
+        await expect.poll(() => calls.open).toEqual(['my journal', 'my journal']);
+
+        // And forgetting one takes it off the list and out of the browser, which is the half a
+        // reload would see. The field is opened again first: picking an entry is a way of answering
+        // the question the field was asking, so it closes it.
+        await userEvent.click(button(t('project.action.open')));
+        await userEvent.click(
+            document.querySelector<HTMLButtonElement>('.recents .drop')!,
+        );
+        await expect.poll(() => document.querySelector('.recents')).toBeNull();
+        expect(
+            JSON.parse(localStorage.getItem('prompt-atlas.recent') ?? '[]'),
+        ).toEqual([]);
+    });
+
+    test('does not offer a path that failed', async () => {
+        const { source, calls } = scripted({
+            open: () => ({
+                ok: false,
+                code: 'NOT_A_PROJECT',
+                message: 'format is undefined',
+            }),
+        });
+        mountShell(source);
+
+        await askFor('open', '/elsewhere/notes.json');
+
+        await expect.poll(() => calls.open).toEqual(['/elsewhere/notes.json']);
+        // A list of paths that do not open is worse than no list: it is the only thing this app
+        // offers as a way back to a project.
+        expect(recents.items).toEqual([]);
     });
 });

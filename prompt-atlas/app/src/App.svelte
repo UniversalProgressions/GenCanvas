@@ -1,8 +1,5 @@
 <script lang="ts">
-    import type {
-        AtlasProjectRecord,
-        SkippedFile,
-    } from "prompt-atlas-shared";
+    import type { AtlasProjectRecord, SkippedFile } from "prompt-atlas-shared";
     import AtlasCanvas from "./lib/canvas/AtlasCanvas.svelte";
     import { releaseBatches } from "./lib/canvas/assets";
     import { seenHashes } from "./lib/canvas/ingest";
@@ -26,6 +23,12 @@
         projectFailureKey,
         type ProjectSession,
     } from "./lib/project-session.svelte";
+    import {
+        forget,
+        recents,
+        remember,
+        type Recent,
+    } from "./lib/recents.svelte";
     import Inspector from "./lib/inspector/Inspector.svelte";
 
     interface Props {
@@ -238,6 +241,22 @@
         // the panel belong to the project they were made about.
         collecting = false;
         removing = [];
+        // Written down now that it worked rather than when it was asked for — a path that failed is
+        // not one to offer again. This is what a reload reopens from; there is nowhere else.
+        remember(path, projects.project?.record.name ?? path);
+    }
+
+    /**
+     * Open one from the list.
+     *
+     * The same route the field takes, because it is the same thing: a path that worked once. It
+     * goes through `openInto` for the same reason the field does — a list is not a licence to
+     * replace a canvas without asking.
+     */
+    function pick(item: Recent) {
+        asking = undefined;
+        field = "";
+        void openInto(item.path);
     }
 
     /**
@@ -466,6 +485,45 @@
                 >{t("project.field.go")}</button
             >
         </form>
+
+        <div class="recently">
+            {#if asking === "new"}
+                <!--
+                    The field takes a name or a path, and which one it is is what the two entries
+                    differ by — so "save elsewhere" is not a second action but the same one with an
+                    absolute path. The app cannot say where a name lands, because that is the
+                    server's projects root and deliberately not something the app knows.
+                -->
+                <p class="hint">{t("project.field.newHint")}</p>
+            {/if}
+
+            {#if recents.items.length > 0}
+                <!--
+                    What this browser has opened before. The list lives here rather than on the
+                    server, and the reason it can exist at all is that a project has a path — a
+                    dropped image does not.
+                -->
+                <div class="recents">
+                    <span class="label">{t("recent.title")}</span>
+                    {#each recents.items as item (item.path)}
+                        <span class="recent">
+                            <button
+                                type="button"
+                                class="pick"
+                                title={item.path}
+                                onclick={() => pick(item)}>{item.name}</button
+                            >
+                            <button
+                                type="button"
+                                class="drop"
+                                aria-label={t("recent.forget")}
+                                onclick={() => forget(item.path)}>×</button
+                            >
+                        </span>
+                    {/each}
+                </div>
+            {/if}
+        </div>
     {/if}
 
     {#if confirming !== undefined}
@@ -644,10 +702,7 @@
 
             <p class="hint">{t("house.hint")}</p>
 
-            {#if house.toUpload.length === 0 &&
-            house.outside.length === 0 &&
-            house.orphans.length === 0 &&
-            house.gone.length === 0}
+            {#if house.toUpload.length === 0 && house.outside.length === 0 && house.orphans.length === 0 && house.gone.length === 0}
                 <p class="hint">{t("house.tidy")}</p>
             {/if}
 
@@ -696,11 +751,11 @@
                 <h4>{t("house.orphans", { count: house.orphans.length })}</h4>
                 {#if house.orphans.length > 0}
                     {#if removing.length > 0}
-                        <p class="hint"
-                            >{t("house.remove", {
+                        <p class="hint">
+                            {t("house.remove", {
                                 count: removing.length,
-                            })}</p
-                        >
+                            })}
+                        </p>
                     {/if}
                     <ul>
                         {#each house.orphans as file (file.path)}
@@ -902,6 +957,76 @@
     .field button:disabled {
         opacity: 0.45;
         cursor: not-allowed;
+    }
+
+    /*
+     * Under the field: what it means, and what has worked before. Neither is part of the form, which
+     * is why they are outside it — a button in a form is a submit button unless it says otherwise,
+     * and these have to open a project rather than submit the path that happens to be typed.
+     */
+    .recently {
+        flex: none;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        padding: 6px 16px 8px;
+        background: var(--surface);
+        border-bottom: 1px solid var(--border);
+        font-size: 12px;
+    }
+
+    .recently .hint {
+        margin: 0;
+        color: var(--text-dim);
+    }
+
+    .recents {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+
+    .recents .label {
+        flex: none;
+        color: var(--text-dim);
+    }
+
+    .recent {
+        display: flex;
+        align-items: center;
+        border: 1px solid var(--border);
+        border-radius: 7px;
+        overflow: hidden;
+    }
+
+    .recent .pick,
+    .recent .drop {
+        padding: 3px 8px;
+        font: inherit;
+        color: var(--text);
+        background: var(--surface-2);
+        border: 0;
+        cursor: pointer;
+    }
+
+    .recent .pick {
+        max-width: 220px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .recent .drop {
+        padding: 3px 6px;
+        line-height: 1;
+        color: var(--text-dim);
+        border-left: 1px solid var(--border);
+    }
+
+    .recent .pick:hover,
+    .recent .drop:hover {
+        color: var(--accent);
     }
 
     .refused {

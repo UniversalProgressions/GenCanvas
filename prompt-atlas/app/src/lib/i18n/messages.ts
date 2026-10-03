@@ -36,6 +36,9 @@ const zh = {
   'project.field.name': '新项目的名字',
   'project.field.path': '项目文件或文件夹的路径',
   'project.field.go': '开始',
+  'project.field.newHint': '只写名字，服务器会放在它自己的项目目录里；想放到别处就写绝对路径',
+  'recent.title': '最近：',
+  'recent.forget': '忘掉这条记录',
   'project.current': '项目：{name}',
   'project.confirm.replace': '打开会替换当前画布上的图谱',
   'project.confirm.yes': '替换',
@@ -180,6 +183,10 @@ const en: Record<MessageKey, string> = {
   'project.field.name': 'a name for the new project',
   'project.field.path': 'path to a project file or folder',
   'project.field.go': 'Go',
+  'project.field.newHint':
+    'A plain name goes into the server\u2019s own projects folder — write an absolute path to put it elsewhere',
+  'recent.title': 'Recent:',
+  'recent.forget': 'Forget this one',
   'project.current': 'Project: {name}',
   'project.confirm.replace':
     'Opening replaces the atlas that is on screen',
