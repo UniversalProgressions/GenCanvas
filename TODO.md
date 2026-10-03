@@ -216,10 +216,23 @@ keeps its own way to start, and no lane boots a neighbour, because a test that n
 running would be a test of the toolbox rather than of the tool. The reasoning is in
 `docs/api-wiring.md`, which is where the next tool's author will look.
 
-## Known gaps in how the app talks to the server
+**Not due yet.** With one tool there is nothing to compose, so this is waiting for the second one —
+which is also what makes it impossible to put off at that point: a second tool needs a way to run.
+Until then, the cost of not having a composer is zero and the cost of guessing at one is a design
+written against a single example.
 
-Found while writing `docs/api-wiring.md`, which carries the reasoning. None of these blocks
-the main line; they are ordered by what they cost if left alone.
+## Known, and waiting for the problem
+
+Found while writing `docs/api-wiring.md`, which carries the reasoning. The two left open are **not a
+backlog**: neither can produce a wrong result today, so neither is worth doing before something asks
+for it. Each says what would ask. The rest of this section is the record of the ones that did.
+
+What makes waiting safe is worth stating, because it is not a feeling about the code: **no open item can
+corrupt anything**. The ones that can fail, fail loudly — a type error at a call site, a build that
+will not resolve — and the ones that cannot fail are conveniences that are simply missing: a scan
+warning nobody has wanted (§12 of the design), and a composer for a tool that does not exist (the
+section above). Everything that was ever a data-loss risk is built and tested, which is where the
+design's attention went.
 
 - [x] **The property that keeps a foreign page out of the API is accidental — and now tested.**
       Two things hold it: nothing answers a CORS preflight, and a non-JSON body is refused before
@@ -243,10 +256,19 @@ the main line; they are ordered by what they cost if left alone.
       Elysia in a program when two TypeScript versions are installed. But it depends on the
       server package being installed, and it would break if the app were ever taken out of
       this workspace. Nothing has been measured about how it fails.
+
+      **Brought forward by** taking the app out of this workspace, or moving it to a TypeScript that
+      `svelte-check` accepts. It should arrive as a build that will not resolve a type rather than as
+      anything quiet — but that is a prediction, and the measurement this entry has always asked for is
+      what the failure actually looks like from the outside.
 - [ ] **The error surface is not exhaustive.** Eden types the statuses the server *declares*;
       an undeclared 500 falls back to `EdenFetchError<number, unknown>`, so `.value` is
       `unknown` and a caller has to narrow it. There is no shared place to do that narrowing
       yet, and none is needed until there are more callers.
+
+      **Brought forward by** a second caller that has to narrow an undeclared status — the first one
+      being `api/project.ts`, which already does it in one place for everything it calls. The work
+      is only worth doing when there are enough callers for a shared narrowing to have a shape.
 - [x] **The server's idle timeout was the wrong number — raised, and measured.** Elysia's Bun
       adapter defaults to 30 s, and the design's own worst case (a 5000-file scan at 10.6 ms/image)
       is about 53 s. Measured with a throwaway probe: a handler that slept 45 s was cut off at

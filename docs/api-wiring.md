@@ -364,7 +364,10 @@ process on one port. Nothing in a tool changes to be composed: its segment comes
 `NAMESPACE`, and its app's client already points at that segment, so the same build works standing
 alone and standing beside its neighbours.
 
-Two things are **not decided**, and both are about what is served at `/`:
+Two things are **not decided**, and both are about what is served at `/`. Neither is due with one
+tool in the repo, and what brings both forward is the same event — the **second tool**, which needs a
+`server.ts` to be mounted in and a `/` to be reached at. Deciding them earlier would be designing
+against a single example; deciding them then is unavoidable, and the work is the same either way:
 
 - **Where each tool's built front end is found.** A composing server has to be told, somehow — one
   output folder per tool, or a single build that emits into one place. Today nothing is served:

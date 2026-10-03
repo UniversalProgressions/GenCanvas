@@ -546,6 +546,7 @@ parts are parsed in the browser instead, from bytes it already has.
 
 ## 12. Still open
 
-- The import threshold (files or bytes) that triggers a warning during a scan. Nothing else: the table
-  in §7 is built end to end (diff, panel, and the two arguments a save takes), `ROOT_MISSING` has a
-  way out, and the two questions about the panel were answered by building it — §11 has both.
+- The import threshold (files or bytes) that triggers a warning during a scan. **Not due**: nobody has
+  met a scan slow enough to want to interrupt, which is the only thing that would decide the number —
+  and a guess now would be a threshold set against a fixture. Everything else in this document is
+  built; the two questions about the housekeeping panel were answered by building it, and §11 has both.
