@@ -75,6 +75,27 @@ export function localFile(image: AtlasImage): File | undefined {
 }
 
 /**
+ * Images whose bytes nobody can fetch.
+ *
+ * A third table, for the reason the other two exist: "this image cannot be shown" is a fact about
+ * this session rather than about the project file, and `AtlasAsset` holds only what can be written
+ * to one. Two moments fill it — `open` reporting an asset `missing`, and an `<img>` failing to load
+ * what it was pointed at — and everything that renders an image asks it first, so a cover with
+ * nothing to show says so rather than drawing the browser's broken-image glyph.
+ */
+const unavailable = new Set<string>();
+
+/** Record that this image has no bytes anyone can fetch. */
+export function markUnavailable(image: AtlasImage): void {
+    unavailable.add(image.id);
+}
+
+/** Whether it is one of those: the question every render of an image asks first. */
+export function isUnavailable(image: AtlasImage): boolean {
+    return unavailable.has(image.id);
+}
+
+/**
  * Let go of every image in the given batches.
  *
  * Revoking the URL is what releases the bytes: while it exists, the browser holds
@@ -85,6 +106,7 @@ export function releaseBatches(batches: AtlasBatch[]): void {
     for (const batch of batches) {
         for (const image of batch.images) {
             covers.delete(image.id);
+            unavailable.delete(image.id);
 
             const local = locals.get(image.id);
             if (!local) continue;

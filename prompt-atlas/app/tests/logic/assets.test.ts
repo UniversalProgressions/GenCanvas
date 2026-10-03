@@ -3,6 +3,8 @@ import type { AtlasBatch, AtlasImage } from 'prompt-atlas-shared';
 import { API_PREFIX } from '../../src/lib/api/prefix';
 import {
     displayUrl,
+    isUnavailable,
+    markUnavailable,
     ownLocal,
     releaseBatches,
     setCoverHash,
@@ -79,5 +81,32 @@ describe('displayUrl', () => {
         // Otherwise a later image that happened to reuse the id would be pointed at another
         // image's bytes, and a wrong picture is worse than a missing one.
         expect(displayUrl(changed)).toBe(`${API_PREFIX}/asset/${HASH}`);
+    });
+});
+
+describe('images nobody can fetch', () => {
+    test('nothing is unavailable until something says so', () => {
+        expect(isUnavailable(image())).toBe(false);
+    });
+
+    test('marking one leaves the others alone', () => {
+        const gone = image();
+        const here: AtlasImage = { ...image(), id: 'img-2' };
+
+        markUnavailable(gone);
+
+        // Keyed by id, like the other two tables: the same asset in another session is another
+        // image, and whether *its* bytes are there is a separate question.
+        expect(isUnavailable(gone)).toBe(true);
+        expect(isUnavailable(here)).toBe(false);
+    });
+
+    test('letting a batch go forgets it, like the other two tables', () => {
+        const gone = image();
+        markUnavailable(gone);
+
+        releaseBatches([batchOf(gone)]);
+
+        expect(isUnavailable(gone)).toBe(false);
     });
 });

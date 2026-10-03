@@ -8,7 +8,7 @@ import {
     type ParsedMetadata,
     type ProjectViewport,
 } from 'prompt-atlas-shared';
-import { localFile, setCoverHash } from './canvas/assets';
+import { localFile, markUnavailable, setCoverHash } from './canvas/assets';
 import {
     EDGE_TYPE_DERIVED,
     NODE_TYPE_GENERATION,
@@ -151,6 +151,9 @@ export function graphFromProject(
             }
 
             if (state?.state === 'missing') {
+                // Nothing to fetch, so nothing should try: the card and the sidebar ask this before
+                // rendering an image, and show the placeholder instead of letting an `<img>` fail.
+                markUnavailable(image);
                 issues.push({
                     code: 'asset-missing',
                     // The path, not the server's sentence about it: see `AtlasIssue`.
