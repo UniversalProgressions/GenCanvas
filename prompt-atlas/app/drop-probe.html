@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Prompt Atlas — the FSA drop probe</title>
+        <style>
+            body {
+                font: 14px/1.5 ui-monospace, monospace;
+                margin: 2rem;
+                max-width: 60rem;
+            }
+            #z {
+                height: 40vh;
+                border: 2px dashed #888;
+                display: grid;
+                place-items: center;
+                margin: 1rem 0;
+            }
+            pre {
+                white-space: pre-wrap;
+                background: #f4f4f4;
+                padding: 1rem;
+                min-height: 8rem;
+            }
+            .mode {
+                display: block;
+                margin: 0.5rem 0;
+            }
+        </style>
+    </head>
+    <body>
+        <!--
+            A measurement harness, not app code, and not part of the build: this sits at the app's
+            root so `bun run dev` serves it at /drop-probe.html, and Vite's build only takes
+            `index.html`, so it never ships.
+
+            It exists because of the one question `docs/local-files.md` §4 leaves open about the
+            second door: a folder that arrives by drag, rather than by picker — what permission
+            does it carry, and can the app still *ask* for write access after it has awaited
+            something? That second half is what decides where the ask may live in the open flow, and
+            it cannot be reasoned out: it is a property of this browser's idea of a user gesture.
+
+            Delete it once the answers are in `docs/fsa-checklist.md` and the design.
+        -->
+        <h1>The drop probe</h1>
+        <p>
+            Drag a <strong>project folder</strong> onto the box. Run it twice, in the two modes,
+            with <strong>two different folders</strong> — a grant is remembered for the session, so
+            dropping the same folder twice measures nothing the second time. Each mode says whether
+            it was confounded.
+        </p>
+
+        <label class="mode">
+            <input type="checkbox" id="spend" />
+            spend the gesture first: <code>await</code> a real read of the folder, then ask
+        </label>
+        <button id="pick">
+            compare: <code>showDirectoryPicker({ mode: 'readwrite' })</code>
+        </button>
+
+        <div id="z">drop a project folder here</div>
+        <pre id="out"></pre>
+
+        <script>
+            const out = document.getElementById('out');
+            const say = (line) => {
+                out.textContent += line + '\n';
+                console.log(line);
+            };
+            const at = () => new Date().toISOString().slice(11, 23);
+            const zone = document.getElementById('z');
+            const spend = document.getElementById('spend');
+
+            // A drop anywhere else must not navigate away from the page.
+            for (const type of ['dragover', 'drop']) {
+                document.addEventListener(type, (event) => event.preventDefault());
+            }
+
+            zone.addEventListener('drop', async (event) => {
+                event.preventDefault();
+
+                const waited = spend.checked;
+                const started = performance.now();
+                say(
+                    `--- ${at()} | mode: ${waited ? 'await first' : 'ask immediately'} ---`,
+                );
+                say(`browser: ${navigator.userAgent}`);
+                say(`secure context: ${window.isSecureContext}`);
+                say(
+                    `activation at the drop: isActive=${navigator.userActivation.isActive}` +
+                        ` hasBeenActive=${navigator.userActivation.hasBeenActive}`,
+                );
+
+                const item = [...event.dataTransfer.items].find(
+                    (entry) => entry.kind === 'file',
+                );
+                if (item === undefined) {
+                    return say('nothing this page can see was dropped');
+                }
+                say(
+                    `item.kind: ${item.kind} | getAsFileSystemHandle: ` +
+                        `${typeof item.getAsFileSystemHandle}`,
+                );
+
+                const handle = await item.getAsFileSystemHandle();
+                say(`handle: ${handle === null ? 'null' : handle.kind}`);
+                if (handle === null || handle.kind !== 'directory') return;
+
+                say(`name: ${handle.name}`);
+                say(`query read: ${await handle.queryPermission({ mode: 'read' })}`);
+
+                const before = await handle.queryPermission({ mode: 'readwrite' });
+                say(`query readwrite, before asking: ${before}`);
+                if (before === 'granted') {
+                    say(
+                        '!! already granted before the ask — this run says nothing about whether ' +
+                            'the ask works. Use a folder this browser has not been given yet.',
+                    );
+                }
+
+                if (waited) {
+                    // A real read of the folder, not a bare timer: this is the shape of what the
+                    // open flow does between taking the handle and needing to write.
+                    let count = 0;
+                    for await (const _ of handle.keys()) count += 1;
+
+                    say(
+                        `after a read of ${count} entries, +${Math.round(performance.now() - started)} ms: ` +
+                            `isActive=${navigator.userActivation.isActive}`,
+                    );
+                }
+
+                try {
+                    const state = await handle.requestPermission({
+                        mode: 'readwrite',
+                    });
+                    say(
+                        `request readwrite: ${state} (+${Math.round(performance.now() - started)} ms)`,
+                    );
+                } catch (error) {
+                    say(`request readwrite threw: ${error.name}: ${error.message}`);
+                }
+
+                say('remembering it in IndexedDB, to be asked about after a reload…');
+                await remember(handle);
+            });
+
+            /**
+             * The picker, for comparison. §4 claims one prompt covers read *and* write, because
+             * the picker is asked for `readwrite` at the moment it is shown; this is where that
+             * claim is either true or not, and it says nothing about a folder that arrived by drag.
+             */
+            document.getElementById('pick').addEventListener('click', async () => {
+                say(`--- ${at()} | picker ---`);
+                try {
+                    const handle = await showDirectoryPicker({ mode: 'readwrite' });
+                    say(`picked: ${handle.name}`);
+                    say(`query read: ${await handle.queryPermission({ mode: 'read' })}`);
+                    say(
+                        `query readwrite: ${await handle.queryPermission({ mode: 'readwrite' })}`,
+                    );
+                    say('(if that was granted without a second prompt, §4\'s claim holds)');
+                } catch (error) {
+                    say(`picker threw: ${error.name}: ${error.message}`);
+                }
+            });
+
+            async function remember(handle) {
+                const db = await open();
+                if (db === undefined) return say('IndexedDB: refused');
+
+                await new Promise((done) => {
+                    const transaction = db.transaction('h', 'readwrite');
+                    transaction.objectStore('h').put({ name: handle.name, handle });
+                    // On the transaction, not the request: a write is done when it commits, and a
+                    // quota failure reports itself here.
+                    transaction.oncomplete = done;
+                    transaction.onerror = done;
+                    transaction.onabort = done;
+                });
+                db.close();
+                say('stored — reload this page for the second half');
+            }
+
+            function open() {
+                return new Promise((done) => {
+                    try {
+                        const request = indexedDB.open('probe', 1);
+                        request.onupgradeneeded = () =>
+                            request.result.createObjectStore('h', { keyPath: 'name' });
+                        request.onsuccess = () => done(request.result);
+                        request.onerror = () => done(undefined);
+                    } catch {
+                        done(undefined);
+                    }
+                });
+            }
+
+            /**
+             * The second half, on every load: what a handle that was stored before the reload says
+             * about its permission now. §4 claims the grant does not survive the session, which is
+             * why the button offering a recent project has to be a button and not something that
+             * runs on load. This is that claim, measured.
+             *
+             * `file://` is not enough for either half — the origin is opaque and IndexedDB refuses
+             * it — which is the other reason this is served by `bun run dev` rather than opened
+             * from the disk.
+             */
+            (async () => {
+                say(`--- ${at()} | on load ---`);
+                say(
+                    `activation on load: isActive=${navigator.userActivation.isActive} ` +
+                        `hasBeenActive=${navigator.userActivation.hasBeenActive}`,
+                );
+
+                const db = await open();
+                if (db === undefined) return say('IndexedDB: refused');
+
+                try {
+                    const rows = await new Promise((done) => {
+                        const request = db
+                            .transaction('h', 'readonly')
+                            .objectStore('h')
+                            .getAll();
+                        request.onsuccess = () => done(request.result);
+                        request.onerror = () => done([]);
+                    });
+
+                    if (rows.length === 0) return say('nothing remembered yet');
+
+                    for (const row of rows) {
+                        say(
+                            `remembered ${row.name} | read: ` +
+                                `${await row.handle.queryPermission({ mode: 'read' })} | readwrite: ` +
+                                `${await row.handle.queryPermission({ mode: 'readwrite' })}`,
+                        );
+                    }
+                } catch {
+                    // No store yet, which means nothing has been dropped. Nothing to say.
+                } finally {
+                    db.close();
+                }
+            })();
+        </script>
+    </body>
+</html>

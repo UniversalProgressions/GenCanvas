@@ -108,8 +108,11 @@ Three things about it, and the first is the trap the reference itself flags:
 **Whether a dropped handle carries write permission or only read is the one thing here that is not
 assumed.** The reference does not say, the picker's own answer does not transfer to it (the picker is
 asked for `readwrite` at the moment it is shown, §4), and a measured answer is what this repository
-records. The probe is in `docs/fsa-checklist.md`, together with the sequence question that goes with it:
-whether the permission prompt still counts as a gesture after an `await`.
+records. The probe is `app/drop-probe.html` — served by the dev server, because `file://` is an opaque
+origin and IndexedDB refuses those — and what it measures, and what each answer decides, is in
+`docs/fsa-checklist.md`. The sequence question is part of it and is the reason it needs a browser:
+whether a permission prompt still counts as a user gesture after an `await`, which decides whether the
+open flow may read the project before asking to write it.
 
 ## 5. What is lost
 
