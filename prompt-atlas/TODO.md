@@ -37,7 +37,7 @@ barrel, with the atlas's own code left in `src/lib/`.
 with it, and the root scripts no longer run its lane. What is left of the backend in the tree is
 `docs/api-wiring.md`, which now carries a dated note saying it is about the next tool that has one.
 
-**479 tests green in three lanes**, both gates run from the root and both exit 0 — app logic 402 in 31
+**481 tests green in three lanes**, both gates run from the root and both exit 0 — app logic 404 in 31
 files, app browser 76 in 5 files, and the manga editor's single test, which the root script also runs.
 The `run` matters, because bare `bun test` is Bun's runner and cannot run the app's lanes; the two
 `bunfig.toml` files are what say so.
@@ -48,11 +48,11 @@ and the fold left 451. `hash.test.ts` had a test comparing `hashBytes` against
 `new Bun.CryptoHasher('sha256')` — a second implementation in the same process, and a `Bun.*` type
 inside the app's program, which is the trap the guard config existed for and which the guard config went
 with. The three published vectors in that file already make the same claim, against `sha256sum` instead
-of ourselves, so the test was dropped rather than ported. Stage 6 has added **twenty-eight** since the
-fold: the ten named in the sentence above, and eighteen more since this paragraph was written — the
-recents mark, the permission ask, the capability report and the dead-key guard, each counted in the lane
-it landed in. (This is a snapshot rather than a ledger: the numbers above are the gate's own output on
-2026-10-03, and nothing keeps them in step automatically.)
+of ourselves, so the test was dropped rather than ported. Stage 6 has added **thirty** since the fold:
+the ten named in the sentence above, and twenty more since this paragraph was written — the recents
+mark, the permission ask, the capability report, the dead-key guard and the import door's failure
+coverage, each counted in the lane it landed in. (This is a snapshot rather than a ledger: the numbers
+above are the gate's own output, and nothing keeps them in step automatically.)
 
 ## What stage 3 found on the way through
 
@@ -148,16 +148,24 @@ rather than to wire them:
   not remove (a download of the record is not the pictures).
 
 The `atomic` flag stays and so does the leftover listing: both are facts the layers report, both are
-read by tests, and what was deleted is the interface that was never built. Two things the audit did
-*not* reach, found by the same scan and left alone for now: **four of the import door's five failure
-codes are unreachable** — `DIR_TOO_LARGE`, `REQUEST_FAILED`, `UNREACHABLE` and `ABORTED` are named in
-`IMPORT_ERROR_KEYS` while `ingestFolder` can only ever answer `DIR_UNREADABLE` (it is a local walk now,
-with no cap, no wire and no signal to abort) — so four sentences and four union members are dead
-vocabulary of exactly the kind this section deleted, kept alive by being *named* rather than used. The
-one code that is reachable has **no test**: not one lane covers a folder that cannot be listed. That is
-an audit of the **codes**, not of the keys, and the guard above deliberately does not claim to find it.
-**Brought forward by**: anyone reading `IMPORT_ERROR_KEYS` and believing the app can report four
-failures it cannot.
+read by tests, and what was deleted is the interface that was never built.
+
+**The codes half was closed on 2026-10-04, at the user's instruction.** It was found by the same scan
+and left standing for a day: **four of the import door's five failure codes were unreachable** —
+`DIR_TOO_LARGE` capped a walk that has no cap now, `REQUEST_FAILED` and `UNREACHABLE` were wire errors,
+`ABORTED` was a fetch the user stopped and there is no wire and no signal — so four union members and
+the four sentences under them were dead vocabulary of exactly the kind this section deleted, kept alive
+by being *named* rather than used. They are gone, `DirectoryImportCode` is the one thing a walk over a
+picked folder can still hit, and `IMPORT_ERROR_KEYS` stays a `Record` over it so that a second code
+would still have to bring a sentence with it.
+
+**And the one reachable code had no test.** Not one lane covered "a folder that cannot be listed" —
+which is the worst shape an audit can come back in: the code that could really happen was the untested
+one, and the four that could not were the ones with sentences. Two tests now:
+`tests/logic/ingest-folder.test.ts` for the walk's own rule (the chosen folder's failure propagates, a
+subfolder's is swallowed so one unreadable sync folder does not cost the pictures beside it) and
+`tests/browser/canvas.test.ts` for the sentence the shell shows, which until then asserted only the
+detail beside it — a passing assertion for whatever `code` the shell happened to pick.
 
 ## The cutover, in six stages
 
@@ -275,19 +283,14 @@ token: *the thing the user pointed at decides where this lives, never the record
 against it any more, and `assets[].path` is unaffected: those are relative, and `resolve`/walk against
 the picked handle is what reads them.
 
-## Known, and waiting for the problem
+## Closed, and kept because each is a measurement someone would otherwise repeat
 
-The one that is open is **not a backlog**: it cannot produce a wrong result today. It says what would
-ask for it.
-
-- [ ] **Four accessibility warnings, on two surfaces.** `svelte-check` reports the same pair for the
-      sidebar's picture (`NodeDetails.svelte`) and for each half of the comparison window
-      (`CompareWindow.svelte`): a focusable `div` that owns a gesture. *Survives the cutover
-      unchanged* — nothing about it is about a transport. **Brought forward by** a screen-reader user
-      meeting a surface with no name for what it is, or by making warnings fail the build — one line in
-      `app/package.json`, and it is what would turn this note into a decision.
-
-Closed, and kept because each is a measurement someone would otherwise repeat:
+**Nothing here is open.** The section that sat above this list held one item — the four `svelte-check`
+accessibility warnings on `NodeDetails` and `CompareWindow` — and it was **deleted 2026-10-04, at the
+user's instruction**: nobody has ever met it, and an item nobody has met is not a plan, it is a list.
+Two things make that safe rather than forgetful: the warnings are not silent — they print on every
+`bun run check` — and turning them into a failure is still one line in `app/package.json` on the day
+they annoy somebody. `persistence.md` §12's import threshold went the same way, for the same reason.
 
 - **The `elysia` alias pointed into another package's `node_modules`.** Closed 2026-10-03 by stage 3
   rather than stage 4: the path existed to keep one Elysia in the app's program, and Eden is what put an
@@ -326,15 +329,35 @@ Closed, and kept because each is a measurement someone would otherwise repeat:
   `lib/api/**` and the routes it prefixed are deleted. The reasoning stays, because it is a property of
   composing two Elysias rather than of this tool.
 
-## Deliberately not doing
+## Wanted later — nothing here is scheduled
 
-Undo/redo. Reconnecting an edge's endpoints (`EdgeReconnectAnchor` is off, so changing a connection
-means deleting the edge and drawing it again). Merging nodes, or adding more images to an existing
-node. Search and filtering for large graphs. Each of these is a decision rather than an oversight —
-worth revisiting only as a decision.
+**Not a backlog, and not a defect list.** These are the things the tool deliberately does not do yet.
+They were listed as "deliberately not doing" until 2026-10-04, when the user said that several of them
+are in fact wanted — so they are kept here as wants rather than as refusals, which is also how they were
+meant: nothing in this section is worth starting unless it is wanted *and* somebody has time.
 
-Nor is `prompt-atlas/app/tsconfig.node.json` being aligned with the strictness the other configs run:
-it typechecks `vite.config.ts` and nothing else.
+- **Undo/redo.** The canvas is a graph edited in place — a delete, a drag, a note — and nothing keeps a
+  history. The hard part is not the stack but what an undo of "delete this node" means when its object
+  URLs have been released.
+- **Reconnecting an edge's endpoints.** `EdgeReconnectAnchor` is off, so changing a connection means
+  deleting the edge and drawing it again. Turning it on is a prop plus the same guard the delete path has.
+- **Merging nodes, or adding more images to an existing node.** A node is a batch, and both of these
+  change what one *is* — which is a question about the journal's meaning before it is a question about
+  code.
+- **Search and filtering for large graphs.** Nothing today needs it; the skipped-files panel and the
+  inspector are how a single file is found.
+- **A sentence for a half-written save (the leftover).** `openProject` finds one by shape and the open
+  carries it; nothing shows it. One line in a notice would be enough — the listing exists, and the
+  question of "use it" is the larger half and can stay unanswered.
+- **The PWA step.** `local-files.md` §8, where it is already the design's own "later": offline is very
+  little for a tool whose data is local, and the open question is how FSA handles behave once installed.
+- **Two small items in the comparison window.** A focus trap, and true optical equality
+  (`comparison.md` §10); each is written up there with why it is not needed yet.
+- **Pinning from the cover's thumbnail.** A click on the thumbnail that pins without opening the panel
+  (`covers.md` §10).
+
+One decision that is not a feature stays where it was: `prompt-atlas/app/tsconfig.node.json` is not
+being aligned with the strictness the other configs run. It typechecks `vite.config.ts` and nothing else.
 
 ## Things to remember
 

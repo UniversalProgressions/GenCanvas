@@ -49,9 +49,10 @@ describe('locale messages', () => {
     // exists, which is how a document came to say a leftover was offered when nothing offered it.
     //
     // What it can prove is narrow, and said out loud so nobody reads more into it: a key named by
-    // *some* module is not necessarily reachable — the import panel's error map names
-    // `import.error.refused` for a code nothing produces any more, which is a different audit (the
-    // codes) and is written up in `TODO.md`.
+    // *some* module is not necessarily reachable. The import door's error map was the example when this
+    // test was written — four of its five codes could never happen, so four sentences were alive only
+    // because the map named them — and that hole was closed the next day by deleting the codes rather
+    // than by widening this test: dead *vocabulary* is its own audit, and it is recorded in `TODO.md`.
     const roots = [srcDir('src'), srcDir('tests')];
     const files = roots.flatMap(walk).filter((file) => !file.endsWith('i18n/messages.ts'));
 

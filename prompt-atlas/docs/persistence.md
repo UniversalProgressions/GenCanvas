@@ -579,7 +579,9 @@ parts are parsed in the browser instead, from bytes it already has.
 
 ## 12. Still open
 
-- The import threshold (files or bytes) that triggers a warning during a scan. **Not due**: nobody has
-  met a scan slow enough to want to interrupt, which is the only thing that would decide the number —
-  and a guess now would be a threshold set against a fixture. Everything else in this document is
-  built; the two questions about the housekeeping panel were answered by building it, and §11 has both.
+**Nothing, as of 2026-10-04.** This section held one item for a day — the import threshold (files or
+bytes) that would trigger a warning during a scan, marked "not due" because nobody had met a scan slow
+enough to want to interrupt. It was deleted at the user's instruction: an item nobody has met is not a
+plan, it is a list, and the day a scan is slow enough to interrupt is the day the number can be measured
+rather than guessed. Everything else in this document is built; the two questions about the housekeeping
+panel were answered by building it, and §11 has both.

@@ -632,6 +632,11 @@ describe('importing a directory', () => {
     await expect
       .poll(() => document.querySelector('.notice')?.textContent ?? '')
       .toContain('Cannot read /elsewhere: ENOENT');
+    // **And the sentence the code chose**, which this test did not ask for until 2026-10-04: the
+    // detail alone passes whatever `code` the shell picks, so the app could have said the wrong thing
+    // about the one failure the import door can really have — which is the vocabulary that was being
+    // cut down the same day.
+    expect(text('.notice')).toContain(t('import.error.unreadable'));
     expect(nodeCount()).toBe(0);
   });
 });

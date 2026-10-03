@@ -17,19 +17,20 @@
     } from "./lib/fsa/surface";
 
     /**
-     * The ways the import door can refuse to run at all.
+     * The one way the import door can refuse to run at all.
      *
-     * Local now, and it used to be a module's worth of them: with the folder picked by a person
-     * rather than a path typed into a field, the ways a scan could be refused over a wire are gone,
-     * and what is left is "the folder could not be read" — plus the codes the panel already had
-     * sentences for, which is why this is a union rather than one member.
+     * It was five, and **four of them were the server's** — deleted 2026-10-04 at the user's
+     * instruction, with the four sentences they named and the four `i18n` keys under them.
+     * `DIR_TOO_LARGE` capped a walk that has no cap now, `REQUEST_FAILED` and `UNREACHABLE` were wire
+     * errors, and `ABORTED` was a fetch the user stopped: there is no wire and no signal.
+     *
+     * So what is left is the one thing a walk over a folder a person picked can really hit — the
+     * folder will not list — and it is a union of one on purpose: the shell asks *what did it say*
+     * rather than assuming the single answer, which is what `IMPORT_ERROR_KEYS` needs to keep being a
+     * `Record` over the union. Vocabulary the app can never produce reads as capability it has, which
+     * is the same reason twenty `i18n` keys were deleted the day before.
      */
-    type DirectoryImportCode =
-        | "DIR_UNREADABLE"
-        | "DIR_TOO_LARGE"
-        | "REQUEST_FAILED"
-        | "UNREACHABLE"
-        | "ABORTED";
+    type DirectoryImportCode = "DIR_UNREADABLE";
 
     interface DirectoryImportFailure {
         ok: false;
@@ -86,10 +87,6 @@
 
     const IMPORT_ERROR_KEYS: Record<DirectoryImportCode, MessageKey> = {
         DIR_UNREADABLE: "import.error.unreadable",
-        DIR_TOO_LARGE: "import.error.tooLarge",
-        REQUEST_FAILED: "import.error.refused",
-        UNREACHABLE: "import.error.unreachable",
-        ABORTED: "import.error.aborted",
     };
 
     /**

@@ -8,10 +8,6 @@ const zh = {
 
   'import.working': '导入中…',
   'import.error.unreadable': '读不了这个文件夹',
-  'import.error.tooLarge': '这个目录里的图片太多了',
-  'import.error.refused': '服务器拒绝了这次导入',
-  'import.error.unreachable': '连不上后端 —— 它可能在运行吗？',
-  'import.error.aborted': '这次导入被停掉了',
   'project.error.notAProject': '这不是一个 Prompt Atlas 项目文件',
   'project.error.versionTooNew': '这个项目由更新版本的工具写下，本版本读不了',
   'project.error.malformed': '项目文件里有字段形状不对',
@@ -163,10 +159,6 @@ const en: Record<MessageKey, string> = {
 
   'import.working': 'Importing…',
   'import.error.unreadable': 'That folder cannot be read',
-  'import.error.tooLarge': 'That directory holds too many images',
-  'import.error.refused': 'The server refused the import',
-  'import.error.unreachable': 'No answer from the backend — is it running?',
-  'import.error.aborted': 'That import was stopped',
   'project.error.notAProject': 'That is not a Prompt Atlas project',
   'project.error.versionTooNew':
     'That project was written by a newer version of this tool',
