@@ -45,8 +45,8 @@
         nodes: AtlasNode[];
         edges: AtlasEdge[];
         viewport: ProjectViewport;
-    }): Promise<void> {
-        return stage?.showProject(graph) ?? Promise.resolve();
+    }): void {
+        stage?.showProject(graph);
     }
 </script>
 

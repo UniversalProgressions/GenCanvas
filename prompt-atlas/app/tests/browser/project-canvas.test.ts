@@ -73,11 +73,11 @@ function cardAt(id: string): { x: number; y: number } {
 }
 
 describe('showProject', () => {
-    test('places nodes where the record says, under the viewport it was saved with', async () => {
+    test('places nodes where the record says, under the viewport it was saved with', () => {
         mountEmpty();
         if (!mounted) throw new Error('not mounted');
 
-        await mounted.showProject({
+        mounted.showProject({
             nodes: [makeNode('n_1', 40, 60), makeNode('n_2', 400, 300)],
             edges: [],
             viewport: { x: 7, y: 9, zoom: 0.5 },
@@ -93,18 +93,18 @@ describe('showProject', () => {
         expect(cardAt('n_2').y).toBeCloseTo(159, 0);
     });
 
-    test('replaces what was on the canvas rather than adding to it', async () => {
+    test('replaces what was on the canvas rather than adding to it', () => {
         mountEmpty();
         if (!mounted) throw new Error('not mounted');
 
-        await mounted.showProject({
+        mounted.showProject({
             nodes: [makeNode('n_1', 10, 10)],
             edges: [],
             viewport: { x: 0, y: 0, zoom: 1 },
         });
         flushSync();
 
-        await mounted.showProject({
+        mounted.showProject({
             nodes: [makeNode('n_2', 10, 10)],
             edges: [],
             viewport: { x: 0, y: 0, zoom: 1 },

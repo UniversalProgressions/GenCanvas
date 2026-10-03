@@ -181,3 +181,12 @@ read context it provides itself — hence the two-component split
   as plain SVG inside the edge's `<g>`.
 - `Node<NodeData>` requires an implicit index signature, so declare your node
   data as a `type` alias. An `interface` will not satisfy it.
+- Replacing `nodes` and then calling `setViewport` in the same turn is enough —
+  **no wait for a tick in between.** Measured while adding the project restore:
+  deleting the wait changes nothing the browser lane can see, so the version
+  *with* the wait was a guess, and it had a confident reason written next to it
+  ("Svelte Flow would measure an empty canvas") that nobody had checked. The
+  viewport is a store write and lands with the same flush as the bound array;
+  what nothing here checks is *when* either applies, because nothing depends on
+  it. The note is here rather than in the component because the thing worth
+  remembering is *not* to add the wait back.

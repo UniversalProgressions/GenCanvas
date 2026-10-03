@@ -8,7 +8,7 @@
         useSvelteFlow,
     } from "@xyflow/svelte";
     import type { Connection, Node } from "@xyflow/svelte";
-    import { tick, untrack } from "svelte";
+    import { untrack } from "svelte";
     import {
         type AtlasBatch,
         type ProjectViewport,
@@ -264,19 +264,19 @@
      * the viewport happens to be looking — coming back to a journal the way it was left is the
      * whole point of writing one down.
      *
-     * The viewport is set after a tick, because setting it while the nodes are still arriving
-     * leaves Svelte Flow measuring an empty canvas.
+     * The viewport is written straight after the nodes, with no wait between them. That was a guess
+     * when this was written — "setting it while the nodes are still arriving leaves Svelte Flow
+     * measuring an empty canvas" — and the guess did not survive being tested: removing the wait
+     * changes nothing the browser lane can see. `agent-patterns/svelte-flow.md` has the measurement.
      */
-    export async function showProject(graph: {
+    export function showProject(graph: {
         nodes: AtlasNode[];
         edges: AtlasEdge[];
         viewport: ProjectViewport;
-    }): Promise<void> {
+    }): void {
         nodes = graph.nodes;
         edges = graph.edges;
         selectedNodeId = null;
-
-        await tick();
         void flow.setViewport(graph.viewport);
     }
 
