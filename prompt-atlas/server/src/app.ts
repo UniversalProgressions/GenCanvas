@@ -1,6 +1,29 @@
 import { Elysia, status, t } from "elysia";
-import { findAsset } from "./asset";
+import {
+    findAsset,
+    writeAssets,
+    type UploadedAsset,
+    type UploadResult,
+} from "./asset";
 import { ScanError, scanDirectory } from "./scan";
+import { findSession } from "./sessions";
+
+/** The largest single image this server will take. */
+const MAX_UPLOAD_BYTES = 32 * 1024 * 1024;
+
+/**
+ * The bytes of one uploaded file.
+ *
+ * Deliberately lenient: `Buffer.from(…, "base64")` ignores what it cannot read instead of
+ * throwing. That is the behaviour wanted here — bad input becomes wrong bytes, and the hash
+ * check inside `writeAsset` is what refuses them, with a code that says which asset was wrong. A
+ * strict decoder would turn the same input into a 500, which says nothing about anything.
+ */
+function decode(bytes: string): Uint8Array<ArrayBuffer> {
+    // Copied rather than passed along: a `Buffer` is a `Uint8Array<ArrayBufferLike>`, which the
+    // hasher refuses.
+    return new Uint8Array(Buffer.from(bytes, "base64"));
+}
 
 /**
  * This tool's routes, carrying no prefix of their own.
@@ -38,6 +61,66 @@ export const routes = new Elysia().post(
         }),
     },
 )
+    .post(
+        "/assets",
+        async ({ body }) => {
+            // The token, never a path: it is what decides where these bytes go, and it can only
+            // name a project this server opened itself.
+            const session = findSession(body.token);
+            if (session === undefined) {
+                return status(409, {
+                    code: "PROJECT_NOT_OPEN",
+                    message: "no project is open for this token",
+                });
+            }
+
+            const writable: UploadedAsset[] = [];
+            const refused: UploadResult[] = [];
+
+            for (const file of body.files) {
+                const bytes = decode(file.bytes);
+                if (bytes.byteLength > MAX_UPLOAD_BYTES) {
+                    // Refused before the write rather than by it: how big a request may be is not
+                    // something the writer has an opinion about, and the file never reaches disk.
+                    refused.push({
+                        ok: false,
+                        hash: file.hash,
+                        code: "BODY_TOO_LARGE",
+                    });
+                    continue;
+                }
+                writable.push({ name: file.name, hash: file.hash, bytes });
+            }
+
+            // Every result carries the hash it is about, so a caller matches results to what it
+            // sent by hash rather than by position — which is what lets the refusals above sit
+            // in one list and the writes in another.
+            return { files: [...refused, ...(await writeAssets(session.root, writable))] };
+        },
+        {
+            body: t.Object({
+                /** Handed out by `open`, kept in the tab, and the only thing naming the project. */
+                token: t.String(),
+                files: t.Array(
+                    t.Object({
+                        /** The file's own name: shown to the user, and the stem of the name on disk. */
+                        name: t.String(),
+                        /** SHA-256, computed by the browser. Checked here, never trusted. */
+                        hash: t.String(),
+                        /**
+                         * The bytes, base64. **JSON is the only body this server reads**, and that
+                         * is load-bearing rather than stylistic: a body that is not JSON is refused
+                         * before any handler runs, which is one of the two things that keep a
+                         * foreign page from reaching these routes at all. Accepting form data — or
+                         * answering a CORS preflight — would give it a way in, and writes are where
+                         * that would matter.
+                         */
+                        bytes: t.String(),
+                    }),
+                ),
+            }),
+        },
+    )
     .get(
         "/asset/:hash",
         async ({ params }) => {

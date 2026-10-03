@@ -1,7 +1,7 @@
 import { mkdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { basename, extname, join } from "node:path";
 import { hashBytes, isImageFileName } from "prompt-atlas-shared";
-import { assetPath } from "./registry";
+import { assetPath, rememberAsset } from "./registry";
 
 export type AssetLookup =
     | { ok: true; file: Blob; path: string }
@@ -73,6 +73,13 @@ export async function writeAsset(
     }
 
     const info = await stat(target);
+
+    // Written bytes are bytes under a hash, so they are servable from here on. Registering
+    // them is what a project opened later would do anyway; skipping it would leave a save
+    // that just happened unreadable — the inspector's heavy sections fetch this very URL —
+    // until the project was reopened.
+    rememberAsset(hash, target);
+
     return {
         ok: true,
         path: relative,
@@ -107,4 +114,56 @@ function storedName(fileName: string, hash: string): string {
     const extension = extname(fileName);
     const stem = fileName.slice(0, fileName.length - extension.length);
     return `${stem}-${hash.slice(0, 8)}${extension}`;
+}
+
+/** One file as it arrived: the name and the hash the browser says it has, plus the bytes. */
+export interface UploadedAsset {
+    name: string;
+    hash: string;
+    bytes: Uint8Array<ArrayBuffer>;
+}
+
+/**
+ * What became of one uploaded asset.
+ *
+ * The hash is carried back so a caller can match a result to the thing it sent. Nothing else
+ * identifies it: an index would make the caller depend on this side keeping its order, and the
+ * hash is the one name for those bytes both sides already agree on.
+ *
+ * `BODY_TOO_LARGE` is decided before the writer ever sees the bytes — how big a request may be
+ * is not something a writer has an opinion about — so it appears here as one of the answers an
+ * uploaded file can come back with, and never in what `writeAssets` returns.
+ */
+export type UploadResult =
+    | { ok: true; hash: string; path: string; size: number; mtime: number }
+    | {
+          ok: false;
+          hash: string;
+          code: "NOT_AN_IMAGE" | "HASH_MISMATCH" | "BODY_TOO_LARGE";
+      };
+
+/**
+ * Write a batch of uploads into one project, one at a time, and report each.
+ *
+ * One at a time because the work is disk: the reads in a scan are sequential for the same
+ * reason, and interleaving them would not make the disk faster. Every asset gets its own
+ * result rather than failing the batch, because one unreadable image in a hundred is a thing to
+ * report about that image, not a reason to discard the other ninety-nine.
+ */
+export async function writeAssets(
+    root: string,
+    files: UploadedAsset[],
+): Promise<UploadResult[]> {
+    const results: UploadResult[] = [];
+
+    for (const file of files) {
+        const written = await writeAsset(root, file.bytes, file.name, file.hash);
+        results.push(
+            written.ok
+                ? { ...written, hash: file.hash }
+                : { ok: false, hash: file.hash, code: written.code },
+        );
+    }
+
+    return results;
 }

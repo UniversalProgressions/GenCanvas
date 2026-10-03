@@ -302,19 +302,27 @@ does, or moved into the browser.
 | Endpoint | What it is |
 | --- | --- |
 | `POST /project/open` | `{path}` (a project file, or its folder) → `{token, record, assets: Digest[], files: FileEntry[], states, alreadyOpen}`. It reads and parses every referenced asset, so **verification comes free**, and reports what it found |
-| `POST /assets` | bytes → written to `assets/<name>-<hash8>.<ext>`, the hash recomputed and checked against the name it was given. Called in batches, so a first save of a hundred images has progress and no 128 MB request body |
+| `POST /assets` | `{token, files: [{name, hash, bytes}]}`, `bytes` base64 → each written to `assets/<name>-<hash8>.<ext>`, the hash recomputed and checked against the one it was given. Called in batches, so a first save of a hundred images has progress and no 128 MB request body. Every asset gets its own answer, matched back by hash |
 | `POST /project/save` | `{token, record, savedAt, collect?, removeAssets?}` → written atomically; returns the record as written |
 | `POST /import/scan` | `{dir, recursive}` → `Digest[]`. Read-only: it creates nothing |
 | `GET /asset/<hash>` | the bytes, for `<img src>` and the inspector. No token, for the reason in §6 |
 
-Implemented so far: `POST /import/scan` and `GET /asset/<hash>`, and both doors into the app
-— dropping files and importing a directory the server read. The record's own shape is written
-down and can be read back (`AtlasProjectRecord`, and `parseRecord` with the three refusals
-above), and the write itself exists as `writeAsset`. The route that would carry it is
-**deliberately absent**, because the order in `TODO.md` could not work as it stood: writing
-needs to know which project, and the only acceptable answer to that is the token `open` hands
-out. A `root` in the request body would be an endpoint that writes to any path a caller names,
-which is the thing the token exists to prevent.
+**The body of a write is JSON or nothing**, and that is a security decision rather than a
+stylistic one. A form-data upload is a CORS "simple request": a browser will send one to another
+origin without asking first, so refusing it is the only chance to say no. A JSON body is not
+simple, so the browser has to ask first — and nothing here answers a preflight. Both halves are
+what keep a foreign page out, and both are asserted in `server/tests/upload.test.ts`. Base64
+costs a third more bytes on the wire, which on one machine is nothing.
+
+**A written asset is registered as servable** as well as written, so saving does not make the
+inspector stop working until the project is reopened: its heavy sections fetch `/asset/<hash>`
+like any other cover.
+
+Implemented so far: `POST /import/scan`, `GET /asset/<hash>` and `POST /assets` — with the
+record's own shape written down and readable (`AtlasProjectRecord`, and `parseRecord` with the
+three refusals above) and the registry of open projects that gives a write somewhere to land.
+Both doors into the app are built. No app code calls `POST /assets` yet: what is missing is
+`save` itself.
 
 Every path here is a **route path**. The tool serves them under its own segment —
 `/api/atlas` — and the segment lives in the app's client as its base, not on the routes;
@@ -410,6 +418,8 @@ parts are parsed in the browser instead, from bytes it already has.
 | Bytes upload at save time, not at drop | Confirmed |
 | Parameters are never stored; they are re-parsed on open | Confirmed |
 | A JSON that is not ours is refused rather than half-read: `NOT_A_PROJECT`, `VERSION_TOO_NEW` for a later version checked before the fields, `MALFORMED` with the field named | Confirmed 2026-10-03 |
+| A write takes JSON only — base64 bytes, never form data | Confirmed 2026-10-03 |
+| Written bytes are registered as servable, so a save is readable without reopening | Confirmed 2026-10-03 |
 | Grouping is frozen in the JSON | Confirmed |
 | Collecting does not duplicate a hash that is already inside | Confirmed |
 | Missing assets become placeholders with an issue badge, never an open failure | Confirmed |

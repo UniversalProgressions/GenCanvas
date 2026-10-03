@@ -23,9 +23,11 @@ dropped `File` — lives in `app/src/lib/canvas/assets.ts`, behind `displayUrl()
 is SHA-256, and the browser and Bun produce identical values for the same bytes.
 
 `prompt-atlas-server` is no longer the Elysia starter: it builds its app in `src/app.ts`
-and listens in `src/index.ts`, so the app can import its type without side effects.
+and listens in `src/index.ts`, so the app can import its type without side effects. It scans a
+directory, serves the bytes behind a hash, and writes uploaded bytes into an open project's
+`assets/` — the last of those with no caller yet.
 
-322 tests in four lanes, all green: `bun test` (shared, 204), `bun test` (server, 26),
+336 tests in four lanes, all green: `bun test` (shared, 204), `bun test` (server, 40),
 `bun run test` (app logic, 72) and `bun run test:browser` (20) in `prompt-atlas/app`; or
 `bun run test` and `bun run check` from the root, which run all of them.
 
@@ -70,8 +72,8 @@ after it moved down by one.
       `raw` means is now decided by one thing: whether `localFile()` has bytes, which is the
       whole difference between the doors. Drawing the boundary that needed — the shell must
       not import the module that imports the server — is written up in `docs/api-wiring.md`.
-- [x] **5. The record's shape, and the write** — `AtlasProjectRecord` with its nodes, edges
-      and viewport in `shared/src/atlas/project.ts`, and `parseRecord` in
+- [x] **5. The record's shape, and the write** — done in `8d19b10`. `AtlasProjectRecord` with
+      its nodes, edges and viewport in `shared/src/atlas/project.ts`, and `parseRecord` in
       `server/src/project.ts`, which reads one back and refuses three ways:
       `NOT_A_PROJECT`, `VERSION_TOO_NEW` — checked *before* the fields, so a file from a later
       version is not reported as damaged — and `MALFORMED` with the offending field named,
@@ -82,15 +84,21 @@ after it moved down by one.
       Each check is mapped to one test by mutation.
       **No route** — that is step 7, and it needs step 6. The three refusal codes were in the
       design's behaviour but not in its error table; the table now has them.
-- [ ] **6. The open-project registry, and its token** — `token → {root, record, savedAt}`: the
-      answer to "which project" that a write can act on without ever taking a path from a
-      caller. Keyed by token, and able to say whether a root is already open, which is what
-      `alreadyOpen` is made of. Small on purpose — `open` is what fills it, in step 9 — and
-      testable on its own before then.
-- [ ] **7. `POST /assets`** — upload, in batches, at save time. This is what fills `path` and
-      `mtime`. The write, the re-hash and the naming already exist and are tested; this step
-      is the route, the batch of them, and the size limit that comes with accepting bytes
-      (`BODY_TOO_LARGE`).
+- [x] **6. The open-project registry, and its token** — done in `8ebe5cd`. `token → {root,
+      file}` in `server/src/sessions.ts`: the answer to "which project" that a write can act on
+      without ever taking a path from a caller. Resolved, so one folder cannot be spelled two
+      ways and hide an `alreadyOpen`. Holds nothing else on purpose — not the record, not its
+      `savedAt`: the tab sends the record to `save`, and the disk check re-reads the file, so a
+      remembered copy would be a second source of truth. Two tabs on one project get two tokens.
+      Testable on its own, before `open` exists to fill it.
+- [x] **7. `POST /assets`** — `{token, files: [{name, hash, bytes}]}` with the bytes base64, and
+      one answer per asset matched back by hash, so one bad image cannot discard the rest of a
+      batch. Taking JSON and nothing else is the decision here rather than a detail: a form-data
+      upload is a CORS "simple request", so refusing it is the only chance to say no, and a JSON
+      body makes the browser ask a preflight that nothing answers. Both halves are now asserted,
+      which closes the oldest known gap below. The size cap is per image and refuses before the
+      write, and writing registers the bytes as servable — without which a save would break the
+      inspector until the project was reopened.
 - [ ] **8. `POST /project/save`** — `{token, record, savedAt, collect?, removeAssets?}`,
       written atomically (temp file then rename), with `collect` and `removeAssets`, and
       reporting what it copied and removed so the UI can confirm rather than assume. The
@@ -114,11 +122,13 @@ after it moved down by one.
 Found while writing `docs/api-wiring.md`, which carries the reasoning. None of these blocks
 the main line; they are ordered by what they cost if left alone.
 
-- [ ] **The property that keeps a foreign page out of the API is accidental.** Two things
-      hold it: nothing answers a CORS preflight, and a non-JSON body is refused before the
-      handler runs. Both are easy to remove by reaching for `@elysiajs/cors` or letting a
-      write route accept form data — and writes are where it would matter. Worth a test when
-      `save` lands, since that is the first endpoint that changes files on disk.
+- [x] **The property that keeps a foreign page out of the API is accidental — and now tested.**
+      Two things hold it: nothing answers a CORS preflight, and a non-JSON body is refused before
+      a handler runs. Closed 2026-10-03, when `POST /assets` landed and became the first endpoint
+      that changes files on disk: `server/tests/upload.test.ts` asserts both halves, and the
+      preflight one fails the moment an `OPTIONS` route answers permissively. Both are still one
+      line away from being removed — `@elysiajs/cors`, or a route that takes form data — so what
+      stands in the way is the tests, not the design.
 - [x] **Bun globals sat in the app's program, so the compiler enforced nothing.** Closed
       2026-10-02 with a third way, not the A, B or C on the earlier list: rather than a text
       guard (A), keeping `bun-types` out of the whole program (B), or giving up Eden (C), the
