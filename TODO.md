@@ -211,15 +211,26 @@ tool's segment comes from its own `NAMESPACE` and its app's client already point
 
 What is **not** decided is what is served at `/`: where each tool's built front end is found from
 (today nothing is served at all — development goes through Vite's dev server and the `/api` proxy),
-and what the root URL is once several tools share a port. And **testing never composes**: each tool
-keeps its own way to start, and no lane boots a neighbour, because a test that needed the others
-running would be a test of the toolbox rather than of the tool. The reasoning is in
-`docs/api-wiring.md`, which is where the next tool's author will look.
+how a tool's asset paths line up with the segment it is served under, and what the root URL is once
+several tools share a port. And **testing never composes**: each tool keeps its own way to start, and
+no lane boots a neighbour, because a test that needed the others running would be a test of the
+toolbox rather than of the tool. The reasoning is in `docs/api-wiring.md`, which is where the next
+tool's author will look.
+
+**The root is production only** (decided 2026-10-03): no `dev` script at the workspace root, and
+development stays two terminals — `bun run dev` in a tool's `app/` and in its `server/`. A convenience
+that becomes the thing people actually run is how a dev server ends up in front of a real project.
+
+Merging the backends, meanwhile, is already paid for: prefix-free `routes` plus a per-tool `server`
+means the composer is `new Elysia().use(atlas.server).use(comic.server)`, and neither the tools nor
+their clients change. The one thing the composer owns is the idle timeout, which is per process.
 
 **Not due yet.** With one tool there is nothing to compose, so this is waiting for the second one —
-which is also what makes it impossible to put off at that point: a second tool needs a way to run.
-Until then, the cost of not having a composer is zero and the cost of guessing at one is a design
-written against a single example.
+the comic editor, whose projects save much as these do. That is also what makes it impossible to put
+off at that point: a second tool needs somewhere to be mounted and a URL to be reached at. Until then
+the cost of not having a composer is zero, and the cost of guessing at one is a design written against
+a single example. One question comes with it, and only the second implementation answers it: whether
+its save/open is shared with this one or written again.
 
 ## Known, and waiting for the problem
 

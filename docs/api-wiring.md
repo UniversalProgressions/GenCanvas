@@ -364,16 +364,42 @@ process on one port. Nothing in a tool changes to be composed: its segment comes
 `NAMESPACE`, and its app's client already points at that segment, so the same build works standing
 alone and standing beside its neighbours.
 
-Two things are **not decided**, and both are about what is served at `/`. Neither is due with one
-tool in the repo, and what brings both forward is the same event — the **second tool**, which needs a
-`server.ts` to be mounted in and a `/` to be reached at. Deciding them earlier would be designing
-against a single example; deciding them then is unavoidable, and the work is the same either way:
+**The root is a production entry point, and only that** (decided 2026-10-03). There is no `dev` script
+at the workspace root and there will not be one: development runs each tool on its own — two
+terminals, `bun run dev` in the tool's `app/` and in its `server/`, with Vite's proxy carrying `/api`
+to the other one. The root exists to serve *built* tools. A convenience script that becomes the thing
+people actually run is how a dev server ends up in front of a real project, and the commands a person
+uses are part of the design rather than a detail of it.
 
-- **Where each tool's built front end is found.** A composing server has to be told, somehow — one
-  output folder per tool, or a single build that emits into one place. Today nothing is served:
-  development goes through Vite's dev server with the `/api` proxy, and a built app is served by
-  nothing at all.
+**Merging the backends is already paid for.** A tool's `routes` carry no prefix, and it exports
+`server = new Elysia({ prefix: NAMESPACE }).use(routes)`; `App` is the type of the prefix-free former.
+So a root server is `new Elysia().use(atlas.server).use(comic.server)` — one line, nothing changes in
+any tool, and nothing changes at the client end either, whose base was always the absolute
+`/api/atlas`. That is what the shape above was built for, and it is why `NAMESPACE` lives in the tool
+rather than in the composer.
+
+One thing the composer owns that no tool can: the **idle timeout**, which Elysia's Bun adapter takes
+per process. Each tool exports its own number with the measurement behind it (`IDLE_TIMEOUT`); a
+composer takes the largest, or the longest route in the toolbox gets cut off at whichever tool's
+number happened to win.
+
+**What is genuinely open is what is served at `/`,** and the second tool is what makes it real — a
+comic editor, whose projects save much as these do. Its arrival is also what makes the decision
+unavoidable rather than merely available: a second tool needs somewhere to be mounted and a URL to be
+reached at.
+
+- **Where each tool's built front end is found.** One output folder per tool, or a single build that
+  emits into one place. Either way something has to be told, and today nothing is served at all:
+  development goes through Vite's dev server, and a built app is served by nothing.
+- **How the paths line up.** A tool served at `/atlas/` needs its own assets requested from `/atlas/…`,
+  which is Vite's `base` — while its client base stays the absolute `/api/atlas` it already is, so the
+  two move independently. Serving is then a static route per segment plus a fallback, so
+  `/atlas/anything` still answers with that tool's `index.html`.
 - **What the root URL is** once several tools share a port. A landing page, or one tool at `/`.
+- **Whether the second tool's persistence is shared with the first, or written again.** "Much like this
+  one" is exactly the condition under which a package is worth extracting — and also the condition
+  under which it is not, if the second implementation turns out to differ where it matters. That
+  question is answered by writing the second one, not by generalising the first.
 
 **Testing never composes.** Each tool keeps a way to start on its own, and no test lane boots a
 neighbour: a tool's tests that needed the others running would be tests of the toolbox, which is a
