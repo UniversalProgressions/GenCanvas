@@ -309,6 +309,10 @@ design's attention went.
       an undeclared 500 falls back to `EdenFetchError<number, unknown>`, so `.value` is
       `unknown` and a caller has to narrow it. There is no shared place to do that narrowing
       yet, and none is needed until there are more callers.
+
+      **Brought forward by** a second caller that has to narrow an undeclared status — the first one
+      being `api/project.ts`, which already does it in one place for everything it calls. The work
+      is only worth doing when there are enough callers for a shared narrowing to have a shape.
 - [ ] **Four accessibility warnings, on two surfaces.** `svelte-check` reports the same pair for the
       sidebar's picture (`NodeDetails.svelte`) and for each half of the comparison window
       (`CompareWindow.svelte`): `noninteractive element cannot have nonnegative tabIndex value`, and
@@ -321,10 +325,6 @@ design's attention went.
       **Brought forward by** a screen-reader user meeting a surface with no name for what it is, or by
       making warnings fail the build — one line in `app/package.json`, and it is what would turn this
       note into a decision.
-
-      **Brought forward by** a second caller that has to narrow an undeclared status — the first one
-      being `api/project.ts`, which already does it in one place for everything it calls. The work
-      is only worth doing when there are enough callers for a shared narrowing to have a shape.
 - [x] **The server's idle timeout was the wrong number — raised, and measured.** Elysia's Bun
       adapter defaults to 30 s, and the design's own worst case (a 5000-file scan at 10.6 ms/image)
       is about 53 s. Measured with a throwaway probe: a handler that slept 45 s was cut off at

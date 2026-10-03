@@ -85,7 +85,7 @@ failures.
 
 ## Repository notes
 
-- `TODO.md` — what is left to build, and the order it is worth building it in.
+- `prompt-atlas/TODO.md` — what is left to build, and the order it is worth building it in.
 - `AGENTS.md` — how this repo is meant to be worked on: workspace layout,
   conventions, and where the vendored repositories are.
 - `agent-patterns/` — notes on dependencies whose behaviour is not obvious from
@@ -96,3 +96,5 @@ failures.
 - `prompt-atlas/docs/` — design notes for a tool: what is on disk (`persistence.md`),
   looking at the images (`comparison.md`), and which image stands for a node (`covers.md`).
 - `repos/` — external repositories vendored with `git subtree`, read-only.
+- `research/manga-editor-source-anatomy/` — source-level analysis of upstream
+  Manga Editor Desu, separate from any future project or package design.

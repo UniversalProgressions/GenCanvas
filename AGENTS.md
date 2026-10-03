@@ -43,7 +43,7 @@ parameter changes between them are recorded along the edges.
   three typechecks (the app's being two `svelte-check` passes) and the app's build, which is
   what catches a runtime import of the server. The `run` matters — bare `bun test` is Bun's
   runner and cannot run the app's lanes, which need Vitest; the two `bunfig.toml` files scope
-  it. `TODO.md` holds what is left to build, `docs/api-wiring.md` how an app and a server are
+  it. `prompt-atlas/TODO.md` holds what is left to build, `docs/api-wiring.md` how an app and a server are
   joined, and the design documents in `prompt-atlas/docs/` hold the reasoning: `persistence.md` for
   what is on disk, `comparison.md` for looking at the images, and `covers.md` for which image stands
   for a node.
@@ -89,6 +89,10 @@ To update a vendored repository:
 ```bash
 git subtree pull --prefix=repos/sd-metadata https://github.com/enslo/sd-metadata.git main --squash
 ```
+
+The upstream Manga Editor Desu source is vendored at `repos/manga-editor-desu`.
+Its reverse-engineering notes live in `research/manga-editor-source-anatomy/`;
+this is research material, not a project workspace or package.
 
 ### `repos/sd-metadata`
 

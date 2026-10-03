@@ -140,7 +140,7 @@ the same click also mean "and pin it" would make looking at an image a decision 
   record's, and nothing here changes it.
 - **Not which image the panel shows.** Looking at the third seed and pinning the second one is a normal
   thing to do, and the pin must not yank the picture out from under the cursor.
-- **Not a thumbnail.** The card keeps using the full-size image (`TODO.md`, "things to remember": covers
+- **Not a thumbnail.** The card keeps using the full-size image (`prompt-atlas/TODO.md`, "things to remember": covers
   use the full-size image, and the next move if that ever costs too much is thumbnails, which is a
   different and larger decision).
 - **Not a grouping decision.** A batch is still "every parameter the same except the seed"; the pin
