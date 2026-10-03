@@ -16,8 +16,24 @@ a later change to the code can be checked against an answer rather than a guess.
 
 ## 1. The drop door — answered 2026-10-03
 
-**The three questions, measured in the user's Chrome (154.0.8037.97, Windows), with folders the
-browser had never been given:**
+**The door itself is verified end to end, by hand, 2026-10-03.** With the fix in place the user dragged
+`test4` — a project folder the browser had never been given — onto the app: **Chrome asked once** ("Save
+changes to test4?", the same write prompt the probe measured) and the project then loaded. That is the
+second thing in this document verified in a real browser, after §2's one prompt, and it is the first
+time the drag door has ever worked: before the fix it returned "cancelled" for every folder.
+
+**One rule is still undecided, and it is the last bug standing here: two handlers want every drop.**
+The canvas's drop zone sits inside the shell's and does not stop propagation, so a folder dropped **over
+the canvas** is read as pictures first — "test 不是图片", a skip row about the folder itself. Dropped
+elsewhere on the page the message does not appear, which is why the run above is clean and why the bug
+is worth a line of code rather than a shrug: the same gesture behaves two ways depending on where it
+lands. Whose drop a mixed drag is has never been written down; `local-files.md` §4 describes the two
+doors without saying what happens when one drag carries both. Proposed: **a drag that carries a folder
+belongs to the folder door, and the canvas ignores that drag entirely** — decided or not, `TODO.md`
+holds it.
+
+**What the probe answered, in the user's Chrome (154.0.8037.97, Windows), with folders the browser had
+never been given:**
 
 | Question | Answer |
 | --- | --- |
@@ -39,27 +55,14 @@ item has — `handle()`, where the interface has `getAsFileSystemHandle()` — w
 optional, so an item carrying `kind` and nothing else satisfied the type, and every folder came back as
 "cancelled" in silence. Fixed, with a test that fails when the name is put back.
 
-**And a second bug, found the same way and not yet fixed: two handlers want every drop.** The canvas's
-drop zone sits inside the shell's, and it does not stop propagation, so a dragged *folder* is read as
-pictures first: the user saw "test 不是图片" — a skip row about the folder itself — in both browsers.
-Whose drop a mixed drag is, and whether the canvas should ignore a drag that carries a folder, is a
-rule the design never wrote down; `local-files.md` §4 describes the two doors without saying what
-happens when one drag carries both.
+**The probe page has no questions left, and it was deleted on 2026-10-03** — which is what its own
+comment asked for once the answers were in this file and in §4 of `local-files.md`. What follows is how
+the answers were taken rather than a page to go and run today, and it is kept because §3's instruction
+applies here too: a browser major version is a reason to measure again, and re-measuring means restoring
+that page from git history. The two folders it was given (`test`, `test2`) are scratch folders.
 
-> **2026-10-03: the probe page is not the way to do the rest of this.** The user dragged a project folder
-> onto the app and got a complaint that it "is not an image" — the canvas's own drop handler, which sits
-> *inside* the shell's and does not stop propagation, tried to ingest the folder as pictures. The shell's
-> door then did nothing at all. So the question is no longer "what does the API report" but "which
-> handler owns which drop, and why is the failure silent"; answering it needs one drag and a log, not
-> this page. The probe stays until that is settled — its own comment says to delete it once the answers
-> are in — and §4 of `local-files.md` is where the door itself is described.
-
-The one open question about this door is the one the reference does not answer: **what permission
-does a dropped handle arrive with, and is asking for `readwrite` still a gesture after an `await`?**
-The picker does not transfer: it is asked for `readwrite` at the moment it is shown, so its answer
-says nothing about a folder that arrived by drag.
-
-**How to run it.** The probe is a file rather than a snippet: `prompt-atlas/app/drop-probe.html`. It
+**How to run it.** The probe was a file rather than a snippet: `prompt-atlas/app/drop-probe.html`,
+restorable from the commit that deleted it. It
 sits at the app's root, which is what makes the dev server the app already has serve it — and served
 it has to be, because `file://` gives an opaque origin and **IndexedDB refuses those**, which is half
 of what the probe measures. Vite's build takes `index.html` only, so the file never ships. It says

@@ -215,17 +215,20 @@ but never a state where a gate fails.
           every one of them a parse or a tag split whose text has a newline in it.
       - **One test was dropped rather than ported**, and the arithmetic in "Where things stand" says
         which and why.
-- [ ] **6. The checklist.** `docs/fsa-checklist.md`, with the answers written beside the checks. Three of
-      its items are answered and marked there: the picker asking for `readwrite`, which it did not; **one
-      prompt rather than two**, measured by the user in their own Chromium on 2026-10-03 — the second
-      dialog the old code would have produced was never observed, it was read out of the code; and the
-      save itself, which wrote a record. One item is not a measurement at all: the download fallback is
-      code that was planned and never written, and it is the third entry in the audit section above.
-      Still owed to a browser, and **only one of them decides code**: the drop probe (what permission a
-      dropped handle carries, and whether asking for write still counts as a gesture after an `await` —
-      that decides where the ask may live in the drop handler, and the app has *more* awaits between the
-      drop and the ask today than it did), plus a cancelled picker, a folder the browser refuses to write
-      to, `assets/` appearing on a first save, and §3's **version line**.
+- [ ] **6. The checklist.** `docs/fsa-checklist.md` is answered except for three exercises that decide
+      nothing. Answered, and marked there with how each was taken: the picker asking for `readwrite`
+      (which it did not); **one prompt rather than two** and the save around it; a folder the browser
+      refuses to write (`C:\Windows`: Chrome says so itself, the app stays quiet on purpose); `assets/`
+      appearing on the first save; the cancelled picker saying nothing; §3's **version line**; and the
+      whole **drop door** — a dragged folder is a handle, it carries **read** only, and the ask still
+      works after an `await`, so the door asks where the open flow already asks. It was verified end to
+      end by hand the same day (drag `test4`, one Chrome prompt, project loads).
+      The one thing this list leaves as **code**: the two drop handlers both want every drop, so a folder
+      dropped *over the canvas* is read as pictures first and leaves a skip row about itself. Fixing it
+      needs a rule the design never wrote down — proposed in `fsa-checklist.md` §1 and in the audit
+      section above: **a drag that carries a folder belongs to the folder door**. Deciding it is the
+      last thing stage 6 owes the code, and the download fallback (absent) is the only item that was
+      never a measurement at all.
 
 Then §8 of the design, which is not part of this: a service worker and a manifest, so the tool opens
 without a network and can be installed.

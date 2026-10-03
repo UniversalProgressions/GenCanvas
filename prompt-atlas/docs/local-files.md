@@ -116,11 +116,12 @@ Three things about it, and the first is the trap the reference itself flags:
 **Whether a dropped handle carries write permission or only read is the one thing here that is not
 assumed.** The reference does not say, the picker's own answer does not transfer to it (the picker is
 asked for `readwrite` at the moment it is shown, §4), and a measured answer is what this repository
-records. The probe is `app/drop-probe.html` — served by the dev server, because `file://` is an opaque
-origin and IndexedDB refuses those — and what it measures, and what each answer decides, is in
-`docs/fsa-checklist.md`. The sequence question is part of it and is the reason it needs a browser:
-whether a permission prompt still counts as a user gesture after an `await`, which decides whether the
-open flow may read the project before asking to write it.
+records. The probe was `app/drop-probe.html` — served by the dev server, because `file://` is an opaque
+origin and IndexedDB refuses those — and **it was deleted on 2026-10-03**, once its answers were in
+`docs/fsa-checklist.md` §1: a dragged folder arrives as a handle, it carries **read** only, and asking
+for `readwrite` still works after an `await`. So the sequence question is answered in the direction the
+open flow already takes — it reads the project and asks to write when it needs to, which is also the
+only place a dropped folder can be asked, since no dialog came with it.
 
 **And the folder is now the only thing a user can be asked for, which raises a question the server used
 to answer.** §1 of `persistence.md` has "saving a new project asks for a *name*, resolved under the
