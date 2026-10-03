@@ -1,4 +1,4 @@
-import type { AtlasProjectRecord } from 'prompt-atlas-shared';
+import type { AtlasProjectRecord, ProjectViewport } from 'prompt-atlas-shared';
 import type { AtlasEdge, AtlasNode } from './canvas/types';
 import {
     PROJECT_BUDGET_MS,
@@ -66,10 +66,20 @@ export interface ProjectSession {
     readonly notice: Notice | undefined;
     readonly refused: RefusedUpload[];
 
-    /** Open a file, a folder, or a name. Resolves to the graph the shell should place. */
-    open(
-        path: string,
-    ): Promise<{ nodes: AtlasNode[]; edges: AtlasEdge[] } | undefined>;
+    /**
+     * Open a file, a folder, or a name.
+     *
+     * Resolves to everything the shell needs to replace the canvas — the nodes, the edges, and where
+     * the viewport was looking — because the record is the only place that last one is written down.
+     */
+    open(path: string): Promise<
+        | {
+              nodes: AtlasNode[];
+              edges: AtlasEdge[];
+              viewport: ProjectViewport;
+          }
+        | undefined
+    >;
 
     /**
      * Upload everything that has no home yet, then write the record.
@@ -111,6 +121,19 @@ const FAILURE_KEYS: Record<Exclude<ProjectFailureCode, 'ABORTED'>, MessageKey> =
     REQUEST_FAILED: 'project.error.requestFailed',
     UNREACHABLE: 'project.error.unreachable',
 };
+
+/**
+ * What to say about something the server refused, for a caller holding only its code.
+ *
+ * The session uses this for the notice; the shell needs it again for the images a save could not
+ * upload, which are listed one per row. Exported rather than copied, so a code without a sentence
+ * stays a compile error in one place instead of drifting in two.
+ */
+export function projectFailureKey(code: ProjectFailureCode): MessageKey {
+    return code === 'ABORTED'
+        ? 'project.notice.stopped'
+        : FAILURE_KEYS[code];
+}
 
 export function projectSession(
     source: ProjectSource,
@@ -198,8 +221,15 @@ export function projectSession(
                 };
                 progressed('open', 1, 1);
 
-                // The graph, not the canvas: placing it needs a viewport, and that is the shell's.
-                return graphFromProject(answer.project.record, answer.project.images);
+                // The graph, not the canvas: placing it needs a viewport, and that is the shell's —
+                // but where to look is part of what a project remembers.
+                return {
+                    ...graphFromProject(
+                        answer.project.record,
+                        answer.project.images,
+                    ),
+                    viewport: answer.project.record.viewport,
+                };
             } finally {
                 finish(run);
             }

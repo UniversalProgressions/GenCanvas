@@ -8,6 +8,10 @@ import { ownLocal } from '../../src/lib/canvas/assets';
 import { API_PREFIX } from '../../src/lib/api/prefix';
 import type { DirectorySource } from '../../src/lib/directory-source';
 import {
+  projectSession,
+  type ProjectSession,
+} from '../../src/lib/project-session.svelte';
+import {
   EDGE_TYPE_DERIVED,
   NODE_TYPE_GENERATION,
   type AtlasEdge,
@@ -159,6 +163,27 @@ function mountCanvas(nodes: AtlasNode[], edges: AtlasEdge[] = []): void {
  * lets this lane test Door B with no server behind it — and it is also what keeps the app
  * out of the program that imports the server's types.
  */
+/**
+ * A session whose source never answers, one per mount.
+ *
+ * Built from the real module rather than stubbed: what these tests need is the shell's project half
+ * sitting still, and a hand-written `ProjectSession` would be a second description of it.
+ */
+function idleProjects(): ProjectSession {
+  return projectSession({
+    async open() {
+      return { ok: false as const, code: 'UNREACHABLE' as const, message: 'no server in this lane' };
+    },
+    async upload() {
+      return { ok: false as const, code: 'UNREACHABLE' as const, message: 'no server in this lane' };
+    },
+    async save() {
+      return { ok: false as const, code: 'UNREACHABLE' as const, message: 'no server in this lane' };
+    },
+    close() {},
+  });
+}
+
 function mountApp(importDirectory: DirectorySource = noImport): void {
   window.scrollTo(0, 0);
 
@@ -166,7 +191,10 @@ function mountApp(importDirectory: DirectorySource = noImport): void {
   host.style.width = '1200px';
   host.style.height = '800px';
   document.body.append(host);
-  mounted = mount(App, { target: host, props: { importDirectory } });
+  mounted = mount(App, {
+    target: host,
+    props: { importDirectory, projects: idleProjects() },
+  });
   flushSync();
 }
 

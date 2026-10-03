@@ -244,7 +244,6 @@
      */
     export function addBatches(batches: AtlasBatch[]): void {
         const { x, y, zoom } = flow.getViewport();
-
         // The inverse of the transform the pan above reads: a graph coordinate maps to
         // `graph * zoom + viewport`, so the middle of the stage maps back the other way.
         // At a zoom of 0 there is no canvas to place anything on.
@@ -278,6 +277,17 @@
         edges = graph.edges;
         selectedNodeId = null;
         void flow.setViewport(graph.viewport);
+    }
+
+    /**
+     * Where the viewport is looking, for a save to write down.
+     *
+     * A project remembers where the user was, and only this half knows the transform — the same
+     * reason every other placement call lives in here.
+     */
+    export function viewport(): ProjectViewport {
+        const { x, y, zoom } = flow.getViewport();
+        return { x, y, zoom };
     }
 
     async function handleDrop(event: DragEvent) {

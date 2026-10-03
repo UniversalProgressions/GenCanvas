@@ -16,6 +16,11 @@
     } from "./lib/directory-source";
     import { i18n, setLocale, t } from "./lib/i18n/index.svelte";
     import type { MessageKey } from "./lib/i18n/messages";
+    import { pendingUploads, recordFromGraph } from "./lib/project";
+    import {
+        projectFailureKey,
+        type ProjectSession,
+    } from "./lib/project-session.svelte";
     import Inspector from "./lib/inspector/Inspector.svelte";
 
     interface Props {
@@ -26,9 +31,17 @@
          * without a server at all.
          */
         importDirectory: DirectorySource;
+        /**
+         * This tab's project: which one is open, what is running, what to tell the user.
+         *
+         * Injected for the same reason, and it is the same rule: `project-session.svelte.ts` is
+         * compiled on this side of the guard, so it may be named here — the client that talks to the
+         * server may not, and the entry point is what joins them.
+         */
+        projects: ProjectSession;
     }
 
-    let { importDirectory }: Props = $props();
+    let { importDirectory, projects }: Props = $props();
 
     /**
      * `$state.raw` for the graph arrays: Svelte Flow syncs bound arrays by
@@ -154,6 +167,97 @@
         skipped = [];
         selection = null;
     }
+
+    /**
+     * The project half.
+     *
+     * Three entries and one field, because "new" and "open" are the same call: a relative path is a
+     * name under the server's projects root (`docs/api-wiring.md`), an absolute one is a path. They
+     * differ only in what the field means to the person typing in it, so the field says which one it
+     * is and the call does not care.
+     */
+    let asking = $state<"new" | "open" | undefined>();
+    let field = $state("");
+    /** A path the user asked for, waiting on the answer to "this replaces what is on screen". */
+    let confirming = $state<string>();
+
+    const projectBusy = $derived(projects.busy !== undefined);
+
+    function ask(kind: "new" | "open") {
+        asking = asking === kind ? undefined : kind;
+        field = "";
+    }
+
+    function handleProject(event: SubmitEvent) {
+        event.preventDefault();
+
+        const wanted = field.trim();
+        if (wanted === "" || asking === undefined) return;
+
+        asking = undefined;
+        field = "";
+        void openInto(wanted);
+    }
+
+    /**
+     * Ask before replacing a canvas that has something on it.
+     *
+     * A journal is not a document that was saved a moment ago: what is on the canvas may be a drop
+     * nobody has written down yet, and replacing it silently is the one thing here that loses work
+     * with no way back.
+     */
+    async function openInto(path: string) {
+        if (nodes.length > 0) {
+            confirming = path;
+            return;
+        }
+
+        await replaceWith(path);
+    }
+
+    /**
+     * Open first, clear second.
+     *
+     * The other order would empty the canvas before finding out whether the project can be read at
+     * all, so a path typed wrong would cost the atlas that was already there.
+     */
+    async function replaceWith(path: string) {
+        confirming = undefined;
+
+        const graph = await projects.open(path);
+        if (graph === undefined) return;
+
+        clear();
+        canvas?.showProject(graph);
+    }
+
+    async function handleSave() {
+        const project = projects.project;
+        if (project === undefined || projectBusy) return;
+
+        // The record is built here rather than in the session because it needs the canvas: the nodes,
+        // the edges, and where the viewport is looking.
+        const record = recordFromGraph(project.record, {
+            nodes,
+            edges,
+            viewport: canvas?.viewport() ?? { x: 0, y: 0, zoom: 1 },
+        });
+
+        await projects.save(record, pendingUploads(nodes));
+    }
+
+    /**
+     * Give the token back on the way out.
+     *
+     * `pagehide` rather than `beforeunload`, which does not fire reliably once a page is kept for
+     * back/forward navigation. It is best effort either way: a tab that crashes never sends it, and
+     * what a lost release costs is a warning in some later tab.
+     */
+    $effect(() => {
+        const leaving = () => projects.release();
+        window.addEventListener("pagehide", leaving);
+        return () => window.removeEventListener("pagehide", leaving);
+    });
 </script>
 
 <div class="app">
@@ -183,7 +287,35 @@
             </button>
         </form>
 
+        <div class="project">
+            {#each [{ kind: "new", key: "project.action.new" }, { kind: "open", key: "project.action.open" }] as entry (entry.kind)}
+                <button
+                    class="entry"
+                    class:active={asking === entry.kind}
+                    disabled={projectBusy}
+                    onclick={() => ask(entry.kind as "new" | "open")}
+                >
+                    {t(entry.key as MessageKey)}
+                </button>
+            {/each}
+            <button
+                class="entry"
+                onclick={handleSave}
+                disabled={projects.project === undefined || projectBusy}
+            >
+                {t("project.action.save")}
+            </button>
+        </div>
+
         <div class="actions">
+            {#if projects.project}
+                <span class="count"
+                    >{t("project.current", {
+                        name: projects.project.record.name,
+                    })}</span
+                >
+            {/if}
+
             <span class="count"
                 >{t("app.nodeCount", {
                     count: nodes.length,
@@ -211,6 +343,92 @@
             </button>
         </div>
     </header>
+
+    {#if asking}
+        <form class="field" onsubmit={handleProject}>
+            <input
+                type="text"
+                bind:value={field}
+                placeholder={t(asking === "new"
+                    ? "project.field.name"
+                    : "project.field.path")}
+                aria-label={t(asking === "new"
+                    ? "project.field.name"
+                    : "project.field.path")}
+                spellcheck="false"
+                autocomplete="off"
+            />
+            <button type="submit" disabled={field.trim() === ""}
+                >{t("project.field.go")}</button
+            >
+        </form>
+    {/if}
+
+    {#if confirming !== undefined}
+        <!--
+            Opening replaces the atlas, and a canvas with something on it may be a drop nobody has
+            written down yet. This is the one place in the shell that asks a question rather than
+            reporting an answer, which is why it has two buttons instead of a dismissal.
+        -->
+        <div class="notice" role="alert">
+            <strong>{t("project.confirm.replace")}</strong>
+            <span class="detail">{confirming}</span>
+            <button
+                onclick={() => {
+                    const path = confirming;
+                    if (path !== undefined) void replaceWith(path);
+                }}>{t("project.confirm.yes")}</button
+            >
+            <button onclick={() => (confirming = undefined)}
+                >{t("project.confirm.no")}</button
+            >
+        </div>
+    {/if}
+
+    {#if projects.notice}
+        <div class="notice" role="alert">
+            <strong>{t(projects.notice.key)}</strong>
+            {#if projects.notice.detail}
+                <span class="detail">{projects.notice.detail}</span>
+            {/if}
+            <button
+                onclick={() => projects.dismiss()}
+                aria-label={t("notice.dismiss")}
+            >
+                ×
+            </button>
+        </div>
+    {/if}
+
+    {#if projects.refused.length > 0}
+        <!-- One row per image the server would not take, named: a save that dropped one of forty
+             has to say which, or the user is left counting. -->
+        <div class="notice" role="alert">
+            <strong
+                >{t("project.refused.title", {
+                    count: projects.refused.length,
+                })}</strong
+            >
+            <ul class="refused">
+                {#each projects.refused as refusal, index (index)}
+                    <li>
+                        <span class="name" title={refusal.name}
+                            >{refusal.name}</span
+                        >
+                        <span class="reason"
+                            >{t(projectFailureKey(refusal.code))}</span
+                        >
+                    </li>
+                {/each}
+            </ul>
+            <button
+                onclick={() => projects.dismiss()}
+                aria-label={t("notice.dismiss")}
+            >
+                ×
+            </button>
+        </div>
+    {/if}
 
     {#if importError}
         <!--
@@ -361,6 +579,89 @@
     .clear:disabled {
         opacity: 0.45;
         cursor: not-allowed;
+    }
+
+    .project {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .entry {
+        padding: 4px 10px;
+        font-size: 12px;
+        background: var(--surface-2);
+        border: 1px solid var(--border);
+        border-radius: 7px;
+        cursor: pointer;
+    }
+
+    .entry.active {
+        background: var(--accent-soft);
+        border-color: var(--accent);
+        color: var(--accent);
+    }
+
+    .entry:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+    }
+
+    .field {
+        display: flex;
+        gap: 8px;
+        padding: 8px 16px;
+        background: var(--surface);
+        border-bottom: 1px solid var(--border);
+        flex: none;
+    }
+
+    .field input {
+        flex: 1;
+        padding: 5px 9px;
+        font-size: 13px;
+        font-family: inherit;
+        color: var(--text);
+        background: var(--surface-2);
+        border: 1px solid var(--border);
+        border-radius: 7px;
+    }
+
+    .field button {
+        padding: 5px 12px;
+        font-size: 12px;
+        background: var(--surface-2);
+        border: 1px solid var(--border);
+        border-radius: 7px;
+        cursor: pointer;
+    }
+
+    .field button:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+    }
+
+    .refused {
+        margin: 4px 0 0;
+        padding: 0;
+        list-style: none;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        max-height: 30vh;
+        overflow: auto;
+    }
+
+    .refused li {
+        display: flex;
+        gap: 8px;
+        justify-content: space-between;
+    }
+
+    .refused .name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
 
     .body {

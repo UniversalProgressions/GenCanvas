@@ -48,6 +48,11 @@
     }): void {
         stage?.showProject(graph);
     }
+
+    /** Where the viewport is looking. Forwarded for the same reason the two above are. */
+    export function viewport(): ProjectViewport {
+        return stage?.viewport() ?? { x: 0, y: 0, zoom: 1 };
+    }
 </script>
 
 <!--

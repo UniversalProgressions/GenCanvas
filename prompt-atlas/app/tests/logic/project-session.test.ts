@@ -145,6 +145,8 @@ describe('the project session', () => {
         expect(graph?.nodes).toHaveLength(1);
         expect(graph?.nodes[0]?.position).toEqual({ x: 5, y: 6 });
         expect(graph?.edges).toEqual([]);
+        // Where to look is part of what a project remembers, so it comes back with the graph.
+        expect(graph?.viewport).toEqual({ x: 0, y: 0, zoom: 1 });
     });
 
     test('an open that is refused says why, and opens nothing', async () => {
