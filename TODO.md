@@ -151,6 +151,21 @@ after it moved down by one.
       carries its own `root`, so this works without a server list), and a path field for
       saving somewhere other than the default root.
 
+## Running the toolbox
+
+Decided 2026-10-03, and not part of the mainline below because it is not persistence: in
+production **every tool runs from the workspace root, in one process**. That is cheap because every
+backend is Elysia — a root server imports each tool's prefix-free `routes`, mounts them all, and
+serves one segment per tool from one port. Nothing in a tool changes to be composed, because a
+tool's segment comes from its own `NAMESPACE` and its app's client already points at it.
+
+What is **not** decided is what is served at `/`: where each tool's built front end is found from
+(today nothing is served at all — development goes through Vite's dev server and the `/api` proxy),
+and what the root URL is once several tools share a port. And **testing never composes**: each tool
+keeps its own way to start, and no lane boots a neighbour, because a test that needed the others
+running would be a test of the toolbox rather than of the tool. The reasoning is in
+`docs/api-wiring.md`, which is where the next tool's author will look.
+
 ## Known gaps in how the app talks to the server
 
 Found while writing `docs/api-wiring.md`, which carries the reasoning. None of these blocks

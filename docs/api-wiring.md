@@ -330,6 +330,27 @@ Worth deciding on purpose, because the reflex is to add one:
 - **A `health` route.** A failed call already says the backend is not there.
 - **The bytes behind `<img>`.** A cover is a URL, not a call.
 
+## Running the tools together
+
+The shape above is per tool — one app, one server, one segment — and composing them is meant to
+stay this cheap, because **every tool's backend is Elysia**. A root `server.ts` can import each
+tool's prefix-free `routes`, mount them all, and serve `/api/atlas` and `/api/<next tool>` from one
+process on one port. Nothing in a tool changes to be composed: its segment comes from its own
+`NAMESPACE`, and its app's client already points at that segment, so the same build works standing
+alone and standing beside its neighbours.
+
+Two things are **not decided**, and both are about what is served at `/`:
+
+- **Where each tool's built front end is found.** A composing server has to be told, somehow — one
+  output folder per tool, or a single build that emits into one place. Today nothing is served:
+  development goes through Vite's dev server with the `/api` proxy, and a built app is served by
+  nothing at all.
+- **What the root URL is** once several tools share a port. A landing page, or one tool at `/`.
+
+**Testing never composes.** Each tool keeps a way to start on its own, and no test lane boots a
+neighbour: a tool's tests that needed the others running would be tests of the toolbox, which is a
+different thing from a test of the tool — and a slower, flakier one.
+
 ## Checklist for a new tool
 
 1. Three packages under the workspace: `shared`, `server`, `app`. `shared` gets the types
