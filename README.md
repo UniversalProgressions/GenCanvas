@@ -52,7 +52,8 @@ owns the SQLite file and assembles `.atlas.json`; there is no document JSON colu
 
 - Fabric.js page layout: pages, rectangular panels, images, panel layers and text/bubbles;
   drag/resize a panel, double-click or use **编辑分格** to open the Studio.
-- Panel Studio: dark modal per-panel editor (flat editing + shared read-only composited preview) with panel-internal layers:
+- Panel Studio: dark modal per-panel editor (flat editing + shared read-only composited preview); page
+  preview rasterizes through the same renderer with panel-internal layers:
   - base image, paint/model raster layers, text and speech bubbles;
   - Krita-like brush toolbar and layer stack; raster brush/eraser with size/color/opacity/hardness, tone/speed-line layers, reference layers, groups/masks, layer opacity/blend modes and undo/redo;
   - text/bubbles are visible on the page but excluded from the model input by default
