@@ -1413,6 +1413,23 @@
                         <div class="mb-2 text-[10px] uppercase tracking-wider text-white/40">
                             {activeLayer.name}
                         </div>
+                        {#if activeLayer.kind === 'group'}
+                            <label class="field">
+                                组混合
+                                <select
+                                    value={activeLayer.blendMode ?? 'source-over'}
+                                    onchange={(event) =>
+                                        patchActive({
+                                            blendMode: (event.target as HTMLSelectElement)
+                                                .value as MangaPanelLayer['blendMode'],
+                                        })}
+                                >
+                                    {#each ['source-over', 'multiply', 'screen', 'overlay', 'darken', 'lighten'] as mode (mode)}
+                                        <option value={mode}>{mode}</option>
+                                    {/each}
+                                </select>
+                            </label>
+                        {/if}
                         {#if activeLayer.kind !== 'group'}
                             <label class="field">
                                 组

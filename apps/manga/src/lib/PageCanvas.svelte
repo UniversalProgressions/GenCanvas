@@ -11,8 +11,6 @@
     } from 'fabric'
     import type { ApiClient } from '@sdtoolbox/web-common'
     import {
-        effectiveLayerOpacity,
-        layerVisible,
         type MangaPage,
         type MangaPanel,
         type MangaPanelLayer,
@@ -145,12 +143,7 @@
             }
         }
 
-        for (const layer of panel.layers ?? []) {
-            if (!layerVisible(panel.layers ?? [], layer)) continue
-            if (layer.kind === 'group') continue
-            const object = await makeLayer(layer, panel.layers ?? [], panel)
-            if (object) objects.push(object)
-        }
+        objects.push(...(await makeLayerTree(panel.layers ?? [], null, panel)))
 
         objects.push(
             new Rect({
@@ -229,6 +222,38 @@
         }
     }
 
+    async function makeLayerTree(
+        layers: MangaPanelLayer[],
+        parentId: string | null,
+        panel: MangaPanel,
+    ): Promise<FabricObject[]> {
+        const objects: FabricObject[] = []
+        for (const layer of layers) {
+            if ((layer.groupId ?? null) !== parentId || !layer.visible) continue
+            if (layer.kind === 'group') {
+                const children = await makeLayerTree(layers, layer.id, panel)
+                if (children.length > 0) {
+                    objects.push(
+                        new Group(children, {
+                            left: 0,
+                            top: 0,
+                            originX: 'left',
+                            originY: 'top',
+                            opacity: layer.opacity,
+                            globalCompositeOperation: layer.blendMode ?? 'source-over',
+                            selectable: false,
+                            evented: false,
+                        }),
+                    )
+                }
+            } else {
+                const object = await makeLayer(layer, layers, panel)
+                if (object) objects.push(object)
+            }
+        }
+        return objects
+    }
+
     async function makeLayer(
         layer: MangaPanelLayer,
         layers: MangaPanelLayer[],
@@ -256,7 +281,7 @@
                     const image = new FabricImage(canvas, {
                         left: layer.x,
                         top: layer.y,
-                        opacity: effectiveLayerOpacity(layers, layer),
+                        opacity: layer.opacity,
                         globalCompositeOperation: layer.blendMode ?? 'source-over',
                         selectable: false,
                         evented: false,
@@ -269,7 +294,7 @@
                 image.set({
                     left: layer.x,
                     top: layer.y,
-                    opacity: effectiveLayerOpacity(layers, layer),
+                    opacity: layer.opacity,
                     globalCompositeOperation: layer.blendMode ?? 'source-over',
                     selectable: false,
                     evented: false,
@@ -296,7 +321,7 @@
                     ? { stroke: layer.strokeColor ?? '#111111', strokeWidth: layer.strokeWidth as number }
                     : {}),
                 textAlign: layer.align ?? 'left',
-                opacity: effectiveLayerOpacity(layers, layer),
+                opacity: layer.opacity,
                 globalCompositeOperation: layer.blendMode ?? 'source-over',
                 selectable: false,
                 evented: false,
@@ -345,7 +370,7 @@
             const group = new Group([box, tail, text], {
                 left: layer.x,
                 top: layer.y,
-                opacity: effectiveLayerOpacity(layers, layer),
+                opacity: layer.opacity,
                 globalCompositeOperation: layer.blendMode ?? 'source-over',
                 selectable: false,
                 evented: false,

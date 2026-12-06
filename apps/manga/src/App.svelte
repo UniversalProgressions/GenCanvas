@@ -329,6 +329,101 @@
         pageDirty = true
     }
 
+    async function drawLayerLocal(
+        context: CanvasRenderingContext2D,
+        layer: MangaPanelLayer,
+    ): Promise<void> {
+        if (layer.kind === 'group' || layer.kind === 'reference') return
+        context.save()
+        context.globalAlpha = layer.opacity
+        context.globalCompositeOperation = layer.blendMode ?? 'source-over'
+        if ((layer.kind === 'paint' || layer.kind === 'model') && layer.assetHash) {
+            const image = await loadLayerImage(layer)
+            if (image) {
+                context.drawImage(image, layer.x, layer.y, layer.width, layer.height)
+            }
+        } else if (layer.kind === 'text' || layer.kind === 'bubble') {
+            if (layer.maskHash) {
+                await drawMaskedTextLayer(context, layer, layer.x, layer.y)
+            } else {
+                if (layer.kind === 'bubble') {
+                    context.fillStyle = layer.background ?? '#ffffff'
+                    context.strokeStyle = layer.borderColor ?? '#111111'
+                    context.lineWidth = layer.borderWidth ?? 2
+                    const radius = layer.cornerRadius ?? 24
+                    context.beginPath()
+                    context.roundRect(layer.x, layer.y, layer.width, layer.height, radius)
+                    context.fill()
+                    context.stroke()
+                    context.beginPath()
+                    const tailX = layer.x + layer.width * 0.3 + (layer.tailX ?? 0)
+                    const tailY = layer.y + layer.height + (layer.tailY ?? 28)
+                    context.moveTo(tailX, layer.y + layer.height)
+                    context.lineTo(tailX + layer.width * 0.08, tailY)
+                    context.lineTo(tailX + layer.width * 0.18, layer.y + layer.height)
+                    context.closePath()
+                    context.fill()
+                    context.stroke()
+                }
+                drawLayerText(context, layer, layer.x, layer.y)
+            }
+        }
+        context.restore()
+    }
+
+    async function drawLayerTree(
+        context: CanvasRenderingContext2D,
+        layers: MangaPanelLayer[],
+        parentId: string | null,
+    ): Promise<void> {
+        for (const layer of layers) {
+            if ((layer.groupId ?? null) !== parentId) continue
+            if (layer.kind === 'group') {
+                if (!layer.visible) continue
+                const canvas = document.createElement('canvas')
+                canvas.width = context.canvas.width
+                canvas.height = context.canvas.height
+                const groupContext = canvas.getContext('2d')
+                if (!groupContext) continue
+                await drawLayerTree(groupContext, layers, layer.id)
+                context.save()
+                context.globalAlpha = layer.opacity
+                context.globalCompositeOperation = layer.blendMode ?? 'source-over'
+                context.drawImage(canvas, 0, 0)
+                context.restore()
+            } else if (layer.visible) {
+                await drawLayerLocal(context, layer)
+            }
+        }
+    }
+
+    async function renderPanel(panel: MangaPanel): Promise<HTMLCanvasElement> {
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.max(1, Math.round(panel.width))
+        canvas.height = Math.max(1, Math.round(panel.height))
+        const context = canvas.getContext('2d')
+        if (!context) return canvas
+        if (panel.imageHash) {
+            const image = await loadImage(api.assetUrl(panel.imageHash))
+            if (image) {
+                const scale =
+                    Math.max(panel.width / image.width, panel.height / image.height) *
+                    panel.imageScale
+                const width = image.width * scale
+                const height = image.height * scale
+                context.drawImage(
+                    image,
+                    panel.width / 2 + panel.imageX - width / 2,
+                    panel.height / 2 + panel.imageY - height / 2,
+                    width,
+                    height,
+                )
+            }
+        }
+        await drawLayerTree(context, panel.layers ?? [], null)
+        return canvas
+    }
+
     async function renderPage(target: MangaPage): Promise<Blob | undefined> {
         const canvas = document.createElement('canvas')
         canvas.width = Math.round(target.width)
@@ -339,65 +434,8 @@
         context.fillRect(0, 0, canvas.width, canvas.height)
 
         for (const panel of target.panels) {
-            context.save()
-            context.beginPath()
-            context.rect(panel.x, panel.y, panel.width, panel.height)
-            context.clip()
-            if (panel.imageHash) {
-                const image = await loadImage(api.assetUrl(panel.imageHash))
-                if (image) {
-                    const scale =
-                        Math.max(panel.width / image.width, panel.height / image.height) *
-                        panel.imageScale
-                    const width = image.width * scale
-                    const height = image.height * scale
-                    const cx = panel.x + panel.width / 2 + panel.imageX
-                    const cy = panel.y + panel.height / 2 + panel.imageY
-                    context.drawImage(image, cx - width / 2, cy - height / 2, width, height)
-                }
-            }
-            for (const layer of panel.layers ?? []) {
-                if (!layerVisible(panel.layers ?? [], layer)) continue
-                if (layer.kind === 'group' || layer.kind === 'reference') continue
-                context.globalAlpha = effectiveLayerOpacity(panel.layers ?? [], layer)
-                context.globalCompositeOperation = layer.blendMode ?? 'source-over'
-                const layerX = panel.x + layer.x
-                const layerY = panel.y + layer.y
-                if ((layer.kind === 'paint' || layer.kind === 'model') && layer.assetHash) {
-                    const image = await loadLayerImage(layer)
-                    if (image) {
-                        context.drawImage(image, layerX, layerY, layer.width, layer.height)
-                    }
-                } else if (layer.kind === 'text' || layer.kind === 'bubble') {
-                    if (layer.maskHash) {
-                        await drawMaskedTextLayer(context, layer, layerX, layerY)
-                    } else {
-                        if (layer.kind === 'bubble') {
-                            context.fillStyle = layer.background ?? '#ffffff'
-                            context.strokeStyle = layer.borderColor ?? '#111111'
-                            context.lineWidth = layer.borderWidth ?? 2
-                            const radius = layer.cornerRadius ?? 24
-                            context.beginPath()
-                            context.roundRect(layerX, layerY, layer.width, layer.height, radius)
-                            context.fill()
-                            context.stroke()
-                            context.beginPath()
-                            const tailX = layerX + layer.width * 0.3 + (layer.tailX ?? 0)
-                            const tailY = layerY + layer.height + (layer.tailY ?? 28)
-                            context.moveTo(tailX, layerY + layer.height)
-                            context.lineTo(tailX + layer.width * 0.08, tailY)
-                            context.lineTo(tailX + layer.width * 0.18, layerY + layer.height)
-                            context.closePath()
-                            context.fill()
-                            context.stroke()
-                        }
-                        drawLayerText(context, layer, layerX, layerY)
-                    }
-                }
-                context.globalAlpha = 1
-                context.globalCompositeOperation = 'source-over'
-            }
-            context.restore()
+            const panelCanvas = await renderPanel(panel)
+            context.drawImage(panelCanvas, panel.x, panel.y)
             context.strokeStyle = '#1c1b22'
             context.lineWidth = 4
             context.strokeRect(panel.x, panel.y, panel.width, panel.height)
