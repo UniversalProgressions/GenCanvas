@@ -26,6 +26,7 @@ export const MANGA_BUBBLE_STYLES = [
   'spiky',
 ] as const
 export type MangaBubbleStyle = (typeof MANGA_BUBBLE_STYLES)[number]
+export type MangaBubbleTail = 'triangle' | 'none'
 
 export const MANGA_IMAGE_FILTERS = [
   'none',
@@ -76,6 +77,7 @@ export interface MangaPanelLayer {
   align?: 'left' | 'center' | 'right' | undefined
   writingMode?: MangaWritingMode | undefined
   bubbleStyle?: MangaBubbleStyle | undefined
+  tailStyle?: MangaBubbleTail | undefined
   background?: string | undefined
   borderColor?: string | undefined
   borderWidth?: number | undefined
@@ -207,6 +209,12 @@ function imageFilter(value: unknown, field: string): MangaImageFilter {
   throw new Malformed(`${field} is not an image filter`)
 }
 
+function bubbleTail(value: unknown, field: string): MangaBubbleTail {
+  if (value === undefined || value === null) return 'triangle'
+  if (value === 'triangle' || value === 'none') return value
+  throw new Malformed(`${field} is not a bubble tail style`)
+}
+
 function bubbleStyle(value: unknown, field: string): MangaBubbleStyle {
   if (value === undefined || value === null) return 'rounded'
   if (typeof value === 'string' && (MANGA_BUBBLE_STYLES as readonly string[]).includes(value)) {
@@ -296,6 +304,7 @@ function parseLayer(value: unknown, field: string): MangaPanelLayer {
     align: isText ? alignment(layer.align, `${field}.align`) : undefined,
     writingMode: isText ? writingMode(layer.writingMode, `${field}.writingMode`) : undefined,
     bubbleStyle: kind === 'bubble' ? bubbleStyle(layer.bubbleStyle, `${field}.bubbleStyle`) : undefined,
+    tailStyle: kind === 'bubble' ? bubbleTail(layer.tailStyle, `${field}.tailStyle`) : undefined,
     background: kind === 'bubble' ? optionalText(layer.background, `${field}.background`, '#ffffff') : undefined,
     borderColor: kind === 'bubble' ? optionalText(layer.borderColor, `${field}.borderColor`, '#111111') : undefined,
     borderWidth: kind === 'bubble' ? Math.max(0, finite(layer.borderWidth, `${field}.borderWidth`, 2)) : undefined,

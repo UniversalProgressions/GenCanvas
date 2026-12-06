@@ -1,0 +1,1 @@
+ALTER TABLE `manga_panel_layers` ADD `tail_style` text DEFAULT 'triangle' NOT NULL;

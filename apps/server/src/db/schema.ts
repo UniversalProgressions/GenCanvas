@@ -256,6 +256,7 @@ export const mangaPanelLayers = sqliteTable(
     align: text('align'),
     writingMode: text('writing_mode').notNull().default('horizontal'),
     bubbleStyle: text('bubble_style').notNull().default('rounded'),
+    tailStyle: text('tail_style').notNull().default('triangle'),
     background: text('background'),
     borderColor: text('border_color'),
     borderWidth: real('border_width'),

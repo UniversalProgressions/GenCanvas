@@ -95,6 +95,74 @@
     let strokeRedo: StrokeEntry[] = []
 
     const aligns = ['left', 'center', 'right'] as const
+    const bubblePresets = [
+        {
+            label: '对白',
+            patch: {
+                bubbleStyle: 'rounded' as const,
+                background: '#ffffff',
+                borderColor: '#111111',
+                borderWidth: 2,
+                tailStyle: 'triangle' as const,
+                opacity: 1,
+            },
+        },
+        {
+            label: '喊叫',
+            patch: {
+                bubbleStyle: 'spiky' as const,
+                background: '#ffffff',
+                borderColor: '#111111',
+                borderWidth: 3,
+                tailStyle: 'triangle' as const,
+                opacity: 1,
+            },
+        },
+        {
+            label: '低语',
+            patch: {
+                bubbleStyle: 'rounded' as const,
+                background: '#f8f8f8',
+                borderColor: '#555555',
+                borderWidth: 1,
+                tailStyle: 'triangle' as const,
+                opacity: 0.85,
+            },
+        },
+        {
+            label: '思考',
+            patch: {
+                bubbleStyle: 'thought' as const,
+                background: '#ffffff',
+                borderColor: '#111111',
+                borderWidth: 1,
+                tailStyle: 'triangle' as const,
+                opacity: 1,
+            },
+        },
+        {
+            label: '旁白',
+            patch: {
+                bubbleStyle: 'rectangle' as const,
+                background: '#fffbe6',
+                borderColor: '#8a7a55',
+                borderWidth: 1,
+                tailStyle: 'none' as const,
+                opacity: 1,
+            },
+        },
+        {
+            label: '说明框',
+            patch: {
+                bubbleStyle: 'rectangle' as const,
+                background: '#ffffff',
+                borderColor: '#111111',
+                borderWidth: 2,
+                tailStyle: 'none' as const,
+                opacity: 0.95,
+            },
+        },
+    ]
 
     const activeLayer = $derived(layers.find((layer) => layer.id === activeLayerId))
     let collapsedGroups = $state<string[]>([])
@@ -542,7 +610,10 @@
                     ry: layer.height / 2,
                 }),
             ]
-            return { body, tail: [new Path(bubbleTailPath(layer), common)] }
+            return {
+            body,
+            tail: layer.tailStyle === 'none' ? [] : [new Path(bubbleTailPath(layer), common)],
+        }
         }
         if (style === 'spiky') {
             const cx = layer.width / 2
@@ -583,7 +654,9 @@
             }
             const tail =
                 style === 'thought'
-                    ? [0, 1, 2].map(
+                    ? layer.tailStyle === 'none'
+                        ? []
+                        : [0, 1, 2].map(
                           (index) =>
                               new Circle({
                                   ...common,
@@ -606,7 +679,10 @@
                 ry: style === 'rectangle' ? 0 : (layer.cornerRadius ?? 24),
             }),
         ]
-        return { body, tail: [new Path(bubbleTailPath(layer), common)] }
+        return {
+            body,
+            tail: layer.tailStyle === 'none' ? [] : [new Path(bubbleTailPath(layer), common)],
+        }
     }
 
     function bubbleTailPath(layer: MangaPanelLayer): string {
@@ -2047,6 +2123,30 @@
                                     </label>
                                 {/if}
                             </div>
+                            {#if activeLayer.kind === 'bubble'}
+                                <label class="field">
+                                    尾巴
+                                    <select
+                                        value={activeLayer.tailStyle ?? 'triangle'}
+                                        onchange={(event) =>
+                                            patchActive({
+                                                tailStyle: (event.target as HTMLSelectElement)
+                                                    .value as MangaPanelLayer['tailStyle'],
+                                            })}
+                                    >
+                                        <option value="triangle">显示</option>
+                                        <option value="none">隐藏</option>
+                                    </select>
+                                </label>
+                                <div class="mb-2 flex flex-wrap gap-1">
+                                    {#each bubblePresets as preset (preset.label)}
+                                        <button
+                                            class="mini"
+                                            onclick={() => patchActive(preset.patch)}
+                                        >{preset.label}</button>
+                                    {/each}
+                                </div>
+                            {/if}
                             <div class="mb-2 flex gap-1">
                                 {#each aligns as align (align)}
                                     <button

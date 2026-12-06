@@ -280,16 +280,18 @@ export function drawBubble(
     }
 
     if (style === 'thought') {
-        for (let index = 0; index < 3; index += 1) {
-            const radius = 12 - index * 2
-            const cx = x + width * 0.34 - index * 18
-            const cy = y + height + 20 + index * 20
-            context.beginPath()
-            context.arc(cx, cy, radius, 0, Math.PI * 2)
-            context.fill()
-            context.stroke()
+        if (layer.tailStyle !== 'none') {
+            for (let index = 0; index < 3; index += 1) {
+                const radius = 12 - index * 2
+                const cx = x + width * 0.34 - index * 18
+                const cy = y + height + 20 + index * 20
+                context.beginPath()
+                context.arc(cx, cy, radius, 0, Math.PI * 2)
+                context.fill()
+                context.stroke()
+            }
         }
-    } else if (style !== 'rectangle' || true) {
+    } else if (layer.tailStyle !== 'none') {
         const tailX = x + width * 0.3 + (layer.tailX ?? 0)
         const tailY = y + height + (layer.tailY ?? 28)
         context.beginPath()
