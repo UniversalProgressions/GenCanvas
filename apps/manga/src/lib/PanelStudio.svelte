@@ -94,6 +94,43 @@
 
     const activeLayer = $derived(layers.find((layer) => layer.id === activeLayerId))
     const groups = $derived(layers.filter((layer) => layer.kind === 'group'))
+    const displayLayers = $derived.by(() => {
+        const visiting = new Set<string>()
+        const rows: { layer: MangaPanelLayer; depth: number }[] = []
+        const childrenOf = (groupId: string | null | undefined) =>
+            layers.filter((layer) =>
+                groupId ? layer.groupId === groupId : layer.groupId === null || layer.groupId === undefined,
+            )
+        const visit = (layer: MangaPanelLayer, depth: number): void => {
+            if (visiting.has(layer.id)) return
+            visiting.add(layer.id)
+            rows.push({ layer, depth })
+            if (layer.kind === 'group') {
+                for (const child of childrenOf(layer.id)) visit(child, depth + 1)
+                visiting.delete(layer.id)
+            }
+        }
+        for (const root of childrenOf(null)) visit(root, 0)
+        return rows.reverse()
+    })
+    function descendants(groupId: string): Set<string> {
+        const found = new Set<string>()
+        const walk = (id: string): void => {
+            for (const layer of layers) {
+                if (layer.groupId === id && !found.has(layer.id)) {
+                    found.add(layer.id)
+                    walk(layer.id)
+                }
+            }
+        }
+        walk(groupId)
+        return found
+    }
+    const availableGroups = $derived.by(() => {
+        if (!activeLayer) return groups
+        const blocked = descendants(activeLayer.id)
+        return groups.filter((group) => group.id !== activeLayer.id && !blocked.has(group.id))
+    })
     const canPaint = $derived(
         activeLayer !== undefined && (activeLayer.kind === 'paint' || activeLayer.kind === 'model'),
     )
@@ -1177,10 +1214,10 @@
                         <span class="flex-1">底图</span>
                         <span class="text-[10px] text-white/35">锁定</span>
                     </div>
-                    {#each [...layers].reverse() as layer (layer.id)}
+                    {#each displayLayers as { layer, depth } (layer.id)}
                         <div
                             class={`layer-row ${activeLayerId === layer.id ? 'active' : ''}`}
-                            style={`padding-left:${layer.groupId ? '18px' : '8px'}`}
+                            style={`padding-left:${8 + depth * 14}px`}
                             onclick={() => selectLayer(layer.id)}
                             ondblclick={(event) => {
                                 if (layer.kind === 'text' || layer.kind === 'bubble') {
@@ -1293,7 +1330,7 @@
                                         })}
                                 >
                                     <option value="">根层</option>
-                                    {#each groups.filter((group) => group.id !== activeLayer.id) as group (group.id)}
+                                    {#each availableGroups as group (group.id)}
                                         <option value={group.id}>{group.name}</option>
                                     {/each}
                                 </select>

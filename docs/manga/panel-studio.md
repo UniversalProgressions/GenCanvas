@@ -132,6 +132,12 @@ Krita-like, but M2-small:
 - undo/redo;
 - mask mode (for model repaint).
 
+Reference layers upload through the shared asset store, render in the page preview and Studio, and are
+excluded from export and model input. Groups are one or more nested `groupId` parents; visibility and
+opacity are inherited, the layer list is shown as a tree, and the group picker excludes the active
+layer's own descendants to prevent cycles. Masks currently apply to paint/model/reference image
+layers; text/bubble masks and true group-level blend compositing are future work.
+
 Brush strokes go onto the **active paint/model layer**. If the active layer is text/bubble, the
 brush is disabled until the user adds or selects a paint layer. Text and bubbles are added and
 edited through the layer panel, not painted by hand.
