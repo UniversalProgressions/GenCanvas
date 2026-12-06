@@ -172,8 +172,9 @@ asset-URL/direct-heavy-fetch are follow-ups. These are cleanup items, not blocke
       with export progress and Worker-based PDF assembly, fit/100% page views, page thumbnails/drag reorder, duplicate/delete page and panel, insert-after-current, page size
       presets, page layout templates, keyboard shortcuts, and a 100%-preview/export pixel regression test.
       Cold PDF optimization is frozen at ~3.3 s/20 pages; revisit only on 50+ pages, reported pain,
-      or a changed print/DPI requirement. Text now supports vertical writing and six bubble shapes. Remaining M3: richer brushes/effects,
-      auto-save, PWA/offline.
+      or a changed print/DPI requirement. Text now supports vertical writing and six bubble shapes. Rendering engine decision: Canvas 2D + Fabric, WebGL deferred (see
+      `../docs/manga/rendering-engine.md`). Remaining M3: richer brushes/effects, auto-save,
+      PWA/offline.
 - [x] `project_links` API + both UIs: a Manga project links Atlas experiments; Manga opens Atlas;
       Atlas shows “Used in” and opens Manga; Manga Styles searches Atlas annotations.
 - [x] Cross-tool capture: the Manga link panel can create a new Atlas exploration, link it, and

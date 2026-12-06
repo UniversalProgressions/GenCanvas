@@ -129,6 +129,9 @@ client, not a Manga zip.
 
 ## 7. M2 design decisions
 
+**Rendering engine:** Canvas 2D + Fabric.js, with a shared canvas renderer for preview/export. WebGL
+is not a replacement; see [rendering-engine.md](rendering-engine.md).
+
 - **Canvas engine: Fabric.js.** It is the upstream choice, and it covers the combination M2 needs:
   Textbox/groups/selection/transform, image objects, PencilBrush/Eraser and `toDataURL` export.
   Both the **page layout** and the **Panel Studio** are Fabric now.
