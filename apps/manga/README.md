@@ -36,7 +36,8 @@ The test starts an isolated SQLite server (`3107`) and Vite (`5187`); it does no
 
 ## Cross-tool URL
 
-The Manga link manager and Styles panel open Atlas projects with a URL such as
+The Manga link manager can create/link/open Atlas projects and the Styles panel opens Atlas nodes
+with a URL such as
 `http://127.0.0.1:5173/?project=<id>&node=<nodeId>`. Override the Atlas origin with:
 
 ```bash

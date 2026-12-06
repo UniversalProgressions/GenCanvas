@@ -68,6 +68,25 @@
         return `${base}/?project=${encodeURIComponent(projectId)}`
     }
 
+    async function createAtlas(): Promise<void> {
+        const name = prompt('新 Atlas 探索名称 / New Atlas exploration', `${project.name} exploration`)
+        if (name === null || name.trim().length === 0 || busy) return
+        busy = true
+        error = ''
+        try {
+            const created = await api.createProject({ kind: 'atlas', name: name.trim() })
+            links = await api.saveProjectLinks(project.id, [
+                ...links.map((link) => ({ targetProjectId: link.targetProjectId, label: link.label })),
+                { targetProjectId: created.id, label: 'Created from Manga' },
+            ])
+            atlasProjects = [...atlasProjects, created]
+        } catch (cause) {
+            error = cause instanceof Error ? cause.message : String(cause)
+        } finally {
+            busy = false
+        }
+    }
+
     async function remove(id: string): Promise<void> {
         if (busy) return
         busy = true
@@ -154,6 +173,7 @@
                 onclick={add}
                 disabled={!targetId || busy}
             >关联</button>
+            <button class="toolbar" onclick={createAtlas} disabled={busy}>+ 新建 Atlas</button>
         </div>
     </div>
 </div>
