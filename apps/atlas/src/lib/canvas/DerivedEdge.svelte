@@ -1,5 +1,10 @@
 <script lang="ts">
-    import { BaseEdge, getBezierPath, useNodesData } from "@xyflow/svelte";
+    import {
+        BaseEdge,
+        EdgeReconnectAnchor,
+        getBezierPath,
+        useStore,
+    } from "@xyflow/svelte";
     import type { EdgeProps } from "@xyflow/svelte";
     import { compareParams } from "../../domain";
     import {
@@ -29,24 +34,22 @@
      * Read the connected nodes straight from the store rather than storing a copy
      * of the diff on the edge: the label can then never disagree with the nodes.
      *
-     * The ids are captured once, which is correct here because an edge's endpoints
-     * are fixed: Svelte Flow only mutates them if you opt into
-     * `EdgeReconnectAnchor`, which this canvas does not use.
+     * Look the endpoints up through the store rather than capturing `useNodesData`
+     * once: reconnecting an edge changes its source/target and the label must follow.
      */
-    // svelte-ignore state_referenced_locally
-    const from = useNodesData<AtlasNode>(source);
-    // svelte-ignore state_referenced_locally
-    const to = useNodesData<AtlasNode>(target);
+    const store = useStore<AtlasNode>();
+    const from = $derived(store.nodes.find((node) => node.id === source));
+    const to = $derived(store.nodes.find((node) => node.id === target));
 
     const comparison = $derived(
         compareParams(
-            from.current?.data.batch.params,
-            to.current?.data.batch.params,
+            from?.data.batch.params,
+            to?.data.batch.params,
         ),
     );
 
     /** The step that *arrived* at a turning point is the jump worth following. */
-    const intoPivot = $derived(to.current?.data.pivot === true);
+    const intoPivot = $derived(to?.data.pivot === true);
 
     const [path, labelX, labelY] = $derived(
         getBezierPath({
@@ -107,6 +110,19 @@
 </script>
 
 <BaseEdge {id} {path} markerEnd={arrowMarkerUrl(selected)} style={stroke} />
+
+{#if selected}
+    <EdgeReconnectAnchor
+        type="source"
+        position={{ x: sourceX, y: sourceY }}
+        size={14}
+    />
+    <EdgeReconnectAnchor
+        type="target"
+        position={{ x: targetX, y: targetY }}
+        size={14}
+    />
+{/if}
 
 <!--
   Drawn as SVG rather than HTML on purpose. The two HTML options both failed

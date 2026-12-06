@@ -23,3 +23,15 @@ export function canConnect(
         (edge) => edge.source === source && edge.target === target,
     );
 }
+
+/** A reconnect must obey the same graph rules, ignoring the edge being moved. */
+export function canReconnect(
+    next: Pick<AtlasEdge, "id" | "source" | "target">,
+    edges: readonly AtlasEdge[],
+): boolean {
+    return canConnect(
+        next.source,
+        next.target,
+        edges.filter((edge) => edge.id !== next.id),
+    );
+}

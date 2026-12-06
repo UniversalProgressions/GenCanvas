@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { canConnect } from '../../src/lib/canvas/connections';
+import { canConnect, canReconnect } from '../../src/lib/canvas/connections';
 import { EDGE_TYPE_DERIVED, type AtlasEdge } from '../../src/lib/canvas/types';
 
 /**
@@ -71,5 +71,27 @@ describe('canConnect', () => {
     // 16 ordered pairs: 2 already recorded, 4 self-connections, 10 new steps.
     expect(answers.filter(Boolean)).toHaveLength(10);
     expect(answers.filter((answer) => !answer)).toHaveLength(6);
+  });
+});
+
+describe('canReconnect', () => {
+  test('moves an edge to a new target while ignoring itself', () => {
+    const edges = [edge('a', 'b'), edge('b', 'c')];
+    expect(canReconnect({ ...edge('a', 'b'), target: 'c' }, edges)).toBe(true);
+  });
+
+  test('refuses a reconnect that would duplicate another pair', () => {
+    const edges = [edge('a', 'b'), edge('a', 'c')];
+    expect(canReconnect({ ...edge('a', 'b'), target: 'c' }, edges)).toBe(false);
+  });
+
+  test('refuses a reconnect that makes a node point at itself', () => {
+    const edges = [edge('a', 'b')];
+    expect(canReconnect({ ...edge('a', 'b'), target: 'a' }, edges)).toBe(false);
+  });
+
+  test('allows reversing an edge when that direction is free', () => {
+    const edges = [edge('a', 'b')];
+    expect(canReconnect({ ...edge('a', 'b'), source: 'b', target: 'a' }, edges)).toBe(true);
   });
 });

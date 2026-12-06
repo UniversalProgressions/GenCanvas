@@ -17,7 +17,7 @@
     } from "../../domain";
     import { t } from "../i18n/index.svelte";
     import ArrowMarkers from "./ArrowMarkers.svelte";
-    import { canConnect } from "./connections";
+    import { canConnect, canReconnect } from "./connections";
     import DerivedEdge from "./DerivedEdge.svelte";
     import GenerationNode from "./GenerationNode.svelte";
     import { ingestFiles, seenHashes } from "./ingest";
@@ -373,6 +373,11 @@
         };
     }
 
+    function handleBeforeReconnect(next: AtlasEdge): AtlasEdge | false {
+        if (!canReconnect(next, edges)) return false;
+        return { ...next, type: EDGE_TYPE_DERIVED };
+    }
+
     /**
      * Selection comes from Svelte Flow rather than being tracked separately, so
      * the sidebar and the graph highlight can never disagree about what is
@@ -428,6 +433,7 @@
            controls included — to light colours on a dark theme. */
         colorMode="system"
         onbeforeconnect={handleBeforeConnect}
+        onbeforereconnect={handleBeforeReconnect}
         onselectionchange={handleSelectionChange}
         ondelete={handleDelete}
         /* React Flow's prop is `deleteKeyCode`; here it is `deleteKey`, and the

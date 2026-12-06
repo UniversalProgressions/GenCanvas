@@ -43,6 +43,8 @@ owns the SQLite file and assembles `.atlas.json`; there is no document JSON colu
   annotations are preserved in snapshots and reattach when a node returns.
 - **Styles search**: free text + exact tags AND, facets, per-project counts, open a result's project
   and node.
+- **Edges**: draw a note/diff edge between nodes; select an edge to reveal source/target reconnect
+  anchors. Reconnecting keeps the same guard as creating an edge (no self-links or duplicate pairs).
 - **Vocabulary**: merged Danbooru + e621 CSV import; tags, aliases, categories, source and provenance.
 - **Legacy**: read-only FSA import of an old `.atlas.json` folder; zip export with document,
   annotations and assets.

@@ -17,6 +17,9 @@ FSA survives only for importing legacy Atlas projects and exporting.
 
 ## Where things stand
 
+- **Atlas edge reconnect is in (2026-12-06):** selecting an edge shows source/target anchors; a
+  reconnect runs through the same `canConnect` guard (`canReconnect` ignores the moved edge) and the
+  derived label follows the new endpoints.
 - **Cross-tool browser E2E is in (2026-12-06):** `bun run cross-tool:test` starts the server plus
   both Vite apps. It covers Atlas annotation creation, Styles search/open, the Manga link panel and
   the Manga → Atlas → Manga round-trip, plus full UI lifecycles: Atlas create → drop image → save →
@@ -298,8 +301,6 @@ migration:
 
 - **Atlas undo/redo.** Still a graph-editing problem; the hard part is what undoing a node delete
   means for its object URLs and now for a detached annotation. Manga history is M2, not this.
-- **Reconnecting an edge's endpoints.** `EdgeReconnectAnchor` is still off; turning it on is a prop
-  plus the same guard the delete path has.
 - **Merging nodes, or adding images to an existing node.** Still a question about what a node means
   before it is a code question.
 - **Search and filtering for large graphs.** The style search is a separate surface; filtering the
