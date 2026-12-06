@@ -1,6 +1,6 @@
 # Manga: the document, M1 editor, and the road to M2
 
-**Status: M1 and the M2 Fabric page layout + Panel Studio core implemented 2026-12-06, including inline CJK text and a browser smoke test; Stage A polygon panels, the Stage B vertex editor, the Stage C straight-line knife split, M3 server autosave, the first typography slice and parameterized screentone/speed-line effects landed 2026-12-06; the richer brush engine, more effects, the rest of advanced typography and PWA/offline remain.** M0 (project kind + placeholder) shipped with Phase 1b.
+**Status: M1 and the M2 Fabric page layout + Panel Studio core implemented 2026-12-06, including inline CJK text and a browser smoke test; Stage A polygon panels, the Stage B vertex editor, the Stage C straight-line knife split, M3 server autosave, the first typography slice, parameterized screentone/speed-line effects and a brush stabilizer landed 2026-12-06; pressure/texture brushes, more effects, the rest of advanced typography and PWA/offline remain.** M0 (project kind + placeholder) shipped with Phase 1b.
 This document records the Manga document model and the M1 editor so the next step does not have to
 reverse-engineer either.
 
@@ -152,6 +152,9 @@ and the other deferred geometry work are listed in
   midpoint (add) handles on the selected panel, with edge/page/grid snapping. Each completed drag,
   insert or delete is one document commit, so page history/autosave stay per-edit rather than
   per-pointer. The Studio keeps painting the full panel rectangle; the outline is a page-render clip.
+- **Brush stabilizer.** The Studio brush is a `PencilBrush` subclass that damps each pointer sample
+  toward the previous one (0–0.9); it applies to brush, eraser and model mask. See
+  [brushes.md](brushes.md). Pressure/tilt/texture remain.
 - **Effects first slice.** The Studio's 效果 panel parameterizes screentone dot lattices and radial
   speed lines (spacing/size/angle, count/inner radius/spread/width), generated as normal paint
   layers. See [patterns.md](patterns.md). The richer brush engine (pressure, texture, stabilizer)

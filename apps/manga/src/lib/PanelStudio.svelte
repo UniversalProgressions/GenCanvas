@@ -9,6 +9,7 @@
         Group,
         Path,
         PencilBrush,
+        Point,
         Polygon,
         Rect,
         Textbox,
@@ -24,6 +25,7 @@
     } from '@sdtoolbox/shared'
     import { filterImageSource, renderPanelToCanvas, verticalText } from './render-panel'
     import { drawSpeedLines, drawTonePattern } from './patterns'
+    import { stabilizePoint } from './brush'
     import {
         deleteStudioDraft,
         loadStudioDraft,
@@ -58,6 +60,7 @@
     let brushColor = $state('#111111')
     let brushOpacity = $state(1)
     let brushHardness = $state(0.8)
+    let brushStabilizer = $state(0.35)
     let effectPanelOpen = $state(false)
     let toneSpacing = $state(16)
     let toneDotSize = $state(2.4)
@@ -265,6 +268,25 @@
         if (bubblePreview && fabric) fabric.remove(bubblePreview)
         bubblePreview = undefined
         if (fabric) fabric.requestRenderAll()
+    }
+
+    class StabilizedBrush extends PencilBrush {
+        stabilizer = 0
+
+        override _addPoint(point: Point): boolean {
+            const previous = this._points[this._points.length - 1]
+            if (!previous) return super._addPoint(point)
+            const smoothed = stabilizePoint(previous, point, this.stabilizer)
+            return super._addPoint(new Point(smoothed.x, smoothed.y))
+        }
+    }
+
+    function createFreeDrawingBrush(color: string): StabilizedBrush {
+        const brush = new StabilizedBrush(fabric!)
+        brush.width = brushSize
+        brush.color = color
+        brush.stabilizer = brushStabilizer
+        return brush
     }
 
     onMount(() => {
@@ -1426,10 +1448,7 @@
         eraser = false
         fabric.isDrawingMode = maskMode || (brushOn && canPaint)
         if (maskMode) {
-            const brush = new PencilBrush(fabric)
-            brush.width = brushSize
-            brush.color = '#ff3b30'
-            fabric.freeDrawingBrush = brush
+            fabric.freeDrawingBrush = createFreeDrawingBrush('#ff3b30')
         }
     }
 
@@ -1593,10 +1612,7 @@
         }
         fabric.isDrawingMode = brushOn && canPaint
         if (brushOn && canPaint) {
-            const brush = new PencilBrush(fabric)
-            brush.width = brushSize
-            brush.color = brushColor
-            fabric.freeDrawingBrush = brush
+            fabric.freeDrawingBrush = createFreeDrawingBrush(brushColor)
         }
     }
 
@@ -1607,10 +1623,7 @@
         maskMode = false
         fabric.isDrawingMode = eraser
         if (eraser) {
-            const brush = new PencilBrush(fabric)
-            brush.width = brushSize
-            brush.color = '#000000'
-            fabric.freeDrawingBrush = brush
+            fabric.freeDrawingBrush = createFreeDrawingBrush('#000000')
         }
     }
 
@@ -1618,6 +1631,9 @@
         if (!fabric?.freeDrawingBrush) return
         fabric.freeDrawingBrush.width = brushSize
         fabric.freeDrawingBrush.color = brushColor
+        if (fabric.freeDrawingBrush instanceof StabilizedBrush) {
+            fabric.freeDrawingBrush.stabilizer = brushStabilizer
+        }
     }
 
     async function exportPaintLayer(layer: MangaPanelLayer): Promise<MangaPanelLayer> {
@@ -1805,6 +1821,19 @@
                     value={brushHardness}
                     oninput={(event) => {
                         brushHardness = Number((event.target as HTMLInputElement).value)
+                    }}
+                />
+                <span class="tool-label">稳定</span>
+                <input
+                    class="range"
+                    type="range"
+                    min="0"
+                    max="0.9"
+                    step="0.05"
+                    value={brushStabilizer}
+                    oninput={(event) => {
+                        brushStabilizer = Number((event.target as HTMLInputElement).value)
+                        updateBrush()
                     }}
                 />
                 <input

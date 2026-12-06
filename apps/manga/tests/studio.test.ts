@@ -1748,3 +1748,26 @@ test('Panel Studio creates a screentone paint layer', async () => {
     expect(created).toBeTruthy()
     expect(created?.assetHash).toBeTruthy()
 }, 60_000)
+
+test('brush stabilizer damps pointer movement and clamps at the maximum', async () => {
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'networkidle' })
+    const result = await page.evaluate(async () => {
+        const { stabilizePoint } = await import('/src/lib/brush.ts')
+        const previous = { x: 0, y: 0 }
+        const next = { x: 10, y: 20 }
+        return {
+            none: stabilizePoint(previous, next, 0),
+            half: stabilizePoint(previous, next, 0.5),
+            maximum: stabilizePoint(previous, next, 0.9),
+            clamped: stabilizePoint(previous, next, 2),
+            negative: stabilizePoint(previous, next, -1),
+        }
+    })
+    expect(result.none).toEqual({ x: 10, y: 20 })
+    expect(result.half).toEqual({ x: 5, y: 10 })
+    expect(result.maximum.x).toBeCloseTo(1, 6)
+    expect(result.maximum.y).toBeCloseTo(2, 6)
+    expect(result.clamped.x).toBeCloseTo(result.maximum.x, 6)
+    expect(result.clamped.y).toBeCloseTo(result.maximum.y, 6)
+    expect(result.negative).toEqual(result.none)
+}, 30_000)

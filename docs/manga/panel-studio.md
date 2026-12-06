@@ -133,7 +133,8 @@ the stack. Unknown keys are dropped. `points` is optional at both versions: old 
 Krita-like, but M2-small:
 
 - brush / eraser (raster paint layer; eraser uses `destination-out`);
-- size, color, opacity, hardness (soft shadow edge);
+- size, color, opacity, hardness (soft shadow edge), and a 0–0.9 stabilizer that damps pointer
+  samples for brush, eraser and model mask;
 - one-click tone dots and speed-line raster layers, plus an **效果** panel for dot spacing/size/angle
   and line count/inner radius/spread/width (see [patterns.md](patterns.md));
 - reference layers (upload, opacity, shown in the editor, excluded from export/model input);

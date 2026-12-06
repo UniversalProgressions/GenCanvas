@@ -10,9 +10,9 @@ document; they share the platform underneath.
 > per-panel editor with panel-internal paint/model/text/bubble layers, raster brush/eraser,
 > dirty-exit prompt, inline CJK text editing, polygon panels with a vertex editor and straight-line
 > knife split, two-layer autosave, CJK-aware text layout, parameterized screentone/speed-line
-> effects, PNG/CBZ/PDF export, automated browser coverage including full lifecycle E2E, and a Forge
-> Classic img2img proxy. The richer brush engine, font embedding/shadow/auto-fit, vertical
-> punctuation and PWA/offline remain.
+> effects, a stabilized brush, PNG/CBZ/PDF export, automated browser coverage including full
+> lifecycle E2E, and a Forge Classic img2img proxy. Pressure/texture brushes, font
+> embedding/shadow/auto-fit, vertical punctuation and PWA/offline remain.
 >
 > Design: [`structure.md`](docs/platform/structure.md) · [`central-storage.md`](prompt-atlas/docs/central-storage.md) ·
 > [`backups.md`](docs/platform/backups.md) · [`style-annotations.md`](prompt-atlas/docs/style-annotations.md) ·
@@ -60,9 +60,9 @@ owns the SQLite file and assembles `.atlas.json`; there is no document JSON colu
   预览支持适应/100%，并 rasterizes through the same renderer with panel-internal layers:
   - base image with pan/zoom, rotation, horizontal/vertical flip, source crop and monochrome/filter presets (warm/cool/contrast/soft/threshold/posterize/invert/duotone);
   - paint/model raster layers, text and speech bubbles;
-  - Krita-like brush toolbar and layer stack; raster brush/eraser with size/color/opacity/hardness,
-  parameterized screentone/speed-line layers, reference layers, groups/masks, layer opacity/blend
-  modes and undo/redo;
+  - Krita-like brush toolbar and layer stack; raster brush/eraser with size/color/opacity/hardness
+  and a 0–0.9 stabilizer, parameterized screentone/speed-line layers, reference layers,
+  groups/masks, layer opacity/blend modes and undo/redo;
   - text/bubbles support horizontal/vertical writing, several bubble shapes, presets, optional tails
   and a freehand custom outline with live preview; they are visible on the page but excluded from the model input by default
     (`includeInModel` opt-in);
