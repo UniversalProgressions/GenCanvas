@@ -78,3 +78,11 @@ function. Browser tests cover:
 - more outline variants/per-layer effects beyond the existing stroke and shadow;
 - optional bundled font faces/licensing presets (uploaded fonts already embed);
 - a true text-based PDF (selectable/searchable) would be a separate export mode.
+
+## Next verification (deferred to next weekend)
+
+- Upload a real, licensed CJK TTF/OTF in the Studio and check full-font editing, page/export
+  rendering, save/reopen, and fallback when the font asset is missing.
+- Measure the first save with a 10–20 MB font: subsetting runs synchronously under the project lock,
+  so if it is noticeable, move it behind a queue or an explicit "prepare font subset" action.
+- Compare the full font and woff2 subset sizes; the full font is intentionally retained for editing.
