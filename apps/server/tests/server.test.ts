@@ -417,6 +417,7 @@ describe('platform + atlas', () => {
                   letterSpacing: 2,
                   color: '#111111',
                   align: 'left',
+                  writingMode: 'vertical',
                   strokeColor: '#ffffff',
                   strokeWidth: 2,
                 },
@@ -456,6 +457,7 @@ describe('platform + atlas', () => {
     expect(savedBody.document.pages[0]?.panels[0]?.layers?.[2]?.includeInModel).toBe(false)
     expect(savedBody.document.pages[0]?.panels[0]?.layers?.[2]?.fontWeight).toBe(700)
     expect(savedBody.document.pages[0]?.panels[0]?.layers?.[2]?.lineHeight).toBe(1.5)
+    expect(savedBody.document.pages[0]?.panels[0]?.layers?.[2]?.writingMode).toBe('vertical')
     expect(savedBody.document.pages[0]?.panels[0]?.layers?.[2]?.blendMode).toBe('multiply')
     expect(savedBody.document.pages[0]?.panels[0]?.layers?.[2]?.groupId).toBe('layer-group-1')
     expect(savedBody.document.pages[0]?.panels[0]?.layers?.[1]?.maskHash).toBe(assetHash)

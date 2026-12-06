@@ -50,6 +50,13 @@
       "when": 1796545075887,
       "tag": "0006_aberrant_grey_gargoyle",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796550401912,
+      "tag": "0007_messy_shaman",
+      "breakpoints": true
     }
   ]
 }

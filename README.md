@@ -56,7 +56,7 @@ owns the SQLite file and assembles `.atlas.json`; there is no document JSON colu
   预览支持适应/100%，并 rasterizes through the same renderer with panel-internal layers:
   - base image, paint/model raster layers, text and speech bubbles;
   - Krita-like brush toolbar and layer stack; raster brush/eraser with size/color/opacity/hardness, tone/speed-line layers, reference layers, groups/masks, layer opacity/blend modes and undo/redo;
-  - text/bubbles are visible on the page but excluded from the model input by default
+  - text/bubbles support horizontal/vertical writing and several bubble shapes; they are visible on the page but excluded from the model input by default
     (`includeInModel` opt-in);
   - dirty-exit prompt with **保存并退出 / 不保存退出**;
   - model paint: paint a mask with prompt/negative/denoise/steps/CFG, send the panel composite + mask to the server, which forwards to

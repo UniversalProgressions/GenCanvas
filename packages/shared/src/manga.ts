@@ -14,6 +14,19 @@ export const MANGA_BLEND_MODES = [
 
 export type MangaBlendMode = (typeof MANGA_BLEND_MODES)[number]
 
+export const MANGA_WRITING_MODES = ['horizontal', 'vertical'] as const
+export type MangaWritingMode = (typeof MANGA_WRITING_MODES)[number]
+
+export const MANGA_BUBBLE_STYLES = [
+  'rounded',
+  'rectangle',
+  'ellipse',
+  'cloud',
+  'thought',
+  'spiky',
+] as const
+export type MangaBubbleStyle = (typeof MANGA_BUBBLE_STYLES)[number]
+
 /** One layer inside a panel, above its implicit base image. */
 export interface MangaPanelLayer {
   id: string
@@ -46,6 +59,8 @@ export interface MangaPanelLayer {
   letterSpacing?: number | undefined
   color?: string | undefined
   align?: 'left' | 'center' | 'right' | undefined
+  writingMode?: MangaWritingMode | undefined
+  bubbleStyle?: MangaBubbleStyle | undefined
   background?: string | undefined
   borderColor?: string | undefined
   borderWidth?: number | undefined
@@ -152,6 +167,20 @@ function maybeImageHash(value: unknown, field: string): string | null {
   return text(value, field)
 }
 
+function writingMode(value: unknown, field: string): MangaWritingMode {
+  if (value === undefined || value === null) return 'horizontal'
+  if (value === 'horizontal' || value === 'vertical') return value
+  throw new Malformed(`${field} is not a writing mode`)
+}
+
+function bubbleStyle(value: unknown, field: string): MangaBubbleStyle {
+  if (value === undefined || value === null) return 'rounded'
+  if (typeof value === 'string' && (MANGA_BUBBLE_STYLES as readonly string[]).includes(value)) {
+    return value as MangaBubbleStyle
+  }
+  throw new Malformed(`${field} is not a bubble style`)
+}
+
 function blendMode(value: unknown, field: string): MangaBlendMode {
   if (value === undefined || value === null) return 'source-over'
   if (typeof value === 'string' && (MANGA_BLEND_MODES as readonly string[]).includes(value)) {
@@ -231,6 +260,8 @@ function parseLayer(value: unknown, field: string): MangaPanelLayer {
         : undefined,
     color: isText ? optionalText(layer.color, `${field}.color`, '#111111') : undefined,
     align: isText ? alignment(layer.align, `${field}.align`) : undefined,
+    writingMode: isText ? writingMode(layer.writingMode, `${field}.writingMode`) : undefined,
+    bubbleStyle: kind === 'bubble' ? bubbleStyle(layer.bubbleStyle, `${field}.bubbleStyle`) : undefined,
     background: kind === 'bubble' ? optionalText(layer.background, `${field}.background`, '#ffffff') : undefined,
     borderColor: kind === 'bubble' ? optionalText(layer.borderColor, `${field}.borderColor`, '#111111') : undefined,
     borderWidth: kind === 'bubble' ? Math.max(0, finite(layer.borderWidth, `${field}.borderWidth`, 2)) : undefined,

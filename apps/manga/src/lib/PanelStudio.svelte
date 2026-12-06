@@ -2,11 +2,14 @@
     import { onMount, tick } from 'svelte'
     import {
         Canvas,
+        Circle,
+        Ellipse,
         FabricImage,
         FabricText,
         Group,
         Path,
         PencilBrush,
+        Polygon,
         Rect,
         Textbox,
         type FabricObject,
@@ -19,7 +22,7 @@
         type MangaPanelLayer,
         type MangaLayerKind,
     } from '@sdtoolbox/shared'
-    import { renderPanelToCanvas } from './render-panel'
+    import { renderPanelToCanvas, verticalText } from './render-panel'
 
     let {
         projectId,
@@ -252,7 +255,7 @@
             const layer = layers.find((entry) => entry.id === layerId)
             if (!layer || (layer.kind !== 'text' && layer.kind !== 'bubble')) continue
             const textbox = objects.find((object) => object instanceof Textbox) as Textbox | undefined
-            if (textbox) layer.text = textbox.text
+            if (textbox && layer.writingMode !== 'vertical') layer.text = textbox.text
         }
     }
 
@@ -490,6 +493,100 @@
         }
     }
 
+    function bubbleShapes(layer: MangaPanelLayer): {
+        body: FabricObject[]
+        tail: FabricObject[]
+    } {
+        const style = layer.bubbleStyle ?? 'rounded'
+        const fill = layer.background ?? '#ffffff'
+        const stroke = layer.borderColor ?? '#111111'
+        const strokeWidth = layer.borderWidth ?? 2
+        const common = { fill, stroke, strokeWidth, originX: 'left' as const, originY: 'top' as const }
+        if (style === 'ellipse') {
+            const body = [
+                new Ellipse({
+                    ...common,
+                    left: 0,
+                    top: 0,
+                    width: layer.width,
+                    height: layer.height,
+                    rx: layer.width / 2,
+                    ry: layer.height / 2,
+                }),
+            ]
+            return { body, tail: [new Path(bubbleTailPath(layer), common)] }
+        }
+        if (style === 'spiky') {
+            const cx = layer.width / 2
+            const cy = layer.height / 2
+            const points = Array.from({ length: 20 }, (_, index) => {
+                const angle = (index / 20) * Math.PI * 2
+                const radius = index % 2 === 0 ? 0.52 : 0.42
+                return {
+                    x: cx + Math.cos(angle) * layer.width * radius,
+                    y: cy + Math.sin(angle) * layer.height * radius,
+                }
+            })
+            return {
+                body: [new Polygon(points, { ...common, left: 0, top: 0 })],
+                tail: [new Path(bubbleTailPath(layer), common)],
+            }
+        }
+        if (style === 'cloud' || style === 'thought') {
+            const lobes = style === 'cloud' ? 9 : 7
+            const body: FabricObject[] = []
+            for (let index = 0; index < lobes; index += 1) {
+                const angle = (index / lobes) * Math.PI * 2
+                const px = layer.width / 2 + Math.cos(angle) * layer.width * 0.33
+                const py = layer.height / 2 + Math.sin(angle) * layer.height * 0.3
+                const rx = layer.width * (style === 'cloud' ? 0.19 : 0.16)
+                const ry = layer.height * (style === 'cloud' ? 0.2 : 0.17)
+                body.push(
+                    new Ellipse({
+                        ...common,
+                        left: px - rx,
+                        top: py - ry,
+                        width: rx * 2,
+                        height: ry * 2,
+                        rx,
+                        ry,
+                    }),
+                )
+            }
+            const tail =
+                style === 'thought'
+                    ? [0, 1, 2].map(
+                          (index) =>
+                              new Circle({
+                                  ...common,
+                                  left: layer.width * 0.34 - index * 18 - (12 - index * 2),
+                                  top: layer.height + 20 + index * 20 - (12 - index * 2),
+                                  radius: 12 - index * 2,
+                              }),
+                      )
+                    : [new Path(bubbleTailPath(layer), common)]
+            return { body, tail }
+        }
+        const body = [
+            new Rect({
+                ...common,
+                left: 0,
+                top: 0,
+                width: layer.width,
+                height: layer.height,
+                rx: style === 'rectangle' ? 0 : (layer.cornerRadius ?? 24),
+                ry: style === 'rectangle' ? 0 : (layer.cornerRadius ?? 24),
+            }),
+        ]
+        return { body, tail: [new Path(bubbleTailPath(layer), common)] }
+    }
+
+    function bubbleTailPath(layer: MangaPanelLayer): string {
+        const tailX = layer.width * 0.3 + (layer.tailX ?? 0)
+        const tailY = layer.height + (layer.tailY ?? 28)
+        return `M ${tailX} ${layer.height} L ${tailX + layer.width * 0.08} ${tailY} L ${tailX + layer.width * 0.18} ${layer.height} Z`
+    }
+
     async function makeLayerObject(layer: MangaPanelLayer): Promise<FabricObject | undefined> {
         if (layer.kind === 'group') return undefined
         if (layer.kind === 'paint' || layer.kind === 'model') {
@@ -527,10 +624,14 @@
         }
 
         if (layer.kind === 'text') {
-            const text = new Textbox(layer.text ?? '', {
-                ...(activeLayerStyle(layer) as object),
-                editable: false,
-            } as never)
+            const text = new Textbox(
+                layer.writingMode === 'vertical' ? verticalText(layer.text ?? '') : (layer.text ?? ''),
+                {
+                    ...(activeLayerStyle(layer) as object),
+                    textAlign: layer.writingMode === 'vertical' ? 'center' : (layer.align ?? 'left'),
+                    editable: false,
+                } as never,
+            )
             text.set('layerId', layer.id)
             text.on('changed', () => {
                 layer.text = text.text
@@ -541,39 +642,24 @@
         }
 
         if (layer.kind === 'bubble') {
-            const box = new Rect({
-                width: layer.width,
-                height: layer.height,
-                rx: layer.cornerRadius ?? 24,
-                ry: layer.cornerRadius ?? 24,
-                fill: layer.background ?? '#ffffff',
-                stroke: layer.borderColor ?? '#111111',
-                strokeWidth: layer.borderWidth ?? 2,
-                originX: 'left',
-                originY: 'top',
-            })
-            const text = new Textbox(layer.text ?? '', {
-                left: 16,
-                top: 16,
-                width: Math.max(1, layer.width - 32),
-                fontFamily: 'sans-serif',
-                fontSize: 28,
-                fill: '#111111',
-                textAlign: 'center',
-                originX: 'left',
-                originY: 'top',
-            })
-            const tailX = layer.width * 0.3 + (layer.tailX ?? 0)
-            const tailY = layer.height + (layer.tailY ?? 28)
-            const tail = new Path(
-                `M ${tailX} ${layer.height} L ${tailX + layer.width * 0.08} ${tailY} L ${tailX + layer.width * 0.18} ${layer.height} Z`,
+            const { body, tail } = bubbleShapes(layer)
+            const text = new Textbox(
+                layer.writingMode === 'vertical' ? verticalText(layer.text ?? '') : (layer.text ?? ''),
                 {
-                    fill: layer.background ?? '#ffffff',
-                    stroke: layer.borderColor ?? '#111111',
-                    strokeWidth: layer.borderWidth ?? 2,
+                    left: 16,
+                    top: 16,
+                    width: Math.max(1, layer.width - 32),
+                    fontFamily: layer.fontFamily ?? 'sans-serif',
+                    fontWeight: layer.fontWeight ?? 400,
+                    fontSize: layer.fontSize ?? 28,
+                    lineHeight: layer.lineHeight ?? 1.2,
+                    fill: layer.color ?? '#111111',
+                    textAlign: 'center',
+                    originX: 'left',
+                    originY: 'top',
                 },
             )
-            const group = new Group([box, tail, text], activeLayerStyle(layer) as never)
+            const group = new Group([...body, ...tail, text], activeLayerStyle(layer) as never)
             group.set('layerId', layer.id)
             await applyTextMask(group, layer)
             return group
@@ -1897,6 +1983,42 @@
                                     </label>
                                 </div>
                             {/if}
+                            <div class="grid grid-cols-2 gap-2">
+                                <label class="field">
+                                    方向
+                                    <select
+                                        value={activeLayer.writingMode ?? 'horizontal'}
+                                        onchange={(event) =>
+                                            patchActive({
+                                                writingMode: (event.target as HTMLSelectElement)
+                                                    .value as MangaPanelLayer['writingMode'],
+                                            })}
+                                    >
+                                        <option value="horizontal">横排</option>
+                                        <option value="vertical">竖排</option>
+                                    </select>
+                                </label>
+                                {#if activeLayer.kind === 'bubble'}
+                                    <label class="field">
+                                        气泡
+                                        <select
+                                            value={activeLayer.bubbleStyle ?? 'rounded'}
+                                            onchange={(event) =>
+                                                patchActive({
+                                                    bubbleStyle: (event.target as HTMLSelectElement)
+                                                        .value as MangaPanelLayer['bubbleStyle'],
+                                                })}
+                                        >
+                                            <option value="rounded">圆角</option>
+                                            <option value="rectangle">矩形</option>
+                                            <option value="ellipse">椭圆</option>
+                                            <option value="cloud">云朵</option>
+                                            <option value="thought">思考</option>
+                                            <option value="spiky">尖刺</option>
+                                        </select>
+                                    </label>
+                                {/if}
+                            </div>
                             <div class="mb-2 flex gap-1">
                                 {#each aligns as align (align)}
                                     <button

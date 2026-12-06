@@ -47,22 +47,7 @@ async function drawMaskedTextLayer(
     const local = canvas.getContext('2d')
     if (!local) return
     if (layer.kind === 'bubble') {
-        local.fillStyle = layer.background ?? '#ffffff'
-        local.strokeStyle = layer.borderColor ?? '#111111'
-        local.lineWidth = layer.borderWidth ?? 2
-        local.beginPath()
-        local.roundRect(0, 0, layer.width, layer.height, layer.cornerRadius ?? 24)
-        local.fill()
-        local.stroke()
-        const tailX = layer.width * 0.3 + (layer.tailX ?? 0)
-        const tailY = layer.height + (layer.tailY ?? 28)
-        local.beginPath()
-        local.moveTo(tailX, layer.height)
-        local.lineTo(tailX + layer.width * 0.08, tailY)
-        local.lineTo(tailX + layer.width * 0.18, layer.height)
-        local.closePath()
-        local.fill()
-        local.stroke()
+        drawBubble(local, layer, 0, 0)
         drawLayerText(local, layer, 0, 0)
     } else {
         drawLayerText(local, layer, 0, 0)
@@ -127,6 +112,10 @@ async function loadLayerImage(
     return canvas
 }
 
+export function verticalText(value: string): string {
+    return [...value.replaceAll('\n', '')].join('\n')
+}
+
 export function drawLayerText(
     context: CanvasRenderingContext2D,
     layer: MangaPanelLayer,
@@ -140,6 +129,31 @@ export function drawLayerText(
     context.fillStyle = layer.color ?? '#111111'
     context.font = `${layer.fontWeight ?? 400} ${size}px ${layer.fontFamily ?? 'sans-serif'}`
     context.textBaseline = 'top'
+    if (layer.writingMode === 'vertical') {
+        const glyphs = [...text.replaceAll('\n', '')]
+        const lineHeight = size * (layer.lineHeight ?? 1.2)
+        const perColumn = Math.max(1, Math.floor((layer.height - padding * 2) / lineHeight))
+        const columns = Math.max(1, Math.ceil(glyphs.length / perColumn))
+        const columnWidth = size * 1.15
+        context.textAlign = 'center'
+        glyphs.forEach((glyph, index) => {
+            const column = Math.floor(index / perColumn)
+            const row = index % perColumn
+            const cx =
+                x +
+                layer.width / 2 +
+                ((columns - 1) / 2) * columnWidth -
+                column * columnWidth
+            const cy = y + padding + row * lineHeight
+            if ((layer.strokeWidth ?? 0) > 0) {
+                context.strokeStyle = layer.strokeColor ?? '#111111'
+                context.lineWidth = layer.strokeWidth ?? 0
+                context.strokeText(glyph, cx, cy)
+            }
+            context.fillText(glyph, cx, cy)
+        })
+        return
+    }
     context.textAlign = layer.align ?? 'left'
     const maxWidth = Math.max(1, layer.width - padding * 2)
     const lines: string[] = []
@@ -174,6 +188,94 @@ export function drawLayerText(
     })
 }
 
+export function drawBubble(
+    context: CanvasRenderingContext2D,
+    layer: MangaPanelLayer,
+    x = 0,
+    y = 0,
+): void {
+    const style = layer.bubbleStyle ?? 'rounded'
+    const width = layer.width
+    const height = layer.height
+    const fill = layer.background ?? '#ffffff'
+    const stroke = layer.borderColor ?? '#111111'
+    const lineWidth = layer.borderWidth ?? 2
+    context.save()
+    context.fillStyle = fill
+    context.strokeStyle = stroke
+    context.lineWidth = lineWidth
+    if (style === 'ellipse') {
+        context.beginPath()
+        context.ellipse(x + width / 2, y + height / 2, width / 2, height / 2, 0, 0, Math.PI * 2)
+        context.fill()
+        context.stroke()
+    } else if (style === 'rectangle') {
+        context.beginPath()
+        context.rect(x, y, width, height)
+        context.fill()
+        context.stroke()
+    } else if (style === 'spiky') {
+        const cx = x + width / 2
+        const cy = y + height / 2
+        const points = 20
+        context.beginPath()
+        for (let index = 0; index < points; index += 1) {
+            const angle = (index / points) * Math.PI * 2
+            const radius = index % 2 === 0 ? 0.52 : 0.42
+            const px = cx + Math.cos(angle) * width * radius
+            const py = cy + Math.sin(angle) * height * radius
+            if (index === 0) context.moveTo(px, py)
+            else context.lineTo(px, py)
+        }
+        context.closePath()
+        context.fill()
+        context.stroke()
+    } else if (style === 'cloud' || style === 'thought') {
+        const cx = x + width / 2
+        const cy = y + height / 2
+        const lobes = style === 'cloud' ? 9 : 7
+        for (let index = 0; index < lobes; index += 1) {
+            const angle = (index / lobes) * Math.PI * 2
+            const px = cx + Math.cos(angle) * width * 0.33
+            const py = cy + Math.sin(angle) * height * 0.3
+            const radiusX = width * (style === 'cloud' ? 0.19 : 0.16)
+            const radiusY = height * (style === 'cloud' ? 0.2 : 0.17)
+            context.beginPath()
+            context.ellipse(px, py, radiusX, radiusY, 0, 0, Math.PI * 2)
+            context.fill()
+            context.stroke()
+        }
+    } else {
+        context.beginPath()
+        context.roundRect(x, y, width, height, layer.cornerRadius ?? 24)
+        context.fill()
+        context.stroke()
+    }
+
+    if (style === 'thought') {
+        for (let index = 0; index < 3; index += 1) {
+            const radius = 12 - index * 2
+            const cx = x + width * 0.34 - index * 18
+            const cy = y + height + 20 + index * 20
+            context.beginPath()
+            context.arc(cx, cy, radius, 0, Math.PI * 2)
+            context.fill()
+            context.stroke()
+        }
+    } else if (style !== 'rectangle' || true) {
+        const tailX = x + width * 0.3 + (layer.tailX ?? 0)
+        const tailY = y + height + (layer.tailY ?? 28)
+        context.beginPath()
+        context.moveTo(tailX, y + height)
+        context.lineTo(tailX + width * 0.08, tailY)
+        context.lineTo(tailX + width * 0.18, y + height)
+        context.closePath()
+        context.fill()
+        context.stroke()
+    }
+    context.restore()
+}
+
 async function drawLayerLocal(
     context: CanvasRenderingContext2D,
     layer: MangaPanelLayer,
@@ -192,25 +294,7 @@ async function drawLayerLocal(
         if (layer.maskHash) {
             await drawMaskedTextLayer(context, layer, layer.x, layer.y, options)
         } else {
-            if (layer.kind === 'bubble') {
-                context.fillStyle = layer.background ?? '#ffffff'
-                context.strokeStyle = layer.borderColor ?? '#111111'
-                context.lineWidth = layer.borderWidth ?? 2
-                const radius = layer.cornerRadius ?? 24
-                context.beginPath()
-                context.roundRect(layer.x, layer.y, layer.width, layer.height, radius)
-                context.fill()
-                context.stroke()
-                context.beginPath()
-                const tailX = layer.x + layer.width * 0.3 + (layer.tailX ?? 0)
-                const tailY = layer.y + layer.height + (layer.tailY ?? 28)
-                context.moveTo(tailX, layer.y + layer.height)
-                context.lineTo(tailX + layer.width * 0.08, tailY)
-                context.lineTo(tailX + layer.width * 0.18, layer.y + layer.height)
-                context.closePath()
-                context.fill()
-                context.stroke()
-            }
+            if (layer.kind === 'bubble') drawBubble(context, layer, layer.x, layer.y)
             drawLayerText(context, layer, layer.x, layer.y)
         }
     }
@@ -245,7 +329,13 @@ async function drawLayerTree(
             context.save()
             context.globalAlpha = layer.opacity
             context.globalCompositeOperation = layer.blendMode ?? 'source-over'
-            context.drawImage(canvas, 0, 0)
+            context.drawImage(
+                canvas,
+                0,
+                0,
+                canvas.width / (options.scale ?? 1),
+                canvas.height / (options.scale ?? 1),
+            )
             context.restore()
         } else if (layer.visible) {
             await drawLayerLocal(context, layer, options)

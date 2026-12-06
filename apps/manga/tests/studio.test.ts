@@ -167,6 +167,9 @@ test('Panel Studio edits, saves, rejects unsaved changes, and preserves the page
     await inline.waitFor()
     await inline.fill('中文 Panel Studio 测试')
     await inline.press('Control+Enter')
+    await page.getByLabel('方向').selectOption('vertical')
+    await page.getByRole('button', { name: '+ 泡' }).click()
+    await page.getByLabel('气泡').selectOption('cloud')
     const pixel = Buffer.from(
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
         'base64',
@@ -197,6 +200,8 @@ test('Panel Studio edits, saves, rejects unsaved changes, and preserves the page
     const layers = saved.document.pages[0]?.panels[0]?.layers ?? []
     expect(layers.some((layer) => layer.kind === 'paint' && layer.assetHash)).toBe(true)
     expect(layers.some((layer) => layer.kind === 'text' && layer.text?.includes('中文'))).toBe(true)
+    expect(layers.some((layer) => layer.kind === 'text' && layer.writingMode === 'vertical')).toBe(true)
+    expect(layers.some((layer) => layer.kind === 'bubble' && layer.bubbleStyle === 'cloud')).toBe(true)
     expect(layers.some((layer) => layer.kind === 'group')).toBe(true)
     expect(layers.some((layer) => layer.kind === 'reference')).toBe(true)
     expect(layers.some((layer) => layer.kind === 'reference' && layer.maskHash)).toBe(true)

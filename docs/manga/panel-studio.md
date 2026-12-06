@@ -65,6 +65,7 @@ manga_panel_layers
   x real, y real, width real, height real
   text text                         -- text/bubble only
   font_family text, font_size real, color text, align text
+  writing_mode text, bubble_style text
   background text, border_color text, border_width real, corner_radius real
   tail_x real, tail_y real
   created_at integer, updated_at integer
