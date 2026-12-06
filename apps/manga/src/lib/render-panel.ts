@@ -134,9 +134,63 @@ export function imageFilterCss(filter: MangaPanel['imageFilter']): string {
             return 'contrast(1.36) saturate(1.08)'
         case 'soft':
             return 'brightness(1.05) contrast(0.9) saturate(0.95)'
+        case 'threshold':
+        case 'posterize':
+        case 'invert':
+        case 'duotone':
+            return 'none'
         default:
             return 'none'
     }
+}
+
+export function filterImageSource(
+    image: HTMLImageElement,
+    filter: MangaPanel['imageFilter'],
+): CanvasImageSource {
+    const css = imageFilterCss(filter)
+    const pixel =
+        filter === 'threshold' || filter === 'posterize' || filter === 'invert' || filter === 'duotone'
+    if (css === 'none' && !pixel) return image
+    const canvas = document.createElement('canvas')
+    canvas.width = image.width
+    canvas.height = image.height
+    const context = canvas.getContext('2d', { willReadFrequently: pixel })
+    if (!context) return image
+    if (css !== 'none') context.filter = css
+    context.drawImage(image, 0, 0)
+    context.filter = 'none'
+    if (pixel) {
+        const data = context.getImageData(0, 0, canvas.width, canvas.height)
+        const pixels = data.data
+        for (let index = 0; index < pixels.length; index += 4) {
+            const red = pixels[index]!
+            const green = pixels[index + 1]!
+            const blue = pixels[index + 2]!
+            const luminance = 0.299 * red + 0.587 * green + 0.114 * blue
+            if (filter === 'threshold') {
+                const value = luminance > 128 ? 255 : 0
+                pixels[index] = value
+                pixels[index + 1] = value
+                pixels[index + 2] = value
+            } else if (filter === 'posterize') {
+                pixels[index] = Math.round(red / 85) * 85
+                pixels[index + 1] = Math.round(green / 85) * 85
+                pixels[index + 2] = Math.round(blue / 85) * 85
+            } else if (filter === 'invert') {
+                pixels[index] = 255 - red
+                pixels[index + 1] = 255 - green
+                pixels[index + 2] = 255 - blue
+            } else if (filter === 'duotone') {
+                const value = luminance > 128 ? 245 : 24
+                pixels[index] = value
+                pixels[index + 1] = Math.round(value * 0.35)
+                pixels[index + 2] = Math.round(value * 0.65)
+            }
+        }
+        context.putImageData(data, 0, 0)
+    }
+    return canvas
 }
 
 export function verticalText(value: string): string {
@@ -417,9 +471,9 @@ export async function renderPanelToCanvas(
             context.translate(panel.width / 2 + panel.imageX, panel.height / 2 + panel.imageY)
             context.rotate(((panel.imageRotation ?? 0) * Math.PI) / 180)
             context.scale(panel.imageFlipX ? -1 : 1, panel.imageFlipY ? -1 : 1)
-            context.filter = imageFilterCss(panel.imageFilter)
+            const filtered = filterImageSource(image, panel.imageFilter)
             context.drawImage(
-                image,
+                filtered,
                 sourceX,
                 sourceY,
                 sourceWidth,

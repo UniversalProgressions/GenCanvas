@@ -1287,6 +1287,10 @@
                             <option value="cool">冷色</option>
                             <option value="high-contrast">高对比</option>
                             <option value="soft">柔和</option>
+                            <option value="threshold">阈值</option>
+                            <option value="posterize">海报化</option>
+                            <option value="invert">反色</option>
+                            <option value="duotone">双色调</option>
                         </select>
                     </label>
                     <div class="mb-1 text-[10px] text-[#6b6375]">裁剪（%）</div>

@@ -45,6 +45,10 @@ export const MANGA_IMAGE_FILTERS = [
   'cool',
   'high-contrast',
   'soft',
+  'threshold',
+  'posterize',
+  'invert',
+  'duotone',
 ] as const
 export type MangaImageFilter = (typeof MANGA_IMAGE_FILTERS)[number]
 

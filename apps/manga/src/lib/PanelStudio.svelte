@@ -22,7 +22,7 @@
         type MangaPanelLayer,
         type MangaLayerKind,
     } from '@sdtoolbox/shared'
-    import { imageFilterCss, renderPanelToCanvas, verticalText } from './render-panel'
+    import { filterImageSource, renderPanelToCanvas, verticalText } from './render-panel'
     import {
         deleteStudioDraft,
         loadStudioDraft,
@@ -483,20 +483,8 @@
         if (!fabric || !panel.imageHash) return
         try {
             const natural = await loadCanvasImage(api.assetUrl(panel.imageHash))
-            const filter = imageFilterCss(panel.imageFilter)
-            let source: CanvasImageSource = natural
-            if (filter !== 'none') {
-                const canvas = document.createElement('canvas')
-                canvas.width = natural.width
-                canvas.height = natural.height
-                const context = canvas.getContext('2d')
-                if (context) {
-                    context.filter = filter
-                    context.drawImage(natural, 0, 0)
-                }
-                source = canvas
-            }
-            const image = new FabricImage(source, { crossOrigin: 'anonymous' })
+            const source = filterImageSource(natural, panel.imageFilter)
+            const image = new FabricImage(source as HTMLCanvasElement, { crossOrigin: 'anonymous' })
             const cropX = Math.max(0, Math.min(1, panel.imageCropX ?? 0))
             const cropY = Math.max(0, Math.min(1, panel.imageCropY ?? 0))
             const cropWidth = Math.max(0.01, Math.min(1 - cropX, panel.imageCropWidth ?? 1))
