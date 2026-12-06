@@ -1673,23 +1673,25 @@
         <div class="flex min-h-0 flex-1">
             <div class="min-w-0 flex-1 overflow-auto bg-[#e9e9ef] p-6">
                 {#if page}
-                    <PageCanvas
-                        {page}
-                        {api}
-                        selectedId={selectedId}
-                        zoomMode={pageZoom}
-                        {vertexMode}
-                        {knifeMode}
-                        onselect={(panelId) => (selectedId = panelId)}
-                        onopen={openStudio}
-                        onchange={changePanelGeometry}
-                        onpoints={updatePanelPoints}
-                        onvertexcancel={cancelVertexEdit}
-                        onvertexerror={(message) => (error = message)}
-                        onknife={applyKnifeSplit}
-                        onknifecancel={cancelKnifeSplit}
-                        onknifeerror={(message) => (error = message)}
-                    />
+                    {#key page.id}
+                        <PageCanvas
+                            {page}
+                            {api}
+                            selectedId={selectedId}
+                            zoomMode={pageZoom}
+                            {vertexMode}
+                            {knifeMode}
+                            onselect={(panelId) => (selectedId = panelId)}
+                            onopen={openStudio}
+                            onchange={changePanelGeometry}
+                            onpoints={updatePanelPoints}
+                            onvertexcancel={cancelVertexEdit}
+                            onvertexerror={(message) => (error = message)}
+                            onknife={applyKnifeSplit}
+                            onknifecancel={cancelKnifeSplit}
+                            onknifeerror={(message) => (error = message)}
+                        />
+                    {/key}
                 {:else}
                     <div class="flex h-full items-center justify-center text-center text-sm text-[#6b6375]">
                         <div>

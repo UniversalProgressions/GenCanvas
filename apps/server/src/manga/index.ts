@@ -13,6 +13,7 @@ import { withProjectLock } from '../backup/lock'
 import { AssetStore } from '../storage/assets'
 import { ForgeError } from '../forge/client'
 import { paintProviderFromEnv } from '../paint/provider'
+import { attachFontSubsets } from './fonts'
 
 const store = new AssetStore()
 
@@ -121,12 +122,13 @@ export const manga = new Elysia({ name: 'manga' })
   )
   .put(
     '/manga/projects/:id',
-    ({ body, params }) => {
+    async ({ body, params }) => {
       const parsed = parseMangaDocument(body.document)
       if (!parsed.ok) {
         throw new RepoError('VALIDATION_FAILED', `${parsed.code}: ${parsed.message}`)
       }
-      return withProjectLock(params.id, () => {
+      return withProjectLock(params.id, async () => {
+        await attachFontSubsets(params.id, parsed.document)
         if (!body.autosave) {
           try {
             snapshotProject(params.id)

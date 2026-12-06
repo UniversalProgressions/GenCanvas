@@ -37,6 +37,32 @@ function hasImageExtension(name: string): boolean {
   return /\.(png|jpe?g|webp)$/i.test(name)
 }
 
+function isFontMime(mime: string): boolean {
+  return (
+    mime === 'font/ttf' ||
+    mime === 'font/otf' ||
+    mime === 'font/woff' ||
+    mime === 'font/woff2' ||
+    mime === 'application/font-woff' ||
+    mime === 'application/x-font-ttf' ||
+    mime === 'application/x-font-otf'
+  )
+}
+
+function hasFontExtension(name: string): boolean {
+  return /\.(ttf|otf|woff2?)$/i.test(name)
+}
+
+function fontMimeForName(name: string): string {
+  return name.toLowerCase().endsWith('.woff2')
+    ? 'font/woff2'
+    : name.toLowerCase().endsWith('.woff')
+      ? 'font/woff'
+      : name.toLowerCase().endsWith('.otf')
+        ? 'font/otf'
+        : 'font/ttf'
+}
+
 export const platform = new Elysia({ name: 'platform' })
   .onError(({ error, set }) => {
     if (error instanceof RepoError) {
@@ -180,8 +206,16 @@ export const platform = new Elysia({ name: 'platform' })
       getProjectSummary(params.id)
       const file = body.file
       const name = file.name
-      if (!isImageMime(file.type) && !hasImageExtension(name)) {
-        throw new RepoError('UNSUPPORTED_ASSET', 'only PNG, JPEG and WebP images are accepted')
+      if (
+        !isImageMime(file.type) &&
+        !isFontMime(file.type) &&
+        !hasImageExtension(name) &&
+        !hasFontExtension(name)
+      ) {
+        throw new RepoError(
+          'UNSUPPORTED_ASSET',
+          'only PNG, JPEG, WebP images and TTF/OTF/WOFF/WOFF2 fonts are accepted',
+        )
       }
       if (file.size > 50 * 1024 * 1024) {
         throw new RepoError('ASSET_TOO_LARGE', 'asset exceeds 50 MB')
@@ -190,7 +224,7 @@ export const platform = new Elysia({ name: 'platform' })
       const bytes = new Uint8Array(await file.arrayBuffer())
       const hash = await hashBytes(bytes)
       const storageKey = store.write(hash, bytes)
-      const mime = file.type || 'image/png'
+      const mime = hasFontExtension(name) ? fontMimeForName(name) : file.type || 'image/png'
       upsertAsset({ hash, mime, size: bytes.byteLength, storageKey })
       const mtime = Number.isFinite(file.lastModified) ? file.lastModified : Date.now()
       linkProjectAsset({

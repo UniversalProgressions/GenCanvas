@@ -1,7 +1,8 @@
 # Manga typography
 
-**Status: CJK layout, auto-fit and text shadow implemented 2026-12-06.** Font embedding,
-vertical-writing punctuation refinement and exact Studio Textbox wrapping parity remain.
+**Status: CJK layout, auto-fit, text shadow, custom font embedding and save-time subsetting
+implemented 2026-12-06.** Vertical-writing punctuation refinement and exact Studio Textbox
+wrapping parity remain.
 
 ## What changed
 
@@ -28,6 +29,30 @@ renderer.
   slightly differently from the page/export renderer; the page and PNG/CBZ/PDF output use the shared
   layout.
 
+## Custom fonts and subsetting
+
+A text/bubble layer can carry a custom font:
+
+- `fontHash` — the uploaded full font asset (TTF/OTF/WOFF/WOFF2), with `fontName` for display;
+- `fontSubsetHash` — a derived woff2 containing only the glyphs currently used by text layers with
+  that font.
+
+The Studio loads the **full** font with `FontFace` so newly typed characters exist. Page/PNG/CBZ
+rendering loads the subset when present and falls back to the full font. On a Manga save, the server
+runs `subset-font` (HarfBuzz `hb-subset` WASM) over the document's glyph set, stores the woff2,
+links it to the project and writes `fontSubsetHash` back into the document. The full font remains on
+the layer, so later edits are not limited by an old subset. The subset cache is keyed by
+`fontHash + sorted glyphs`, so an unchanged autosave does not redo the work. Both the full font and
+the derived subset are linked to the project, so a backup keeps them; the trade-off is that this
+does **not** reduce the project's total stored bytes. It reduces the bytes the page/export renderer
+must load and leaves a glyph-complete font available for a future text-based PDF.
+
+`subset-font` is a **server-only** dependency: its `fontverter` front end expects a Node `Buffer`,
+and it loads `harfbuzz-subset.wasm` from the filesystem. Do not import it from the Manga browser app.
+
+The PDF exporter is still a full-page PNG embedder, so it has no PDF font objects. Subsetting here
+reduces the font bytes loaded/stored by the editor and page renderer; it is not a PDF text feature.
+
 ## Rules and tests
 
 `wrapTextLines(text, { maxWidth, letterSpacing, measure })` is pure except for the supplied measure
@@ -41,12 +66,15 @@ function. Browser tests cover:
 - horizontal and vertical auto-fit shrinking to the box and respecting the minimum;
 - rendered auto-fit text staying inside the layer, and a coloured shadow producing pixels;
 - `autoFit`/`minFontSize`/shadow fields surviving server save/reopen;
-- Studio checkbox state for auto-fit and shadow.
+- Studio checkbox state for auto-fit and shadow;
+- custom font upload, full-font persistence, and a server-generated woff2 subset served as
+  `font/woff2`.
 
 ## Remaining typography work
 
-- bundled font faces and licensing/loading;
 - vertical writing punctuation/rotation and line-break refinement;
 - Studio Textbox layout sharing the exact line-break rules (auto-fit already uses the shared size
   helpers, but Fabric still wraps the drawn lines);
-- more outline variants/per-layer effects beyond the existing stroke and shadow.
+- more outline variants/per-layer effects beyond the existing stroke and shadow;
+- optional bundled font faces/licensing presets (uploaded fonts already embed);
+- a true text-based PDF (selectable/searchable) would be a separate export mode.

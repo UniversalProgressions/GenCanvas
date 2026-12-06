@@ -6,6 +6,7 @@ import {
     type MangaPanelLayer,
 } from '@sdtoolbox/shared'
 import { fitFontSize, fitVerticalFontSize, wrapTextLines } from './text-layout'
+import { ensurePanelFonts, fontFamilyForLayer } from './fonts'
 
 export interface RenderPanelOptions {
     assetUrl: (hash: string) => string
@@ -253,7 +254,7 @@ export function drawLayerText(
     const maxWidth = Math.max(1, layer.width - padding * 2)
     const maxHeight = Math.max(1, layer.height - padding * 2)
     const fontFor = (size: number): string =>
-        `${layer.fontWeight ?? 400} ${size}px ${layer.fontFamily ?? 'sans-serif'}`
+        `${layer.fontWeight ?? 400} ${size}px ${fontFamilyForLayer(layer)}`
     context.save()
     try {
         context.fillStyle = layer.color ?? '#111111'
@@ -533,6 +534,7 @@ export async function renderPanelToCanvas(
     canvas.height = Math.max(1, Math.round(panel.height * scale))
     const context = canvas.getContext('2d')
     if (!context) return canvas
+    await ensurePanelFonts(panel, options.assetUrl)
     context.scale(scale, scale)
     const clipped = panelHasCustomOutline(panel)
     if (clipped) {

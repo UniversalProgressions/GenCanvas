@@ -192,7 +192,7 @@ asset-URL/direct-heavy-fetch are follow-ups. These are cleanup items, not blocke
       or a changed print/DPI requirement. Text now supports vertical writing and six bubble shapes. Rendering engine decision: Canvas 2D + Fabric, WebGL deferred (see
       `../docs/manga/rendering-engine.md`). Remaining M3: the richer brush engine
       (pressure/texture, more brush types, smudge), more effects, the rest of advanced typography
-      (font embedding, vertical punctuation, exact Studio wrapping parity), PWA/offline.
+      (vertical punctuation, exact Studio wrapping parity), PWA/offline.
 - [x] `project_links` API + both UIs: a Manga project links Atlas experiments; Manga opens Atlas;
       Atlas shows “Used in” and opens Manga; Manga Styles searches Atlas annotations.
 - [x] Cross-tool capture: the Manga link panel can create a new Atlas exploration, link it, and
@@ -203,6 +203,9 @@ asset-URL/direct-heavy-fetch are follow-ups. These are cleanup items, not blocke
       see `docs/manga/brushes.md`.
 - [x] M3 effects first slice (2026-12-06): parameterized screentone and speed-line paint layers
       with a Studio effects panel; see `docs/manga/patterns.md`.
+- [x] M3 custom font embedding/subsetting (2026-12-06): upload full TTF/OTF/WOFF/WOFF2 assets,
+      `FontFace` in the Studio, server-side woff2 subsets keyed by glyph set, and page/export use of
+      the subset; the full font is retained for editing.
 - [x] M3 typography auto-fit + shadow (2026-12-06): horizontal/vertical shrink-to-box with a
       minimum size, Canvas/Fabric text shadows, shared Studio/renderer size helpers, and persistence
       through the new layer columns.

@@ -917,3 +917,92 @@ describe('platform + atlas', () => {
     expect(((await restoredAnnotations.json()) as unknown[]).length).toBe(1)
   })
 })
+
+describe('manga fonts', () => {
+  test('uploads a custom font and saves a woff2 subset for the document text', async () => {
+    const created = await call(
+      '/api/projects',
+      json({ kind: 'manga', name: 'Font subset smoke' }),
+    )
+    expect(created.status).toBe(200)
+    const project = (await created.json()) as { id: string }
+
+    const fontForm = new FormData()
+    fontForm.append(
+      'file',
+      new File(
+        [readFileSync(resolve(import.meta.dir, 'fixtures/test-font.ttf'))],
+        'test-font.ttf',
+        { type: 'font/ttf' },
+      ),
+    )
+    const uploaded = await call(`/api/projects/${project.id}/assets`, {
+      method: 'POST',
+      body: fontForm,
+    })
+    expect(uploaded.status).toBe(201)
+    const font = (await uploaded.json()) as { asset: { hash: string; mime: string; size: number } }
+    expect(font.asset.mime).toBe('font/ttf')
+
+    const document: MangaDocument = {
+      format: 'sdtoolbox-manga',
+      version: 2,
+      pages: [
+        {
+          id: 'font-page',
+          width: 400,
+          height: 600,
+          background: '#ffffff',
+          panels: [
+            {
+              id: 'font-panel',
+              x: 0,
+              y: 0,
+              width: 400,
+              height: 600,
+              imageX: 0,
+              imageY: 0,
+              imageScale: 1,
+              layers: [
+                {
+                  id: 'font-text',
+                  kind: 'text',
+                  name: 'Font',
+                  visible: true,
+                  locked: false,
+                  includeInModel: false,
+                  opacity: 1,
+                  x: 20,
+                  y: 20,
+                  width: 300,
+                  height: 100,
+                  text: 'Hello subset',
+                  fontFamily: 'test-font',
+                  fontName: 'test-font.ttf',
+                  fontHash: font.asset.hash,
+                  fontSize: 32,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    }
+    const saved = await call(
+      `/api/manga/projects/${project.id}`,
+      json({ document, revision: 1 }, 'PUT'),
+    )
+    expect(saved.status).toBe(200)
+    const body = (await saved.json()) as { document: MangaDocument }
+    const layer = body.document.pages[0]?.panels[0]?.layers?.[0]
+    expect(layer?.fontHash).toBe(font.asset.hash)
+    expect(layer?.fontSubsetHash).toMatch(/^[0-9a-f]{64}$/)
+
+    const subset = await call(`/api/assets/${layer!.fontSubsetHash}`)
+    expect(subset.status).toBe(200)
+    expect(subset.headers.get('content-type')).toBe('font/woff2')
+    const bytes = new Uint8Array(await subset.arrayBuffer())
+    expect(Array.from(bytes.slice(0, 4))).toEqual([0x77, 0x4f, 0x46, 0x32])
+    expect(bytes.byteLength).toBeLessThan(font.asset.size)
+  }, 30_000)
+})

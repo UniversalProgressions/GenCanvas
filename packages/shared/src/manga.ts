@@ -77,6 +77,12 @@ export interface MangaPanelLayer {
   height: number
   /** text/bubble only. */
   text?: string | undefined
+  /** Full custom font asset; fontFamily remains the fallback/display family. */
+  fontHash?: string | null | undefined
+  /** Derived woff2 subset of fontHash containing the document's current text. */
+  fontSubsetHash?: string | null | undefined
+  /** Uploaded file name, for the Studio label. */
+  fontName?: string | undefined
   fontFamily?: string | undefined
   fontSize?: number | undefined
   fontWeight?: number | undefined
@@ -487,6 +493,15 @@ function parseLayer(value: unknown, field: string): MangaPanelLayer {
     width: positive(layer.width, `${field}.width`, 1),
     height: positive(layer.height, `${field}.height`, 1),
     text: isText ? optionalText(layer.text, `${field}.text`, '') : undefined,
+    fontHash: isText ? maybeImageHash(layer.fontHash, `${field}.fontHash`) : undefined,
+    fontSubsetHash: isText
+        ? maybeImageHash(layer.fontSubsetHash, `${field}.fontSubsetHash`)
+        : undefined,
+    fontName: isText
+        ? layer.fontName === undefined
+            ? undefined
+            : optionalText(layer.fontName, `${field}.fontName`, '')
+        : undefined,
     fontFamily: isText ? optionalText(layer.fontFamily, `${field}.fontFamily`, 'sans-serif') : undefined,
     fontSize: isText ? positive(layer.fontSize, `${field}.fontSize`, 32) : undefined,
     fontWeight: isText

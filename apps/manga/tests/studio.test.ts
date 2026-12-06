@@ -2014,3 +2014,44 @@ test('auto-fit and text shadow survive save, reopen and Studio controls', async 
     await studio.getByRole('button', { name: '关闭' }).click()
     await waitForStudioClosed()
 }, 60_000)
+
+test('custom font upload persists the font and a subset after apply', async () => {
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
+    const project = await createMangaProject('Custom font test', typographyTestDocument())
+    await openMangaProject(project.id)
+    await openStudio()
+    const studio = page.getByRole('dialog', { name: 'Panel Studio' })
+    await uploadAndWait(studio.locator('input[type=file]').nth(2), {
+        name: 'test-font.ttf',
+        mimeType: 'font/ttf',
+        buffer: readFileSync(resolve(import.meta.dir, 'fixtures/test-font.ttf')),
+    })
+    await studio.getByText('test-font.ttf', { exact: true }).waitFor()
+    await applyStudioAndWait()
+
+    const saved = await projectDocument('Custom font test')
+    const layer = saved.document.pages[0]?.panels[0]?.layers[0]
+    expect(layer?.fontHash).toMatch(/^[0-9a-f]{64}$/)
+    expect(layer?.fontSubsetHash).toMatch(/^[0-9a-f]{64}$/)
+    expect(layer?.fontName).toBe('test-font.ttf')
+
+    const subset = (await page.evaluate(async (hash) => {
+        const response = await fetch(`/api/assets/${hash}`)
+        return {
+            type: response.headers.get('content-type'),
+            bytes: new Uint8Array(await response.arrayBuffer()).slice(0, 4),
+        }
+    }, layer!.fontSubsetHash!)) as { type: string; bytes: number[] }
+    expect(subset.type).toBe('font/woff2')
+    expect(Array.from(subset.bytes)).toEqual([0x77, 0x4f, 0x46, 0x32])
+
+    await studio.getByRole('button', { name: '关闭' }).click()
+    await waitForStudioClosed()
+    await waitForRender()
+    const subsetFamily = `sdtoolbox-font-${layer!.fontSubsetHash!}`
+    const loadedSubset = await page.evaluate(
+        (family) => [...document.fonts].some((face) => face.family === family),
+        subsetFamily,
+    )
+    expect(loadedSubset).toBe(true)
+}, 60_000)

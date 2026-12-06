@@ -28,6 +28,7 @@
     import { drawSpeedLines, drawTonePattern } from './patterns'
     import { stabilizePoint } from './brush'
     import { fitFontSize, fitVerticalFontSize } from './text-layout'
+    import { ensureLayerFont, fontFamilyForLayer } from './fonts'
     import {
         deleteStudioDraft,
         loadStudioDraft,
@@ -78,6 +79,7 @@
     let textAreaEl = $state<HTMLTextAreaElement>()
     let referenceInput = $state<HTMLInputElement>()
     let maskInput = $state<HTMLInputElement>()
+    let fontInput = $state<HTMLInputElement>()
     let editorEl = $state<HTMLTextAreaElement>()
     let textEditor = $state<{
         layerId: string
@@ -460,7 +462,7 @@
             width: Math.max(80, layer.width * scale),
             height: Math.max(36, layer.height * scale),
             fontSize: Math.max(10, effectiveFontSize(layer) * scale),
-            fontFamily: layer.fontFamily ?? 'sans-serif',
+            fontFamily: fontFamilyForLayer(layer, false),
             fontWeight: layer.fontWeight ?? 400,
             lineHeight: layer.lineHeight ?? 1.2,
             letterSpacing: layer.letterSpacing ?? 0,
@@ -566,7 +568,7 @@
         const maxWidth = Math.max(1, layer.width - padding * 2)
         const maxHeight = Math.max(1, layer.height - padding * 2)
         const fontFor = (size: number): string =>
-            `${layer.fontWeight ?? 400} ${size}px ${layer.fontFamily ?? 'sans-serif'}`
+            `${layer.fontWeight ?? 400} ${size}px ${fontFamilyForLayer(layer, false)}`
         if (layer.writingMode === 'vertical') {
             return fitVerticalFontSize({
                 glyphCount: [...(layer.text ?? '').replaceAll('\n', '')].length,
@@ -615,7 +617,7 @@
                 left: layer.x,
                 top: layer.y,
                 width: layer.width,
-                fontFamily: layer.fontFamily ?? 'sans-serif',
+                fontFamily: fontFamilyForLayer(layer, false),
                 fontSize,
                 fontWeight: layer.fontWeight ?? 400,
                 lineHeight: layer.lineHeight ?? 1.2,
@@ -893,6 +895,7 @@
         }
 
         if (layer.kind === 'text') {
+            await ensureLayerFont(layer, api.assetUrl, false)
             const text = new Textbox(
                 layer.writingMode === 'vertical' ? verticalText(layer.text ?? '') : (layer.text ?? ''),
                 {
@@ -911,6 +914,7 @@
         }
 
         if (layer.kind === 'bubble') {
+            await ensureLayerFont(layer, api.assetUrl, false)
             const { body, tail } = bubbleShapes(layer)
             const bubbleFontSize = effectiveFontSize(layer)
             const text = new Textbox(
@@ -919,7 +923,7 @@
                     left: 16,
                     top: 16,
                     width: Math.max(1, layer.width - 32),
-                    fontFamily: layer.fontFamily ?? 'sans-serif',
+                    fontFamily: fontFamilyForLayer(layer, false),
                     fontWeight: layer.fontWeight ?? 400,
                     fontSize: bubbleFontSize,
                     lineHeight: layer.lineHeight ?? 1.2,
@@ -1168,6 +1172,20 @@
             activeLayerId = layer.id
             markDirty()
             await renderLayers()
+        } catch (cause) {
+            error = message(cause)
+        }
+    }
+
+    async function uploadFont(file: File): Promise<void> {
+        if (!activeLayer || (activeLayer.kind !== 'text' && activeLayer.kind !== 'bubble')) return
+        try {
+            const uploaded = await api.uploadAsset(projectId, file)
+            patchActive({
+                fontHash: uploaded.asset.hash,
+                fontName: file.name,
+                fontSubsetHash: undefined,
+            })
         } catch (cause) {
             error = message(cause)
         }
@@ -1925,6 +1943,17 @@
                     ;(event.currentTarget as HTMLInputElement).value = ''
                 }}
             />
+            <input
+                bind:this={fontInput}
+                class="hidden"
+                type="file"
+                accept=".ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2"
+                onchange={(event) => {
+                    const file = (event.currentTarget as HTMLInputElement).files?.[0]
+                    if (file) void uploadFont(file)
+                    ;(event.currentTarget as HTMLInputElement).value = ''
+                }}
+            />
             <div class="relative flex min-w-0 flex-1 items-center justify-center overflow-auto bg-[#0f0f13] p-5">
                 <canvas
                     bind:this={canvasEl}
@@ -2274,6 +2303,23 @@
                                         })}
                                 />
                             </label>
+                            <div class="mb-2 flex items-center gap-2 text-[10px] text-white/50">
+                                <button class="mini" onclick={() => fontInput?.click()}>上传字体</button>
+                                {#if activeLayer.fontName}
+                                    <span class="min-w-0 flex-1 truncate" title={activeLayer.fontName}>
+                                        {activeLayer.fontName}
+                                    </span>
+                                    <button
+                                        class="mini"
+                                        onclick={() =>
+                                            patchActive({
+                                                fontHash: undefined,
+                                                fontSubsetHash: undefined,
+                                                fontName: undefined,
+                                            })}
+                                    >清除</button>
+                                {/if}
+                            </div>
                             <div class="grid grid-cols-2 gap-2">
                                 <label class="field flex-row items-center gap-2">
                                     <input
