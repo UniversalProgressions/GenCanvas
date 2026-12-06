@@ -258,7 +258,7 @@ create style annotations in v1. Annotating a Manga page/panel is a later general
 
 ## 8. Manga scope and milestones
 
-The current `sd-manga-editor/app` is a 844-line FSA prototype (create a demo directory, write
+The current `archive/sd-manga-editor-app` is a 844-line FSA prototype (create a demo directory, write
 `project.json`, add an image), not the editor. The real feature set is much larger: pages, panels,
 layers, brushes, tones, effects, speech bubbles, text, AI providers, reference sheets, export, PWA.
 The merge gives it a platform, a project kind, a shared asset/style layer and its own frontend; it
@@ -280,9 +280,9 @@ optional workers/IndexedDB cache) belongs there.
 
 ## 9. What happens to the current repository
 
-- `prompt-atlas/app` → `apps/atlas` (Phase 1a created the new app; the old FSA app remains as a
+- `archive/prompt-atlas-app` → `apps/atlas` (Phase 1a created the new app; the old FSA app remains as a
   reference/test lane until phase 1b).
-- `sd-manga-editor/app` → retired; its useful demo code is not the editor. `apps/manga` is a new
+- `archive/sd-manga-editor-app` → retired; its useful demo code is not the editor. `apps/manga` is a new
   build informed by `research/manga-editor-*`.
 - `prompt-atlas/docs` → `docs/platform` (`central-storage.md`), `docs/atlas` (persistence, comparison,
   covers, style-annotations), and `docs/vocabulary.md` (phase 1b).

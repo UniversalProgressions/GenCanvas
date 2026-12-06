@@ -10,7 +10,7 @@ to the platform), the style feature is `docs/style-annotations.md`, and the tag 
 `docs/vocabulary.md`.
 
 **Phase 1a is in place:** `apps/atlas`, `apps/server`, `packages/shared` and `packages/web-common`.
-The old FSA app (`prompt-atlas/app`) and the `sd-manga-editor/app` prototype remain as references;
+The old FSA apps (`archive/prompt-atlas-app`, `archive/sd-manga-editor-app`) remain as references;
 phase 1b scaffolds `apps/manga` and retires the prototype. The
 previous FSA journal is in git history at `0fef4d8`; its lessons that still matter are kept below.
 FSA survives only for importing legacy Atlas projects and exporting.

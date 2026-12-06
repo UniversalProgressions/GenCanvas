@@ -137,7 +137,7 @@ cd apps/manga && bun run test  # Panel Studio browser smoke (needs Playwright Ch
 
 `apps/atlas` has 319 logic tests; `apps/server` has 8 integration tests covering Atlas and Manga
 round-trips, annotations/search, vocabulary, zip export and snapshot restore. The retired old FSA
-apps (`prompt-atlas/app`, `sd-manga-editor/app`) are kept as historical source and are not root
+apps (`archive/prompt-atlas-app`, `archive/sd-manga-editor-app`) are kept as historical source and are not root
 workspaces.
 
 ## Repository notes

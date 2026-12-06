@@ -15,7 +15,8 @@ project-data recovery model is `docs/platform/backups.md`; the style feature is
 **Phase 1b, Manga M1 and the M2 Fabric page + Panel Studio core are in place (2026-12-06):** `apps/atlas` has node style annotations, Styles search and
 legacy import/export; `apps/server` has annotation/search/vocabulary routes and snapshots that
 include annotations; `apps/manga` has the Fabric page layout, the M2 Panel Studio (panel layers, text/bubbles, brush, dirty exit) and the Forge Classic paint proxy; see `docs/manga/rebuild.md`, `docs/manga/panel-studio.md` and `docs/manga/forge-paint.md`. The old FSA app
-under `prompt-atlas/app` is retired from the workspaces and kept only as a historical reference; the
+under `archive/prompt-atlas-app` (and `archive/sd-manga-editor-app`) is retired from the workspaces
+and kept only as a historical reference; the
 new apps keep FSA solely for reading a legacy project folder on import. Design docs still live under
 `prompt-atlas/docs/`.
 
@@ -69,7 +70,7 @@ Manga project does not create annotations in v1.
   when the Manga Styles panel lands. No DaisyUI unless a later decision adds it.
 - All the packages run the same strictness, including `exactOptionalPropertyTypes`. The
   convention that follows: types a **parser** builds declare `?: T | undefined` (see the
-  comment in `prompt-atlas/app/src/domain/metadata/types.ts`), while **options** objects stay
+  comment in `archive/prompt-atlas-app/src/domain/metadata/types.ts`), while **options** objects stay
   strict and the call site is what changes.
 - Commands today: `bun run test` runs the `apps/atlas` logic lane and the server tests;
   `bun run check` runs the Atlas, server and Manga checks. The retired FSA app is no longer in the
