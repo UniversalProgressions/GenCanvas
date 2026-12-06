@@ -830,6 +830,9 @@ export function getMangaDocument(projectId: string): {
       writingMode: layer.writingMode as MangaPanelLayer['writingMode'],
       bubbleStyle: layer.bubbleStyle as MangaPanelLayer['bubbleStyle'],
       tailStyle: layer.tailStyle as MangaPanelLayer['tailStyle'],
+      bubblePoints: layer.bubblePoints
+        ? (JSON.parse(layer.bubblePoints) as MangaPanelLayer['bubblePoints'])
+        : undefined,
       background: layer.background ?? undefined,
       borderColor: layer.borderColor ?? undefined,
       borderWidth: layer.borderWidth ?? undefined,
@@ -1007,6 +1010,7 @@ export function saveMangaDocument(
               writingMode: layer.writingMode ?? 'horizontal',
               bubbleStyle: layer.bubbleStyle ?? 'rounded',
               tailStyle: layer.tailStyle ?? 'triangle',
+              bubblePoints: layer.bubblePoints ? JSON.stringify(layer.bubblePoints) : null,
               background: layer.background ?? null,
               borderColor: layer.borderColor ?? null,
               borderWidth: layer.borderWidth ?? null,

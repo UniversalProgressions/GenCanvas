@@ -1,0 +1,1 @@
+ALTER TABLE `manga_panel_layers` ADD `bubble_points` text;

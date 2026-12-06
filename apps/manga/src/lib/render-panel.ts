@@ -231,6 +231,21 @@ export function drawBubble(
     context.fillStyle = fill
     context.strokeStyle = stroke
     context.lineWidth = lineWidth
+    if (style === 'custom' && (layer.bubblePoints?.length ?? 0) >= 3) {
+        const points = layer.bubblePoints!
+        context.beginPath()
+        for (const [index, point] of points.entries()) {
+            const px = x + point.x * width
+            const py = y + point.y * height
+            if (index === 0) context.moveTo(px, py)
+            else context.lineTo(px, py)
+        }
+        context.closePath()
+        context.fill()
+        context.stroke()
+        context.restore()
+        return
+    }
     if (style === 'ellipse') {
         context.beginPath()
         context.ellipse(x + width / 2, y + height / 2, width / 2, height / 2, 0, 0, Math.PI * 2)

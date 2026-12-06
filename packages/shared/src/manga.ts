@@ -24,8 +24,13 @@ export const MANGA_BUBBLE_STYLES = [
   'cloud',
   'thought',
   'spiky',
+  'custom',
 ] as const
 export type MangaBubbleStyle = (typeof MANGA_BUBBLE_STYLES)[number]
+export interface MangaBubblePoint {
+  x: number
+  y: number
+}
 export type MangaBubbleTail = 'triangle' | 'none'
 
 export const MANGA_IMAGE_FILTERS = [
@@ -78,6 +83,8 @@ export interface MangaPanelLayer {
   writingMode?: MangaWritingMode | undefined
   bubbleStyle?: MangaBubbleStyle | undefined
   tailStyle?: MangaBubbleTail | undefined
+  /** Normalized outline points for a custom bubble, 0..1. */
+  bubblePoints?: MangaBubblePoint[] | undefined
   background?: string | undefined
   borderColor?: string | undefined
   borderWidth?: number | undefined
@@ -305,6 +312,16 @@ function parseLayer(value: unknown, field: string): MangaPanelLayer {
     writingMode: isText ? writingMode(layer.writingMode, `${field}.writingMode`) : undefined,
     bubbleStyle: kind === 'bubble' ? bubbleStyle(layer.bubbleStyle, `${field}.bubbleStyle`) : undefined,
     tailStyle: kind === 'bubble' ? bubbleTail(layer.tailStyle, `${field}.tailStyle`) : undefined,
+    bubblePoints:
+      kind === 'bubble' && layer.bubblePoints !== undefined
+        ? list(layer.bubblePoints, `${field}.bubblePoints`).map((entry, index) => {
+            const point = object(entry, `${field}.bubblePoints[${index}]`)
+            return {
+              x: Math.max(0, Math.min(1, finite(point.x, `${field}.bubblePoints[${index}].x`))),
+              y: Math.max(0, Math.min(1, finite(point.y, `${field}.bubblePoints[${index}].y`))),
+            }
+          })
+        : undefined,
     background: kind === 'bubble' ? optionalText(layer.background, `${field}.background`, '#ffffff') : undefined,
     borderColor: kind === 'bubble' ? optionalText(layer.borderColor, `${field}.borderColor`, '#111111') : undefined,
     borderWidth: kind === 'bubble' ? Math.max(0, finite(layer.borderWidth, `${field}.borderWidth`, 2)) : undefined,

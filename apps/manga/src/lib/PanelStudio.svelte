@@ -181,6 +181,9 @@
     let groupPreview = $state(false)
     let previewUrl = $state<string>()
     let draftAvailable = $state<StudioDraft>()
+    let freehandBubbleMode = $state(false)
+    let drawingBubble = false
+    let bubbleDraftPoints = $state<{ x: number; y: number }[]>([])
     let studioDraftTimer: ReturnType<typeof setTimeout> | undefined
     const groups = $derived(layers.filter((layer) => layer.kind === 'group'))
     const displayLayers = $derived.by(() => {
@@ -235,6 +238,39 @@
             backgroundColor: '#ffffff',
             preserveObjectStacking: true,
             selection: true,
+        })
+        instance.on('mouse:down', (event) => {
+            if (!freehandBubbleMode || !fabric) return
+            const pointer = fabric.getScenePoint(event.e)
+            bubbleDraftPoints = [{ x: pointer.x, y: pointer.y }]
+            drawingBubble = true
+            event.e.preventDefault()
+        })
+        instance.on('mouse:move', (event) => {
+            if (!freehandBubbleMode || !drawingBubble || !fabric) return
+            const pointer = fabric.getScenePoint(event.e)
+            bubbleDraftPoints = [...bubbleDraftPoints, { x: pointer.x, y: pointer.y }]
+        })
+        instance.on('mouse:up', () => {
+            if (!freehandBubbleMode || !drawingBubble) return
+            drawingBubble = false
+            const layer = activeLayer
+            const fabricInstance = fabric
+            freehandBubbleMode = false
+            if (fabricInstance) {
+                fabricInstance.selection = true
+                fabricInstance.skipTargetFind = false
+            }
+            if (!layer || layer.kind !== 'bubble' || bubbleDraftPoints.length < 3) {
+                bubbleDraftPoints = []
+                return
+            }
+            const points = bubbleDraftPoints.map((point) => ({
+                x: Math.max(0, Math.min(1, (point.x - layer.x) / layer.width)),
+                y: Math.max(0, Math.min(1, (point.y - layer.y) / layer.height)),
+            }))
+            bubbleDraftPoints = []
+            patchActive({ bubbleStyle: 'custom', bubblePoints: points })
         })
         instance.on('selection:created', syncSelection)
         instance.on('selection:updated', syncSelection)
@@ -609,6 +645,16 @@
         const stroke = layer.borderColor ?? '#111111'
         const strokeWidth = layer.borderWidth ?? 2
         const common = { fill, stroke, strokeWidth, originX: 'left' as const, originY: 'top' as const }
+        if (style === 'custom' && (layer.bubblePoints?.length ?? 0) >= 3) {
+            const points = layer.bubblePoints!.map((point) => ({
+                x: point.x * layer.width,
+                y: point.y * layer.height,
+            }))
+            return {
+                body: [new Polygon(points, { ...common, left: 0, top: 0 })],
+                tail: [],
+            }
+        }
         if (style === 'ellipse') {
             const body = [
                 new Ellipse({
@@ -927,6 +973,21 @@
     async function discardStudioDraft(): Promise<void> {
         draftAvailable = undefined
         await deleteStudioDraft(projectId, panel.id)
+    }
+
+    function startBubbleOutline(): void {
+        if (!fabric || !activeLayer || activeLayer.kind !== 'bubble') return
+        freehandBubbleMode = true
+        drawingBubble = false
+        bubbleDraftPoints = []
+        brushOn = false
+        eraser = false
+        maskMode = false
+        fabric.isDrawingMode = false
+        fabric.selection = false
+        fabric.skipTargetFind = true
+        fabric.discardActiveObject()
+        fabric.requestRenderAll()
     }
 
     function markDirty(): void {
@@ -2217,6 +2278,7 @@
                                             <option value="cloud">云朵</option>
                                             <option value="thought">思考</option>
                                             <option value="spiky">尖刺</option>
+                                            <option value="custom">自由</option>
                                         </select>
                                     </label>
                                 {/if}
@@ -2236,6 +2298,9 @@
                                         <option value="none">隐藏</option>
                                     </select>
                                 </label>
+                                <button class="mini mb-2" onclick={startBubbleOutline}>
+                                    {freehandBubbleMode ? '在画布上拖出轮廓…' : '自由绘制轮廓'}
+                                </button>
                                 <div class="mb-2 flex flex-wrap gap-1">
                                     {#each bubblePresets as preset (preset.label)}
                                         <button
