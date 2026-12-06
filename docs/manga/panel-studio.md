@@ -135,7 +135,7 @@ Krita-like, but M2-small:
 
 Reference layers upload through the shared asset store, render in the page preview and Studio, and are
 excluded from export and model input. Groups are one or more nested `groupId` parents; visibility and
-opacity are inherited, the layer list is shown as a collapsible tree, and the group picker excludes the active
+opacity are inherited, the layer list is shown as a collapsible tree with drag-and-drop ordering (into/out of groups, with cycle protection), and the group picker excludes the active
 layer's own descendants to prevent cycles. Masks apply to paint/model/reference image layers and to text/bubble layers (Fabric clip path for
 editing, offscreen alpha mask for PNG/CBZ/PDF); group-level blend modes composite the group as a unit in the page preview and PNG/CBZ/PDF export;
 the Panel Studio preview still draws children individually, so use the page preview for final group

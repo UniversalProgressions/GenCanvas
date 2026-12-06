@@ -94,6 +94,10 @@
 
     const activeLayer = $derived(layers.find((layer) => layer.id === activeLayerId))
     let collapsedGroups = $state<string[]>([])
+    let draggingId = $state<string>()
+    let dragOverId = $state<string>()
+    let dragPosition = $state<'before' | 'after' | 'inside'>()
+    let rootDragOver = $state(false)
     const groups = $derived(layers.filter((layer) => layer.kind === 'group'))
     const displayLayers = $derived.by(() => {
         const visiting = new Set<string>()
@@ -826,6 +830,109 @@
         return ids
     }
 
+    function isDescendantOf(candidateId: string, ancestorId: string): boolean {
+        let current = layers.find((layer) => layer.id === candidateId)
+        const seen = new Set<string>()
+        while (current?.groupId) {
+            if (current.groupId === ancestorId) return true
+            if (seen.has(current.groupId)) return false
+            seen.add(current.groupId)
+            current = layers.find((layer) => layer.id === current!.groupId)
+        }
+        return false
+    }
+
+    function resetDrag(): void {
+        draggingId = undefined
+        dragOverId = undefined
+        dragPosition = undefined
+        rootDragOver = false
+    }
+
+    function updateDragPosition(event: DragEvent, target: MangaPanelLayer): void {
+        if (!draggingId || draggingId === target.id) return
+        if (isDescendantOf(target.id, draggingId)) return
+        const element = event.currentTarget as HTMLElement
+        const rect = element.getBoundingClientRect()
+        const ratio = (event.clientY - rect.top) / Math.max(1, rect.height)
+        dragOverId = target.id
+        dragPosition =
+            target.kind === 'group' && ratio > 0.25 && ratio < 0.75
+                ? 'inside'
+                : ratio < 0.5
+                  ? 'before'
+                  : 'after'
+        event.preventDefault()
+    }
+
+    function finishDrop(target: MangaPanelLayer, position: 'before' | 'after' | 'inside'): void {
+        if (!draggingId || draggingId === target.id) {
+            resetDrag()
+            return
+        }
+        if (isDescendantOf(target.id, draggingId)) {
+            resetDrag()
+            return
+        }
+        const source = layers.find((layer) => layer.id === draggingId)
+        if (!source) {
+            resetDrag()
+            return
+        }
+        if (position === 'inside') {
+            if (target.kind !== 'group') {
+                resetDrag()
+                return
+            }
+            layers = layers.map((layer) =>
+                layer.id === source.id ? { ...layer, groupId: target.id } : layer,
+            )
+            layers = treeOrderedLayers()
+        } else {
+            const ordered = treeOrderedLayers()
+            const moving = new Set(blockIds(ordered, source))
+            const targetIds = new Set(blockIds(ordered, target))
+            const remaining = ordered.map((layer) =>
+                layer.id === source.id ? { ...layer, groupId: target.groupId ?? null } : layer,
+            )
+            const filtered = remaining.filter((layer) => !moving.has(layer.id))
+            const targetIndex = filtered.findIndex((layer) => targetIds.has(layer.id))
+            if (targetIndex < 0) {
+                resetDrag()
+                return
+            }
+            const insertAt = position === 'before' ? targetIndex : targetIndex + targetIds.size
+            const block = remaining.filter((layer) => moving.has(layer.id))
+            filtered.splice(insertAt, 0, ...block)
+            layers = filtered
+        }
+        remember()
+        markDirty()
+        resetDrag()
+        void renderLayers()
+    }
+
+    function dropOnRoot(): void {
+        if (!draggingId) return
+        const source = layers.find((layer) => layer.id === draggingId)
+        if (!source) {
+            resetDrag()
+            return
+        }
+        const ordered = treeOrderedLayers()
+        const moving = new Set(blockIds(ordered, source))
+        const remaining = ordered
+            .map((layer) => (layer.id === source.id ? { ...layer, groupId: null } : layer))
+            .filter((layer) => !moving.has(layer.id))
+        const block = ordered.filter((layer) => moving.has(layer.id))
+        remaining.push(...block)
+        layers = remaining
+        remember()
+        markDirty()
+        resetDrag()
+        void renderLayers()
+    }
+
     function moveLayer(id: string, delta: number): void {
         const ordered = treeOrderedLayers()
         const layer = ordered.find((entry) => entry.id === id)
@@ -1301,8 +1408,28 @@
                     </div>
                     {#each displayLayers as { layer, depth } (layer.id)}
                         <div
-                            class={`layer-row ${activeLayerId === layer.id ? 'active' : ''}`}
+                            class={`layer-row ${activeLayerId === layer.id ? 'active' : ''} ${
+                                dragOverId === layer.id && dragPosition === 'before' ? 'drop-before' : ''
+                            } ${
+                                dragOverId === layer.id && dragPosition === 'after' ? 'drop-after' : ''
+                            } ${
+                                dragOverId === layer.id && dragPosition === 'inside' ? 'drop-inside' : ''
+                            }`}
                             style={`padding-left:${8 + depth * 14}px`}
+                            draggable="true"
+                            ondragstart={(event) => {
+                                draggingId = layer.id
+                                if (event.dataTransfer) {
+                                    event.dataTransfer.effectAllowed = 'move'
+                                    event.dataTransfer.setData('text/plain', layer.id)
+                                }
+                            }}
+                            ondragover={(event) => updateDragPosition(event, layer)}
+                            ondrop={(event) => {
+                                event.preventDefault()
+                                finishDrop(layer, dragPosition ?? 'before')
+                            }}
+                            ondragend={resetDrag}
                             onclick={() => selectLayer(layer.id)}
                             ondblclick={(event) => {
                                 if (layer.kind === 'text' || layer.kind === 'bubble') {
@@ -1316,6 +1443,7 @@
                                 if (event.key === 'Enter') selectLayer(layer.id)
                             }}
                         >
+                            <span class="drag-handle" title="拖动图层">⠿</span>
                             {#if layer.kind === 'group'}
                                 <button
                                     class="eye"
@@ -1364,6 +1492,22 @@
                             >×</button>
                         </div>
                     {/each}
+                    <div
+                        class={`root-drop ${rootDragOver ? 'active' : ''}`}
+                        role="button"
+                        tabindex="0"
+                        aria-label="拖到根层"
+                        ondragover={(event) => {
+                            if (!draggingId) return
+                            rootDragOver = true
+                            event.preventDefault()
+                        }}
+                        ondragleave={() => (rootDragOver = false)}
+                        ondrop={(event) => {
+                            event.preventDefault()
+                            dropOnRoot()
+                        }}
+                    >拖到这里成为根层</div>
                 </div>
 
                 {#if maskMode}
@@ -1804,6 +1948,42 @@
         background: #7c3aed;
         border-color: #7c3aed;
         color: white;
+    }
+
+    .drag-handle {
+        color: rgba(255, 255, 255, 0.25);
+        cursor: grab;
+        font-size: 12px;
+        margin-right: 2px;
+    }
+
+    .layer-row.drop-before {
+        box-shadow: inset 0 2px 0 #a78bfa;
+    }
+
+    .layer-row.drop-after {
+        box-shadow: inset 0 -2px 0 #a78bfa;
+    }
+
+    .layer-row.drop-inside {
+        background: rgba(124, 58, 237, 0.28);
+        outline: 1px solid #a78bfa;
+    }
+
+    .root-drop {
+        margin: 6px 4px;
+        border: 1px dashed rgba(255, 255, 255, 0.12);
+        border-radius: 5px;
+        padding: 7px 5px;
+        color: rgba(255, 255, 255, 0.35);
+        font-size: 10px;
+        text-align: center;
+    }
+
+    .root-drop.active {
+        border-color: #a78bfa;
+        color: #ddd6fe;
+        background: rgba(124, 58, 237, 0.16);
     }
 
     .layer-row {
