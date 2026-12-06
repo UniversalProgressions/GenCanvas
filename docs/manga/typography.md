@@ -1,8 +1,7 @@
-# Manga typography: first slice
+# Manga typography
 
-**Status: page/export text layout implemented 2026-12-06.** This is the first M3 typography slice.
-Font embedding, shadows/outlines beyond the existing stroke, auto-fit and vertical-writing
-punctuation refinement remain.
+**Status: CJK layout, auto-fit and text shadow implemented 2026-12-06.** Font embedding,
+vertical-writing punctuation refinement and exact Studio Textbox wrapping parity remain.
 
 ## What changed
 
@@ -17,10 +16,17 @@ renderer.
 - **Whitespace** at a wrap point is discarded; explicit newlines and blank paragraphs are preserved.
 - **Letter spacing** is measured by the layout helper and applied with Canvas 2D `letterSpacing`
   while drawing. The previous per-character loop ignored the document's `letterSpacing`.
+- **Auto-fit.** A text layer can set `autoFit: true` and a `minFontSize`. The page/export renderer
+  and Studio both call `fitFontSize` (horizontal) or `fitVerticalFontSize` (vertical) to choose the
+  largest size whose wrapped lines fit `width - 2*12` by `height - 2*12`, never below the minimum.
+  The stored `fontSize` remains the starting size; the fitted size is derived and not persisted.
+- **Text shadow.** `shadowColor`, `shadowBlur`, `shadowOffsetX` and `shadowOffsetY` are rendered by
+  Canvas 2D and by a Fabric `Shadow` in the Studio. An absent `shadowColor` means no shadow.
 - **Studio parity:** Fabric's `charSpacing` is in 1/1000 em, while the document stores panel pixels.
-  `PanelStudio.svelte` now converts (`letterSpacing / fontSize * 1000`). The Studio still uses
-  Fabric's own Textbox wrapping, so its live edit preview can wrap slightly differently from the
-  page/export renderer; the page and PNG/CBZ/PDF output use the shared layout.
+  `PanelStudio.svelte` converts (`letterSpacing / fontSize * 1000`) and uses the same auto-fit
+  helpers. The Studio still uses Fabric's own Textbox wrapping, so its live edit preview can wrap
+  slightly differently from the page/export renderer; the page and PNG/CBZ/PDF output use the shared
+  layout.
 
 ## Rules and tests
 
@@ -31,12 +37,16 @@ function. Browser tests cover:
 - CJK closing-punctuation hanging;
 - opening punctuation not left at a line end;
 - letter-spacing-aware measurement;
-- explicit blank lines.
+- explicit blank lines;
+- horizontal and vertical auto-fit shrinking to the box and respecting the minimum;
+- rendered auto-fit text staying inside the layer, and a coloured shadow producing pixels;
+- `autoFit`/`minFontSize`/shadow fields surviving server save/reopen;
+- Studio checkbox state for auto-fit and shadow.
 
 ## Remaining typography work
 
 - bundled font faces and licensing/loading;
-- text shadow, outline variants and per-layer effects;
-- auto-fit/shrink-to-box and overflow policy;
 - vertical writing punctuation/rotation and line-break refinement;
-- Studio Textbox layout sharing the same line-break rules.
+- Studio Textbox layout sharing the exact line-break rules (auto-fit already uses the shared size
+  helpers, but Fabric still wraps the drawn lines);
+- more outline variants/per-layer effects beyond the existing stroke and shadow.

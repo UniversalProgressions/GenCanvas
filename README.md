@@ -9,7 +9,7 @@ document; they share the platform underneath.
 > FSA retirement, Manga M1). Manga M2/M3 is in place: a Fabric.js page layout plus a modal
 > per-panel editor with panel-internal paint/model/text/bubble layers, raster brush/eraser,
 > dirty-exit prompt, inline CJK text editing, polygon panels with a vertex editor and straight-line
-> knife split, two-layer autosave, CJK-aware text layout, parameterized screentone/speed-line
+> knife split, two-layer autosave, CJK-aware text layout with auto-fit/shadow, parameterized screentone/speed-line
 > effects, a stabilized brush, PNG/CBZ/PDF export, automated browser coverage including full
 > lifecycle E2E, and a Forge Classic img2img proxy. Pressure/texture brushes, font
 > embedding/shadow/auto-fit, vertical punctuation and PWA/offline remain.

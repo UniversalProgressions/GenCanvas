@@ -990,6 +990,63 @@ async function canvasScreenPoint(
     }
 }
 
+function typographyTestDocument(): unknown {
+    return {
+        format: 'sdtoolbox-manga',
+        version: 2,
+        pages: [
+            {
+                id: `page-${Math.random().toString(36).slice(2)}`,
+                width: 1200,
+                height: 1800,
+                background: '#ffffff',
+                panels: [
+                    {
+                        id: `panel-${Math.random().toString(36).slice(2)}`,
+                        x: 100,
+                        y: 100,
+                        width: 600,
+                        height: 500,
+                        imageX: 0,
+                        imageY: 0,
+                        imageScale: 1,
+                        layers: [
+                            {
+                                id: `layer-${Math.random().toString(36).slice(2)}`,
+                                kind: 'text',
+                                name: 'Auto-fit shadow',
+                                visible: true,
+                                locked: false,
+                                includeInModel: false,
+                                opacity: 1,
+                                x: 20,
+                                y: 20,
+                                width: 300,
+                                height: 120,
+                                text: 'one two three four five six seven eight',
+                                fontFamily: 'sans-serif',
+                                fontSize: 48,
+                                fontWeight: 400,
+                                lineHeight: 1.2,
+                                letterSpacing: 1,
+                                autoFit: true,
+                                minFontSize: 12,
+                                color: '#222222',
+                                align: 'left',
+                                writingMode: 'horizontal',
+                                shadowColor: '#ff0000',
+                                shadowBlur: 4,
+                                shadowOffsetX: 3,
+                                shadowOffsetY: 3,
+                            },
+                        ],
+                    },
+                ],
+            },
+        ],
+    }
+}
+
 function vertexTestDocument(
     points?: { x: number; y: number }[],
     panel = { x: 100, y: 100, width: 600, height: 500 },
@@ -1815,3 +1872,145 @@ test('brush stabilizer damps pointer movement and clamps at the maximum', async 
     expect(result.clamped.y).toBeCloseTo(result.maximum.y, 6)
     expect(result.negative).toEqual(result.none)
 }, 30_000)
+
+test('auto-fit helpers shrink to the box and never go below the minimum', async () => {
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
+    const result = await page.evaluate(async () => {
+        const { fitFontSize, fitVerticalFontSize } = await import('/src/lib/text-layout.ts')
+        const measure = (line: string): number => [...line].length * 10
+        return {
+            horizontal: fitFontSize({
+                text: 'one\ntwo\nthree\nfour\nfive',
+                maxWidth: 1000,
+                maxHeight: 100,
+                fontSize: 40,
+                minFontSize: 8,
+                lineHeight: 1.2,
+                measure,
+            }),
+            minimum: fitFontSize({
+                text: 'a very long line that cannot fit at any allowed size',
+                maxWidth: 10,
+                maxHeight: 10,
+                fontSize: 40,
+                minFontSize: 12,
+                lineHeight: 1.2,
+                measure,
+            }),
+            vertical: fitVerticalFontSize({
+                glyphCount: 5,
+                maxWidth: 50,
+                maxHeight: 200,
+                fontSize: 40,
+                minFontSize: 8,
+                lineHeight: 1.2,
+            }),
+        }
+    })
+    expect(result.horizontal).toBe(16)
+    expect(result.minimum).toBe(12)
+    expect(result.vertical).toBeLessThanOrEqual(40)
+    expect(result.vertical).toBeGreaterThanOrEqual(8)
+}, 30_000)
+
+test('auto-fit text stays inside the layer and a text shadow renders', async () => {
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
+    const result = await page.evaluate(async () => {
+        const { drawLayerText } = await import('/src/lib/render-panel.ts')
+        const base = {
+            id: 'text-layer',
+            kind: 'text' as const,
+            name: 'Text',
+            visible: true,
+            locked: false,
+            includeInModel: false,
+            opacity: 1,
+            x: 0,
+            y: 0,
+            width: 200,
+            height: 100,
+            text: 'one\ntwo\nthree\nfour',
+            fontFamily: 'sans-serif',
+            fontSize: 40,
+            fontWeight: 400,
+            lineHeight: 1.2,
+            letterSpacing: 0,
+            color: '#000000',
+            align: 'left' as const,
+            writingMode: 'horizontal' as const,
+            autoFit: true,
+            minFontSize: 8,
+        }
+        const fitted = document.createElement('canvas')
+        fitted.width = 300
+        fitted.height = 200
+        const fittedContext = fitted.getContext('2d')
+        if (!fittedContext) throw new Error('fitted context missing')
+        drawLayerText(fittedContext, base, 0, 0)
+        const fittedData = fittedContext.getImageData(0, 0, 300, 200).data
+        let visible = 0
+        let maxY = -1
+        for (let y = 0; y < 200; y += 1) {
+            for (let x = 0; x < 300; x += 1) {
+                if (fittedData[(y * 300 + x) * 4 + 3]! > 0) {
+                    visible += 1
+                    maxY = Math.max(maxY, y)
+                }
+            }
+        }
+
+        const shadowed = document.createElement('canvas')
+        shadowed.width = 300
+        shadowed.height = 200
+        const shadowContext = shadowed.getContext('2d')
+        if (!shadowContext) throw new Error('shadow context missing')
+        drawLayerText(
+            shadowContext,
+            {
+                ...base,
+                text: 'X',
+                autoFit: false,
+                fontSize: 60,
+                shadowColor: '#ff0000',
+                shadowBlur: 0,
+                shadowOffsetX: 12,
+                shadowOffsetY: 12,
+            },
+            0,
+            0,
+        )
+        const shadowData = shadowContext.getImageData(0, 0, 300, 200).data
+        let shadowPixels = 0
+        for (let index = 0; index < shadowData.length; index += 4) {
+            if (shadowData[index]! > 120 && shadowData[index + 1]! < 100 && shadowData[index + 2]! < 100) {
+                shadowPixels += 1
+            }
+        }
+        return { visible, maxY, shadowPixels }
+    })
+    expect(result.visible).toBeGreaterThan(0)
+    expect(result.maxY).toBeLessThanOrEqual(100)
+    expect(result.shadowPixels).toBeGreaterThan(0)
+}, 30_000)
+
+
+test('auto-fit and text shadow survive save, reopen and Studio controls', async () => {
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
+    const project = await createMangaProject('Typography test', typographyTestDocument())
+    const saved = await projectDocument('Typography test')
+    const layer = saved.document.pages[0]?.panels[0]?.layers[0]
+    expect(layer?.autoFit).toBe(true)
+    expect(layer?.minFontSize).toBe(12)
+    expect(layer?.shadowColor).toBe('#ff0000')
+    expect(layer?.shadowBlur).toBe(4)
+    expect(layer?.shadowOffsetX).toBe(3)
+    expect(layer?.shadowOffsetY).toBe(3)
+
+    await openMangaProject(project.id)
+    await openStudio()
+    const studio = page.getByRole('dialog', { name: 'Panel Studio' })
+    expect(await studio.getByLabel('自动缩放').isChecked()).toBe(true)
+    expect(await studio.getByLabel('文字阴影').isChecked()).toBe(true)
+    await studio.getByRole('button', { name: '关闭' }).click()
+    await waitForStudioClosed()
+}, 60_000)

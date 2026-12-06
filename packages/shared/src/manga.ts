@@ -82,6 +82,10 @@ export interface MangaPanelLayer {
   fontWeight?: number | undefined
   lineHeight?: number | undefined
   letterSpacing?: number | undefined
+  /** Shrink the effective font size until the wrapped text fits the layer box. */
+  autoFit?: boolean | undefined
+  /** Lower bound for auto-fit, in panel pixels. */
+  minFontSize?: number | undefined
   color?: string | undefined
   align?: 'left' | 'center' | 'right' | undefined
   writingMode?: MangaWritingMode | undefined
@@ -95,6 +99,11 @@ export interface MangaPanelLayer {
   cornerRadius?: number | undefined
   strokeColor?: string | undefined
   strokeWidth?: number | undefined
+  /** Text drop shadow; absent colour means no shadow. */
+  shadowColor?: string | undefined
+  shadowBlur?: number | undefined
+  shadowOffsetX?: number | undefined
+  shadowOffsetY?: number | undefined
   tailX?: number | undefined
   tailY?: number | undefined
 }
@@ -489,6 +498,10 @@ function parseLayer(value: unknown, field: string): MangaPanelLayer {
     letterSpacing: isText
         ? Math.max(-20, Math.min(100, finite(layer.letterSpacing, `${field}.letterSpacing`, 0)))
         : undefined,
+    autoFit: isText ? boolean(layer.autoFit, `${field}.autoFit`, false) : undefined,
+    minFontSize: isText
+        ? Math.max(8, Math.min(200, finite(layer.minFontSize, `${field}.minFontSize`, 8)))
+        : undefined,
     color: isText ? optionalText(layer.color, `${field}.color`, '#111111') : undefined,
     align: isText ? alignment(layer.align, `${field}.align`) : undefined,
     writingMode: isText ? writingMode(layer.writingMode, `${field}.writingMode`) : undefined,
@@ -511,6 +524,17 @@ function parseLayer(value: unknown, field: string): MangaPanelLayer {
         ? optionalText(layer.strokeColor, `${field}.strokeColor`, '#111111')
         : undefined,
     strokeWidth: isText ? Math.max(0, finite(layer.strokeWidth, `${field}.strokeWidth`, 0)) : undefined,
+    shadowColor:
+        isText && typeof layer.shadowColor === 'string'
+            ? optionalText(layer.shadowColor, `${field}.shadowColor`, '#000000')
+            : undefined,
+    shadowBlur: isText ? Math.max(0, Math.min(100, finite(layer.shadowBlur, `${field}.shadowBlur`, 0))) : undefined,
+    shadowOffsetX: isText
+        ? Math.max(-100, Math.min(100, finite(layer.shadowOffsetX, `${field}.shadowOffsetX`, 0)))
+        : undefined,
+    shadowOffsetY: isText
+        ? Math.max(-100, Math.min(100, finite(layer.shadowOffsetY, `${field}.shadowOffsetY`, 0)))
+        : undefined,
     cornerRadius: kind === 'bubble' ? Math.max(0, finite(layer.cornerRadius, `${field}.cornerRadius`, 24)) : undefined,
     tailX: kind === 'bubble' ? finite(layer.tailX, `${field}.tailX`, 0) : undefined,
     tailY: kind === 'bubble' ? finite(layer.tailY, `${field}.tailY`, 28) : undefined,

@@ -143,3 +143,54 @@ export function wrapTextLines(text: string, options: TextLayoutOptions): string[
     }
     return lines
 }
+
+export interface FitTextOptions {
+    text: string
+    maxWidth: number
+    maxHeight: number
+    fontSize: number
+    minFontSize: number
+    lineHeight: number
+    letterSpacing?: number
+    /** Measure a line with the font that corresponds to the candidate size. */
+    measure: (line: string, fontSize: number) => number
+}
+
+/** Largest font size (down to `minFontSize`) whose wrapped lines fit the box. */
+export function fitFontSize(options: FitTextOptions): number {
+    const start = Math.max(1, options.fontSize)
+    const minimum = Math.max(1, Math.min(start, options.minFontSize))
+    const letterSpacing = options.letterSpacing ?? 0
+    for (let size = Math.floor(start); size >= minimum; size -= 1) {
+        const lines = wrapTextLines(options.text, {
+            maxWidth: options.maxWidth,
+            letterSpacing,
+            measure: (line) => options.measure(line, size),
+        })
+        if (lines.length * size * options.lineHeight <= options.maxHeight) return size
+    }
+    return minimum
+}
+
+export interface FitVerticalTextOptions {
+    glyphCount: number
+    maxWidth: number
+    maxHeight: number
+    fontSize: number
+    minFontSize: number
+    lineHeight: number
+}
+
+/** Largest vertical-writing size whose character grid fits the box. */
+export function fitVerticalFontSize(options: FitVerticalTextOptions): number {
+    const start = Math.max(1, options.fontSize)
+    const minimum = Math.max(1, Math.min(start, options.minFontSize))
+    const glyphs = Math.max(1, options.glyphCount)
+    for (let size = Math.floor(start); size >= minimum; size -= 1) {
+        const lineHeight = size * options.lineHeight
+        const perColumn = Math.max(1, Math.floor(options.maxHeight / lineHeight))
+        const columns = Math.max(1, Math.ceil(glyphs / perColumn))
+        if (columns * size * 1.15 <= options.maxWidth) return size
+    }
+    return minimum
+}

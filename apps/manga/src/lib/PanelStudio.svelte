@@ -11,6 +11,7 @@
         PencilBrush,
         Point,
         Polygon,
+        Shadow,
         Rect,
         Textbox,
         type FabricObject,
@@ -26,6 +27,7 @@
     import { filterImageSource, renderPanelToCanvas, verticalText } from './render-panel'
     import { drawSpeedLines, drawTonePattern } from './patterns'
     import { stabilizePoint } from './brush'
+    import { fitFontSize, fitVerticalFontSize } from './text-layout'
     import {
         deleteStudioDraft,
         loadStudioDraft,
@@ -457,7 +459,7 @@
             top: rect.top + layer.y * scale,
             width: Math.max(80, layer.width * scale),
             height: Math.max(36, layer.height * scale),
-            fontSize: Math.max(10, (layer.fontSize ?? 32) * scale),
+            fontSize: Math.max(10, effectiveFontSize(layer) * scale),
             fontFamily: layer.fontFamily ?? 'sans-serif',
             fontWeight: layer.fontWeight ?? 400,
             lineHeight: layer.lineHeight ?? 1.2,
@@ -553,6 +555,54 @@
         }
     }
 
+    const textMeasureCanvas = document.createElement('canvas')
+    const textMeasureContext = textMeasureCanvas.getContext('2d')
+
+    /** Effective font size after auto-fit, using the same horizontal/vertical rules as the page renderer. */
+    function effectiveFontSize(layer: MangaPanelLayer): number {
+        const base = layer.fontSize ?? 32
+        if (layer.autoFit !== true || !textMeasureContext) return base
+        const padding = 12
+        const maxWidth = Math.max(1, layer.width - padding * 2)
+        const maxHeight = Math.max(1, layer.height - padding * 2)
+        const fontFor = (size: number): string =>
+            `${layer.fontWeight ?? 400} ${size}px ${layer.fontFamily ?? 'sans-serif'}`
+        if (layer.writingMode === 'vertical') {
+            return fitVerticalFontSize({
+                glyphCount: [...(layer.text ?? '').replaceAll('\n', '')].length,
+                maxWidth,
+                maxHeight,
+                fontSize: base,
+                minFontSize: layer.minFontSize ?? 8,
+                lineHeight: layer.lineHeight ?? 1.2,
+            })
+        }
+        return fitFontSize({
+            text: layer.text ?? '',
+            maxWidth,
+            maxHeight,
+            fontSize: base,
+            minFontSize: layer.minFontSize ?? 8,
+            lineHeight: layer.lineHeight ?? 1.2,
+            letterSpacing: layer.letterSpacing ?? 0,
+            measure: (line, size) => {
+                textMeasureContext.font = fontFor(size)
+                ;(textMeasureContext as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = '0px'
+                return textMeasureContext.measureText(line).width
+            },
+        })
+    }
+
+    function fabricShadow(layer: MangaPanelLayer): Shadow | undefined {
+        if (!layer.shadowColor) return undefined
+        return new Shadow({
+            color: layer.shadowColor,
+            blur: layer.shadowBlur ?? 0,
+            offsetX: layer.shadowOffsetX ?? 0,
+            offsetY: layer.shadowOffsetY ?? 0,
+        })
+    }
+
     /** Fabric measures charSpacing in 1/1000 em; the document stores panel pixels. */
     function fabricCharSpacing(layer: MangaPanelLayer, fontSize: number): number {
         return fontSize > 0 ? ((layer.letterSpacing ?? 0) / fontSize) * 1000 : 0
@@ -560,7 +610,7 @@
 
     function activeLayerStyle(layer: MangaPanelLayer): Record<string, unknown> {
         if (layer.kind === 'text') {
-            const fontSize = layer.fontSize ?? 32
+            const fontSize = effectiveFontSize(layer)
             return {
                 left: layer.x,
                 top: layer.y,
@@ -574,6 +624,7 @@
                 ...((layer.strokeWidth ?? 0) > 0
                     ? { stroke: layer.strokeColor ?? '#111111', strokeWidth: layer.strokeWidth as number }
                     : {}),
+                ...(fabricShadow(layer) ? { shadow: fabricShadow(layer) } : {}),
                 textAlign: layer.align ?? 'left',
                 opacity: effectiveLayerOpacity(layers, layer),
                 globalCompositeOperation: layer.blendMode ?? 'source-over',
@@ -861,6 +912,7 @@
 
         if (layer.kind === 'bubble') {
             const { body, tail } = bubbleShapes(layer)
+            const bubbleFontSize = effectiveFontSize(layer)
             const text = new Textbox(
                 layer.writingMode === 'vertical' ? verticalText(layer.text ?? '') : (layer.text ?? ''),
                 {
@@ -869,10 +921,11 @@
                     width: Math.max(1, layer.width - 32),
                     fontFamily: layer.fontFamily ?? 'sans-serif',
                     fontWeight: layer.fontWeight ?? 400,
-                    fontSize: layer.fontSize ?? 28,
+                    fontSize: bubbleFontSize,
                     lineHeight: layer.lineHeight ?? 1.2,
-                    charSpacing: fabricCharSpacing(layer, layer.fontSize ?? 28),
+                    charSpacing: fabricCharSpacing(layer, bubbleFontSize),
                     fill: layer.color ?? '#111111',
+                    shadow: fabricShadow(layer) ?? null,
                     textAlign: 'center',
                     originX: 'left',
                     originY: 'top',
@@ -2221,6 +2274,39 @@
                                         })}
                                 />
                             </label>
+                            <div class="grid grid-cols-2 gap-2">
+                                <label class="field flex-row items-center gap-2">
+                                    <input
+                                        type="checkbox"
+                                        checked={activeLayer.autoFit === true}
+                                        onchange={(event) =>
+                                            patchActive({
+                                                autoFit: (event.target as HTMLInputElement).checked,
+                                            })}
+                                    />
+                                    自动缩放
+                                </label>
+                                {#if activeLayer.autoFit}
+                                    <label class="field">
+                                        最小字号
+                                        <input
+                                            type="number"
+                                            min="8"
+                                            max="200"
+                                            value={activeLayer.minFontSize ?? 8}
+                                            onchange={(event) =>
+                                                patchActive({
+                                                    minFontSize: Math.max(
+                                                        8,
+                                                        Number(
+                                                            (event.target as HTMLInputElement).value,
+                                                        ),
+                                                    ),
+                                                })}
+                                        />
+                                    </label>
+                                {/if}
+                            </div>
                             <button
                                 class="mini mb-2"
                                 onclick={() => void startTextEdit(activeLayer.id)}
@@ -2302,6 +2388,83 @@
                                         })}
                                 />
                             </label>
+                            <label class="field flex-row items-center gap-2">
+                                <input
+                                    type="checkbox"
+                                    checked={Boolean(activeLayer.shadowColor)}
+                                    onchange={(event) =>
+                                        patchActive({
+                                            shadowColor: (event.target as HTMLInputElement).checked
+                                                ? (activeLayer.shadowColor ?? '#000000')
+                                                : undefined,
+                                        })}
+                                />
+                                文字阴影
+                            </label>
+                            {#if activeLayer.shadowColor}
+                                <div class="grid grid-cols-2 gap-2">
+                                    <label class="field">
+                                        阴影色
+                                        <input
+                                            type="color"
+                                            value={activeLayer.shadowColor}
+                                            oninput={(event) =>
+                                                patchActive({
+                                                    shadowColor: (event.target as HTMLInputElement)
+                                                        .value,
+                                                })}
+                                        />
+                                    </label>
+                                    <label class="field">
+                                        模糊
+                                        <input
+                                            type="number"
+                                            min="0"
+                                            max="100"
+                                            value={activeLayer.shadowBlur ?? 0}
+                                            onchange={(event) =>
+                                                patchActive({
+                                                    shadowBlur: Math.max(
+                                                        0,
+                                                        Number(
+                                                            (event.target as HTMLInputElement).value,
+                                                        ),
+                                                    ),
+                                                })}
+                                        />
+                                    </label>
+                                    <label class="field">
+                                        X
+                                        <input
+                                            type="number"
+                                            min="-100"
+                                            max="100"
+                                            value={activeLayer.shadowOffsetX ?? 0}
+                                            onchange={(event) =>
+                                                patchActive({
+                                                    shadowOffsetX: Number(
+                                                        (event.target as HTMLInputElement).value,
+                                                    ),
+                                                })}
+                                        />
+                                    </label>
+                                    <label class="field">
+                                        Y
+                                        <input
+                                            type="number"
+                                            min="-100"
+                                            max="100"
+                                            value={activeLayer.shadowOffsetY ?? 0}
+                                            onchange={(event) =>
+                                                patchActive({
+                                                    shadowOffsetY: Number(
+                                                        (event.target as HTMLInputElement).value,
+                                                    ),
+                                                })}
+                                        />
+                                    </label>
+                                </div>
+                            {/if}
                             {#if activeLayer.kind === 'bubble'}
                                 <div class="grid grid-cols-2 gap-2">
                                     <label class="field">

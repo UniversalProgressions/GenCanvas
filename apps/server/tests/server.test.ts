@@ -423,11 +423,17 @@ describe('platform + atlas', () => {
                   fontWeight: 700,
                   lineHeight: 1.5,
                   letterSpacing: 2,
+                  autoFit: true,
+                  minFontSize: 12,
                   color: '#111111',
                   align: 'left',
                   writingMode: 'vertical',
                   strokeColor: '#ffffff',
                   strokeWidth: 2,
+                  shadowColor: '#ff0000',
+                  shadowBlur: 3,
+                  shadowOffsetX: 4,
+                  shadowOffsetY: 5,
                 },
                 {
                   id: 'layer-reference-1',
@@ -472,6 +478,12 @@ describe('platform + atlas', () => {
     expect(savedBody.document.pages[0]?.panels[0]?.layers?.[2]?.fontWeight).toBe(700)
     expect(savedBody.document.pages[0]?.panels[0]?.layers?.[2]?.lineHeight).toBe(1.5)
     expect(savedBody.document.pages[0]?.panels[0]?.layers?.[2]?.writingMode).toBe('vertical')
+    expect(savedBody.document.pages[0]?.panels[0]?.layers?.[2]?.autoFit).toBe(true)
+    expect(savedBody.document.pages[0]?.panels[0]?.layers?.[2]?.minFontSize).toBe(12)
+    expect(savedBody.document.pages[0]?.panels[0]?.layers?.[2]?.shadowColor).toBe('#ff0000')
+    expect(savedBody.document.pages[0]?.panels[0]?.layers?.[2]?.shadowBlur).toBe(3)
+    expect(savedBody.document.pages[0]?.panels[0]?.layers?.[2]?.shadowOffsetX).toBe(4)
+    expect(savedBody.document.pages[0]?.panels[0]?.layers?.[2]?.shadowOffsetY).toBe(5)
     expect(savedBody.document.pages[0]?.panels[0]?.layers?.[2]?.blendMode).toBe('multiply')
     expect(savedBody.document.pages[0]?.panels[0]?.layers?.[2]?.groupId).toBe('layer-group-1')
     expect(savedBody.document.pages[0]?.panels[0]?.layers?.[1]?.maskHash).toBe(assetHash)

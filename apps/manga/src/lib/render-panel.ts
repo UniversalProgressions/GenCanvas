@@ -5,7 +5,7 @@ import {
     type MangaPanel,
     type MangaPanelLayer,
 } from '@sdtoolbox/shared'
-import { wrapTextLines } from './text-layout'
+import { fitFontSize, fitVerticalFontSize, wrapTextLines } from './text-layout'
 
 export interface RenderPanelOptions {
     assetUrl: (hash: string) => string
@@ -245,20 +245,62 @@ export function drawLayerText(
 ): void {
     const text = layer.text ?? ''
     if (text.length === 0) return
-    const size = layer.fontSize ?? 32
     const padding = 12
+    const baseSize = layer.fontSize ?? 32
+    const minFontSize = layer.minFontSize ?? 8
+    const lineHeightFactor = layer.lineHeight ?? 1.2
+    const letterSpacing = layer.letterSpacing ?? 0
+    const maxWidth = Math.max(1, layer.width - padding * 2)
+    const maxHeight = Math.max(1, layer.height - padding * 2)
+    const fontFor = (size: number): string =>
+        `${layer.fontWeight ?? 400} ${size}px ${layer.fontFamily ?? 'sans-serif'}`
     context.save()
     try {
         context.fillStyle = layer.color ?? '#111111'
-        context.font = `${layer.fontWeight ?? 400} ${size}px ${layer.fontFamily ?? 'sans-serif'}`
         context.textBaseline = 'top'
         const spacingContext = context as CanvasRenderingContext2D & {
             letterSpacing?: string
         }
-        if (layer.writingMode === 'vertical') {
+        // Measure without the browser's letter-spacing so the helpers account for it themselves.
+        spacingContext.letterSpacing = '0px'
+        const vertical = layer.writingMode === 'vertical'
+        const size =
+            layer.autoFit === true
+                ? vertical
+                    ? fitVerticalFontSize({
+                          glyphCount: [...text.replaceAll('\n', '')].length,
+                          maxWidth,
+                          maxHeight,
+                          fontSize: baseSize,
+                          minFontSize,
+                          lineHeight: lineHeightFactor,
+                      })
+                    : fitFontSize({
+                          text,
+                          maxWidth,
+                          maxHeight,
+                          fontSize: baseSize,
+                          minFontSize,
+                          lineHeight: lineHeightFactor,
+                          letterSpacing,
+                          measure: (line, candidate) => {
+                              context.font = fontFor(candidate)
+                              spacingContext.letterSpacing = '0px'
+                              return context.measureText(line).width
+                          },
+                      })
+                : baseSize
+        context.font = fontFor(size)
+        if (layer.shadowColor) {
+            context.shadowColor = layer.shadowColor
+            context.shadowBlur = layer.shadowBlur ?? 0
+            context.shadowOffsetX = layer.shadowOffsetX ?? 0
+            context.shadowOffsetY = layer.shadowOffsetY ?? 0
+        }
+        if (vertical) {
             const glyphs = [...text.replaceAll('\n', '')]
-            const lineHeight = size * (layer.lineHeight ?? 1.2)
-            const perColumn = Math.max(1, Math.floor((layer.height - padding * 2) / lineHeight))
+            const lineHeight = size * lineHeightFactor
+            const perColumn = Math.max(1, Math.floor(maxHeight / lineHeight))
             const columns = Math.max(1, Math.ceil(glyphs.length / perColumn))
             const columnWidth = size * 1.15
             context.textAlign = 'center'
@@ -281,10 +323,6 @@ export function drawLayerText(
             return
         }
         context.textAlign = layer.align ?? 'left'
-        const maxWidth = Math.max(1, layer.width - padding * 2)
-        const letterSpacing = layer.letterSpacing ?? 0
-        // Measure without the browser's letter-spacing so the helper can account for it itself.
-        spacingContext.letterSpacing = '0px'
         const lines = wrapTextLines(text, {
             maxWidth,
             letterSpacing,
@@ -297,7 +335,7 @@ export function drawLayerText(
                 : layer.align === 'right'
                   ? x + layer.width - padding
                   : x + padding
-        const lineHeight = size * (layer.lineHeight ?? 1.2)
+        const lineHeight = size * lineHeightFactor
         lines.forEach((line, index) => {
             const lineY = y + padding + index * lineHeight
             if ((layer.strokeWidth ?? 0) > 0) {
