@@ -64,6 +64,8 @@ owns the SQLite file and assembles `.atlas.json`; there is no document JSON colu
   (DPI 72/150/300 and bleed mm options).
 - Cross-tool: link Atlas projects from a Manga project; the shared `web-common` Styles panel
   searches Atlas annotations.
+- PWA shell: installable manifest + Workbox service worker caches the app shell; API requests stay
+  network-only. Offline editing is not enabled yet.
   A new Atlas exploration can be created from the link panel; `VITE_ATLAS_URL` points at the Atlas
   dev origin (default `http://127.0.0.1:5173`); Atlas shows “Used in” backlinks and opens the Manga
   project.

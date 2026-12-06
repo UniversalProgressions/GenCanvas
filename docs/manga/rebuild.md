@@ -147,6 +147,8 @@ client, not a Manga zip.
   Fabric brush implementation).
 - **Text:** font embedding, line breaking, CJK shaping, bubble tails; Fabric Textbox is the base,
   with an HTML overlay for IME if its hidden textarea is insufficient.
+- **PWA:** installable shell + Workbox precache/offline shell are in place; API is network-only, so
+  offline editing/sync is still pending.
 - **Assets:** page thumbnails and large image caching; server-side heavy fetch if pages get large.
 - **Export:** current-page PNG + all-pages CBZ (`ComicInfo.xml` and page PNGs) are in place;
   PDF export supports 72/150/300 DPI and a bleed margin; per-page DPI/profile presets remain.

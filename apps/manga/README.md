@@ -43,3 +43,8 @@ with a URL such as
 ```bash
 VITE_ATLAS_URL=http://127.0.0.1:5173 bun run dev
 ```
+
+## PWA
+
+Production builds register a Workbox service worker and precache the app shell. API calls are
+intentionally network-only; this is an installable/offline-shell slice, not offline editing.
