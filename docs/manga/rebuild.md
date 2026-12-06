@@ -1,6 +1,6 @@
 # Manga: the document, M1 editor, and the road to M2
 
-**Status: M1 and the M2 Fabric page layout + Panel Studio core implemented 2026-12-06, including inline CJK text and a browser smoke test; Stage A polygon panels, the Stage B vertex editor and the Stage C straight-line knife split landed 2026-12-06; advanced typography remains M3.** M0 (project kind + placeholder) shipped with Phase 1b.
+**Status: M1 and the M2 Fabric page layout + Panel Studio core implemented 2026-12-06, including inline CJK text and a browser smoke test; Stage A polygon panels, the Stage B vertex editor, the Stage C straight-line knife split and M3 server autosave landed 2026-12-06; richer brushes/effects, advanced typography and PWA/offline remain.** M0 (project kind + placeholder) shipped with Phase 1b.
 This document records the Manga document model and the M1 editor so the next step does not have to
 reverse-engineer either.
 
@@ -152,6 +152,10 @@ and the other deferred geometry work are listed in
   midpoint (add) handles on the selected panel, with edge/page/grid snapping. Each completed drag,
   insert or delete is one document commit, so page history/autosave stay per-edit rather than
   per-pointer. The Studio keeps painting the full panel rectangle; the outline is a page-render clip.
+- **Autosave is two-layered.** A 700 ms local draft protects the current browser; a 10 s-idle /
+  30 s-max server autosave persists the document with content-fingerprint deduplication,
+  single-flight writes, revision-conflict pause and no snapshot churn. See
+  [autosave.md](autosave.md).
 - **Knife split is page-level.** 刀具切分 locks panel selection and lets a straight drag cut the
   selected outline into two panels. The split copies the layer stack to both halves with fresh ids,
   translates layers into each tight bounding box, and is one document commit. Cuts through a vertex

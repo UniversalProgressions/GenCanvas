@@ -11,7 +11,10 @@ annotations (Atlas), the collection path and the project links. Out of scope for
 
 ## 1. The decision
 
-- Every project is snapshotted to **one JSON envelope** before each mutation.
+- Every project is snapshotted to **one JSON envelope** before each mutation, with one deliberate
+  exception: Manga autosave PUTs (`autosave: true`) skip the pre-save snapshot so a 10-second autosave
+  cannot cycle the 20-snapshot history. Manual saves, Panel Studio **应用**, project creation and the
+  conflict-overwrite path still snapshot.
 - The envelope is written by the server, automatically, not exported by hand.
 - Snapshots live on the **host** in `backups/projects/<project-id>/`, outside `data/` and outside
   the repository (gitignored).

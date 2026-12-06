@@ -20,8 +20,17 @@
     import StylesView from '@sdtoolbox/web-common/styles'
     import { renderPageToCanvas } from './lib/render-panel'
     import { sameOutline } from './lib/vertex-edit'
+    import { fingerprintDocument } from './lib/document-fingerprint'
 
     const api = createClient()
+
+    /** Local crash protection: fast, but only in this browser. */
+    const DRAFT_DEBOUNCE_MS = 700
+    /** Server autosave: lazy enough not to churn revisions/snapshots during drawing. */
+    const AUTOSAVE_IDLE_MS = 10_000
+    /** Even during continuous editing, persist at least this often. */
+    const AUTOSAVE_MAX_WAIT_MS = 30_000
+    const AUTOSAVE_RETRY_MS = [10_000, 30_000, 60_000]
 
     const PAGE_PRESETS = {
         manga: { label: 'Manga 1200×1800', width: 1200, height: 1800 },
@@ -73,7 +82,20 @@
     let error = $state('')
     let pageDirty = $state(false)
     let pendingDraft = $state<MangaDraft>()
-    let autosaveTimer: ReturnType<typeof setTimeout> | undefined
+    let draftTimer: ReturnType<typeof setTimeout> | undefined
+    let autosaveIdleTimer: ReturnType<typeof setTimeout> | undefined
+    let autosaveMaxTimer: ReturnType<typeof setTimeout> | undefined
+    let autosaveRetryTimer: ReturnType<typeof setTimeout> | undefined
+    let autosaving = $state(false)
+    let lastSavedAt = $state<Date | undefined>()
+    let autosaveError = $state('')
+    let autosavePaused = $state(false)
+    let conflict = $state(false)
+    let lastSavedFingerprint: string | undefined
+    let lastDraftFingerprint: string | undefined
+    let saveInFlight: Promise<void> | undefined
+    let autosaveQueued = false
+    let autosaveRetryIndex = 0
     let pageHistory: MangaDocument[] = []
     let pageHistoryIndex = $state(-1)
     let lastHistoryDocument: MangaDocument | undefined
@@ -103,6 +125,7 @@
 
     function clearDraft(projectId: string | undefined): void {
         if (!projectId) return
+        lastDraftFingerprint = undefined
         try {
             localStorage.removeItem(draftKey(projectId))
         } catch {
@@ -123,37 +146,97 @@
         }
     }
 
-    function saveDraft(): void {
-        if (!current || !manga || !pageDirty) return
+    async function saveDraft(): Promise<void> {
+        const project = current
+        const document = manga
+        if (!project || !document || !pageDirty) return
+        const projectId = project.id
+        const draftRevision = revision
+        const draftPageIndex = pageIndex
+        const fingerprint = await fingerprintDocument(document)
+        // The server save may have completed, or the document changed, while hashing.
+        if (current?.id !== projectId || !pageDirty || manga !== document) return
+        if (fingerprint === lastDraftFingerprint) return
         const draft: MangaDraft = {
             version: 1,
-            projectId: current.id,
-            revision,
+            projectId,
+            revision: draftRevision,
             savedAt: new Date().toISOString(),
-            pageIndex,
-            document: manga,
+            pageIndex: draftPageIndex,
+            document,
         }
         try {
-            localStorage.setItem(draftKey(current.id), JSON.stringify(draft))
+            localStorage.setItem(draftKey(projectId), JSON.stringify(draft))
+            lastDraftFingerprint = fingerprint
         } catch {
             // Quota/private mode: the server save and beforeunload warning remain.
         }
     }
 
-    function restoreDraft(): void {
-        if (!pendingDraft) return
-        manga = pendingDraft.document
-        revision = pendingDraft.revision
-        pageIndex = Math.max(0, Math.min(pendingDraft.pageIndex, pendingDraft.document.pages.length - 1))
-        selectedId = pendingDraft.document.pages[pageIndex]?.panels[0]?.id
+    async function restoreDraft(): Promise<void> {
+        const draft = pendingDraft
+        if (!draft) return
+        manga = draft.document
+        revision = draft.revision
+        pageIndex = Math.max(0, Math.min(draft.pageIndex, draft.document.pages.length - 1))
+        selectedId = draft.document.pages[pageIndex]?.panels[0]?.id
         pageDirty = true
         pendingDraft = undefined
+        lastDraftFingerprint = await fingerprintDocument(draft.document)
     }
 
     function discardDraft(): void {
         if (pendingDraft) clearDraft(pendingDraft.projectId)
         pendingDraft = undefined
         pageDirty = false
+    }
+
+    function clearAutosaveTimers(): void {
+        if (autosaveIdleTimer) {
+            clearTimeout(autosaveIdleTimer)
+            autosaveIdleTimer = undefined
+        }
+        if (autosaveMaxTimer) {
+            clearTimeout(autosaveMaxTimer)
+            autosaveMaxTimer = undefined
+        }
+        if (autosaveRetryTimer) {
+            clearTimeout(autosaveRetryTimer)
+            autosaveRetryTimer = undefined
+        }
+    }
+
+    function scheduleAutosave(): void {
+        if (!current || !manga || !pageDirty || pendingDraft || autosavePaused) return
+        if (autosaveRetryTimer) {
+            clearTimeout(autosaveRetryTimer)
+            autosaveRetryTimer = undefined
+        }
+        if (autosaveIdleTimer) clearTimeout(autosaveIdleTimer)
+        autosaveIdleTimer = setTimeout(() => {
+            autosaveIdleTimer = undefined
+            void runAutosave()
+        }, AUTOSAVE_IDLE_MS)
+        if (!autosaveMaxTimer) {
+            autosaveMaxTimer = setTimeout(() => {
+                autosaveMaxTimer = undefined
+                void runAutosave()
+            }, AUTOSAVE_MAX_WAIT_MS)
+        }
+    }
+
+    function scheduleAutosaveRetry(): void {
+        if (!pageDirty || autosavePaused) return
+        const delay =
+            AUTOSAVE_RETRY_MS[
+                Math.min(autosaveRetryIndex, AUTOSAVE_RETRY_MS.length - 1)
+            ]!
+        autosaveRetryIndex += 1
+        if (autosaveRetryTimer) clearTimeout(autosaveRetryTimer)
+        autosaveRetryTimer = setTimeout(() => {
+            autosaveRetryTimer = undefined
+            void runAutosave()
+        }, delay)
     }
 
     async function ensureThumb(target: MangaPage): Promise<void> {
@@ -188,7 +271,8 @@
     onDestroy(() => {
         window.removeEventListener('beforeunload', beforeUnload)
         window.removeEventListener('keydown', handleShortcuts)
-        if (autosaveTimer) clearTimeout(autosaveTimer)
+        if (draftTimer) clearTimeout(draftTimer)
+        clearAutosaveTimers()
     })
 
     $effect(() => {
@@ -202,10 +286,31 @@
         const document = manga
         const dirty = pageDirty
         if (!project || !document || !dirty || pendingDraft) return
-        if (autosaveTimer) clearTimeout(autosaveTimer)
-        autosaveTimer = setTimeout(saveDraft, 700)
+        if (draftTimer) clearTimeout(draftTimer)
+        draftTimer = setTimeout(() => void saveDraft(), DRAFT_DEBOUNCE_MS)
         return () => {
-            if (autosaveTimer) clearTimeout(autosaveTimer)
+            if (draftTimer) {
+                clearTimeout(draftTimer)
+                draftTimer = undefined
+            }
+        }
+    })
+
+    $effect(() => {
+        const project = current
+        const document = manga
+        const dirty = pageDirty
+        const paused = autosavePaused
+        if (!project || !document || !dirty || pendingDraft || paused) {
+            clearAutosaveTimers()
+            return
+        }
+        scheduleAutosave()
+        return () => {
+            if (autosaveIdleTimer) {
+                clearTimeout(autosaveIdleTimer)
+                autosaveIdleTimer = undefined
+            }
         }
     })
 
@@ -340,6 +445,10 @@
         return cause instanceof Error ? cause.message : String(cause)
     }
 
+    function savedTime(value: Date): string {
+        return value.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+    }
+
     function newId(prefix: string): string {
         return `${prefix}-${crypto.randomUUID()}`
     }
@@ -420,6 +529,11 @@
         error = ''
         finishVertexEdit()
         finishKnifeSplit()
+        clearAutosaveTimers()
+        if (draftTimer) {
+            clearTimeout(draftTimer)
+            draftTimer = undefined
+        }
         try {
             const project = await api.createProject({ kind: 'manga', name: name.trim() })
             const draft: MangaDocument = {
@@ -434,6 +548,15 @@
             current = updated
             manga = saved.document
             revision = saved.revision
+            pageDirty = false
+            pendingDraft = undefined
+            lastDraftFingerprint = undefined
+            lastSavedFingerprint = await fingerprintDocument(saved.document)
+            lastSavedAt = new Date()
+            conflict = false
+            autosavePaused = false
+            autosaveError = ''
+            autosaveRetryIndex = 0
             pageIndex = 0
             selectedId = saved.document.pages[0]?.panels[0]?.id
         } catch (cause) {
@@ -449,6 +572,11 @@
         error = ''
         finishVertexEdit()
         finishKnifeSplit()
+        clearAutosaveTimers()
+        if (draftTimer) {
+            clearTimeout(draftTimer)
+            draftTimer = undefined
+        }
         try {
             const opened = await api.getMangaProject(project.id)
             resetPageHistory()
@@ -456,6 +584,13 @@
             manga = opened.document
             revision = opened.revision
             pageDirty = false
+            lastSavedFingerprint = await fingerprintDocument(opened.document)
+            lastSavedAt = project.savedAt ? new Date(project.savedAt) : undefined
+            lastDraftFingerprint = undefined
+            conflict = false
+            autosavePaused = false
+            autosaveError = ''
+            autosaveRetryIndex = 0
             pageIndex = 0
             selectedId = opened.document.pages[0]?.panels[0]?.id
             const draft = loadDraft(project.id)
@@ -885,25 +1020,145 @@
         }
     }
 
+    async function runAutosave(): Promise<void> {
+        if (!current || !manga || !pageDirty || pendingDraft || autosavePaused) return
+        clearAutosaveTimers()
+        if (saveInFlight) {
+            autosaveQueued = true
+            return
+        }
+        await saveProject('auto')
+    }
+
+    async function saveProject(mode: 'auto' | 'manual'): Promise<void> {
+        if (!current || !manga) return
+        if (saveInFlight) {
+            if (mode === 'auto') {
+                autosaveQueued = true
+                return
+            }
+            await saveInFlight
+            if (pageDirty && !autosavePaused) await saveProject('manual')
+            return
+        }
+        const project = current
+        const snapshot = manga
+        const promise = (async () => {
+            if (mode === 'auto') autosaving = true
+            else saving = true
+            try {
+                const snapshotFingerprint = await fingerprintDocument(snapshot)
+                if (
+                    lastSavedFingerprint !== undefined &&
+                    snapshotFingerprint === lastSavedFingerprint
+                ) {
+                    if (current?.id === project.id) {
+                        pageDirty = false
+                        pendingDraft = undefined
+                        clearDraft(project.id)
+                        autosaveError = ''
+                        conflict = false
+                        autosavePaused = false
+                        if (mode === 'manual' && !lastSavedAt) lastSavedAt = new Date()
+                    }
+                    return
+                }
+                const saved = await api.saveMangaProject(
+                    project.id,
+                    snapshot,
+                    revision,
+                    mode === 'auto' ? { autosave: true } : undefined,
+                )
+                const updated = { ...project, revision: saved.revision }
+                projects = projects.map((entry) =>
+                    entry.id === project.id ? updated : entry,
+                )
+                if (current?.id !== project.id) return
+                const savedFingerprint = await fingerprintDocument(saved.document)
+                lastSavedFingerprint = savedFingerprint
+                revision = saved.revision
+                current = updated
+                lastSavedAt = new Date()
+                autosaveError = ''
+                autosaveRetryIndex = 0
+                conflict = false
+                autosavePaused = false
+                if (manga === snapshot) {
+                    manga = saved.document
+                    pageDirty = false
+                    pendingDraft = undefined
+                    clearDraft(project.id)
+                } else {
+                    // Edits arrived while the PUT was in flight; keep them dirty.
+                    scheduleAutosave()
+                }
+            } catch (cause) {
+                if (current?.id !== project.id) return
+                if (cause instanceof ApiError && cause.code === 'PROJECT_CHANGED') {
+                    conflict = true
+                    autosavePaused = true
+                    autosaveError = ''
+                } else if (mode === 'manual') {
+                    error = message(cause)
+                } else {
+                    autosaveError = message(cause)
+                    scheduleAutosaveRetry()
+                }
+            } finally {
+                if (mode === 'auto') autosaving = false
+                else saving = false
+            }
+        })()
+        saveInFlight = promise
+        try {
+            await promise
+        } finally {
+            saveInFlight = undefined
+            if (autosaveQueued) {
+                autosaveQueued = false
+                if (pageDirty && !autosavePaused) scheduleAutosave()
+            }
+        }
+    }
+
     async function save(): Promise<void> {
         if (!current || !manga || saving) return
-        saving = true
+        clearAutosaveTimers()
         error = ''
+        await saveProject('manual')
+    }
+
+    async function retryAutosave(): Promise<void> {
+        autosaveError = ''
+        autosavePaused = false
+        conflict = false
+        clearAutosaveTimers()
+        await runAutosave()
+    }
+
+    async function reloadAfterConflict(): Promise<void> {
+        if (!current) return
+        if (!confirm('重新加载会丢弃当前页面未保存的修改，继续？')) return
+        conflict = false
+        autosavePaused = false
+        await openProject(current)
+    }
+
+    async function overwriteAfterConflict(): Promise<void> {
+        if (!current) return
+        if (!confirm('用当前内容覆盖服务器上的新版本？')) return
+        busy = true
         try {
-            const saved = await api.saveMangaProject(current.id, manga, revision)
-            manga = saved.document
-            revision = saved.revision
-            pageDirty = false
-            pendingDraft = undefined
-            clearDraft(current.id)
-            current = { ...current, revision: saved.revision }
-            projects = projects.map((project) =>
-                project.id === current!.id ? current! : project,
-            )
+            const latest = await api.getMangaProject(current.id)
+            revision = latest.revision
+            conflict = false
+            autosavePaused = false
+            autosaveError = ''
+            await saveProject('manual')
         } catch (cause) {
             error = message(cause)
         } finally {
-            saving = false
+            busy = false
         }
     }
 
@@ -914,7 +1169,9 @@
     }
 
     async function applyStudio(layers: MangaPanelLayer[]): Promise<void> {
+        if (saveInFlight) await saveInFlight
         if (!current || !manga || !studioPanelId) return
+        const project = current
         const next: MangaDocument = {
             ...manga,
             pages: manga.pages.map((page, index) =>
@@ -928,16 +1185,22 @@
                       },
             ),
         }
-        const saved = await api.saveMangaProject(current.id, next, revision)
+        const saved = await api.saveMangaProject(project.id, next, revision)
+        if (current?.id !== project.id) return
         manga = saved.document
         revision = saved.revision
         pageDirty = false
         pendingDraft = undefined
-        clearDraft(current.id)
-        current = { ...current, revision: saved.revision }
-        projects = projects.map((project) =>
-            project.id === current!.id ? current! : project,
-        )
+        clearDraft(project.id)
+        lastSavedFingerprint = await fingerprintDocument(saved.document)
+        lastSavedAt = new Date()
+        conflict = false
+        autosavePaused = false
+        autosaveError = ''
+        autosaveRetryIndex = 0
+        const updated = { ...project, revision: saved.revision }
+        current = updated
+        projects = projects.map((entry) => (entry.id === project.id ? updated : entry))
     }
 
     function changePanelGeometry(
@@ -1310,7 +1573,13 @@
             <div class="mr-auto text-sm font-semibold">
                 {current ? current.name : '选择一个漫画项目'}
                 {#if current}<span class="ml-2 text-[11px] font-normal text-[#6b6375]">r{revision}</span>{/if}
-                {#if pageDirty}<span class="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-normal text-amber-800">未保存</span>{/if}
+                {#if saving || autosaving}
+                    <span class="ml-2 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-normal text-sky-800">保存中…</span>
+                {:else if pageDirty}
+                    <span class="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-normal text-amber-800">未保存</span>
+                {:else if lastSavedAt}
+                    <span class="ml-2 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-normal text-emerald-800">已保存 {savedTime(lastSavedAt)}</span>
+                {/if}
             </div>
             <button class={`toolbar ${pageZoom === 'fit' ? 'primary' : ''}`} onclick={() => (pageZoom = 'fit')}>适应</button>
             <button class={`toolbar ${pageZoom === 'actual' ? 'primary' : ''}`} onclick={() => (pageZoom = 'actual')}>100%</button>
@@ -1361,6 +1630,19 @@
 
         {#if error}
             <div class="border-b border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{error}</div>
+        {/if}
+
+        {#if conflict}
+            <div class="flex flex-wrap items-center gap-2 border-b border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">
+                <span class="mr-auto">项目已在别处更新，自动保存已暂停。请选择重新加载或以当前内容覆盖。</span>
+                <button class="toolbar" onclick={reloadAfterConflict}>重新加载</button>
+                <button class="toolbar" onclick={overwriteAfterConflict}>覆盖保存</button>
+            </div>
+        {:else if autosaveError}
+            <div class="flex flex-wrap items-center gap-2 border-b border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                <span class="mr-auto">自动保存失败：{autosaveError}</span>
+                <button class="toolbar" onclick={retryAutosave}>重试</button>
+            </div>
         {/if}
 
         {#if pendingDraft}

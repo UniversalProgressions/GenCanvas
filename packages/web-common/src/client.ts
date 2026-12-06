@@ -33,11 +33,21 @@ export class ApiError extends Error {
 }
 
 function fail(status: number, error: unknown): never {
-  const body = error as Partial<ApiErrorBody> | undefined
+  // Eden wraps a non-2xx body in its error class as `.value`. Reading the wrapper itself would
+  // turn every API error into `HTTP_ERROR: [object Object]`.
+  const value = (error as { value?: unknown } | undefined)?.value
+  const body = (value ?? error) as Partial<ApiErrorBody> | string | undefined
+  const parsed = typeof body === 'string' ? undefined : body
+  const message =
+    typeof parsed?.message === 'string'
+      ? parsed.message
+      : typeof body === 'string'
+        ? body
+        : `request failed with ${status}`
   throw new ApiError(
     status,
-    body?.error ?? 'HTTP_ERROR',
-    body?.message ?? `request failed with ${status}`,
+    typeof parsed?.error === 'string' ? parsed.error : 'HTTP_ERROR',
+    message,
   )
 }
 
@@ -68,6 +78,7 @@ export interface ApiClient {
     id: string,
     document: MangaDocument,
     revision: number,
+    options?: { autosave?: boolean },
   ): Promise<MangaProjectResponse>
   paintPanel(
     projectId: string,
@@ -230,10 +241,14 @@ export function createClient(baseUrl = ''): ApiClient {
       return data as MangaProjectResponse
     },
 
-    async saveMangaProject(id, document, revision) {
+    async saveMangaProject(id, document, revision, options) {
       const { data, error, status } = await api.api.manga
         .projects({ id })
-        .put({ document, revision })
+        .put({
+          document,
+          revision,
+          ...(options?.autosave === undefined ? {} : { autosave: options.autosave }),
+        })
       if (error) fail(status, error)
       return data as MangaProjectResponse
     },

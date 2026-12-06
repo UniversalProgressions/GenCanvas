@@ -127,13 +127,15 @@ export const manga = new Elysia({ name: 'manga' })
         throw new RepoError('VALIDATION_FAILED', `${parsed.code}: ${parsed.message}`)
       }
       return withProjectLock(params.id, () => {
-        try {
-          snapshotProject(params.id)
-        } catch (error) {
-          throw new RepoError(
-            'SNAPSHOT_FAILED',
-            `could not snapshot before Manga save: ${String(error)}`,
-          )
+        if (!body.autosave) {
+          try {
+            snapshotProject(params.id)
+          } catch (error) {
+            throw new RepoError(
+              'SNAPSHOT_FAILED',
+              `could not snapshot before Manga save: ${String(error)}`,
+            )
+          }
         }
         return saveMangaDocument(params.id, parsed.document, body.revision)
       })
@@ -142,6 +144,7 @@ export const manga = new Elysia({ name: 'manga' })
       body: t.Object({
         document: t.Unknown(),
         revision: t.Integer({ minimum: 1 }),
+        autosave: t.Optional(t.Boolean()),
       }),
     },
   )

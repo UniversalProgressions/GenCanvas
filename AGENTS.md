@@ -14,7 +14,7 @@ project-data recovery model is `docs/platform/backups.md`; the style feature is
 
 **Phase 1b, Manga M1, the M2 Fabric page + Panel Studio core and the panel geometry upgrade are in place (2026-12-06):** `apps/atlas` has node style annotations, Styles search and
 legacy import/export; `apps/server` has annotation/search/vocabulary routes and snapshots that
-include annotations; `apps/manga` has the Fabric page layout, the M2 Panel Studio (panel layers, text/bubbles, brush, dirty exit), the Forge Classic paint proxy, polygon panels with a vertex editor and a straight-line knife split; see `docs/manga/rebuild.md`, `docs/manga/panel-studio.md`, `docs/manga/panel-geometry-upgrade.md` and `docs/manga/forge-paint.md`. The old FSA app
+include annotations; `apps/manga` has the Fabric page layout, the M2 Panel Studio (panel layers, text/bubbles, brush, dirty exit), the Forge Classic paint proxy, polygon panels with a vertex editor, a straight-line knife split and two-layer autosave; see `docs/manga/rebuild.md`, `docs/manga/panel-studio.md`, `docs/manga/panel-geometry-upgrade.md`, `docs/manga/autosave.md` and `docs/manga/forge-paint.md`. The old FSA app
 under `archive/prompt-atlas-app` (and `archive/sd-manga-editor-app`) is retired from the workspaces
 and kept only as a historical reference; the
 new apps keep FSA solely for reading a legacy project folder on import. Design docs still live under

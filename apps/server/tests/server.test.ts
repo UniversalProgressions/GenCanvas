@@ -738,6 +738,59 @@ describe('platform + atlas', () => {
     ])
   })
 
+  test('autosaves a Manga document without creating a snapshot', async () => {
+    const created = await call('/api/projects', json({ kind: 'manga', name: 'Manga autosave' }))
+    expect(created.status).toBe(200)
+    const project = (await created.json()) as { id: string; revision: number }
+    const document: MangaDocument = {
+      format: 'sdtoolbox-manga',
+      version: 2,
+      pages: [
+        {
+          id: 'page-autosave',
+          width: 1200,
+          height: 1800,
+          background: '#ffffff',
+          panels: [
+            {
+              id: 'panel-autosave',
+              x: 100,
+              y: 100,
+              width: 500,
+              height: 400,
+              imageX: 0,
+              imageY: 0,
+              imageScale: 1,
+              points: [
+                { x: 0, y: 0 },
+                { x: 500, y: 0 },
+                { x: 0, y: 400 },
+              ],
+              layers: [],
+            },
+          ],
+        },
+      ],
+    }
+    const { listBackups } = await import('../src/backup/snapshot')
+    const before = listBackups(project.id).length
+    const autosaved = await call(
+      `/api/manga/projects/${project.id}`,
+      json({ document, revision: project.revision, autosave: true }, 'PUT'),
+    )
+    expect(autosaved.status).toBe(200)
+    const autosaveBody = (await autosaved.json()) as { revision: number }
+    expect(autosaveBody.revision).toBe(2)
+    expect(listBackups(project.id).length).toBe(before)
+
+    const manual = await call(
+      `/api/manga/projects/${project.id}`,
+      json({ document, revision: autosaveBody.revision }, 'PUT'),
+    )
+    expect(manual.status).toBe(200)
+    expect(listBackups(project.id).length).toBe(before + 1)
+  })
+
   test('imports a legacy Atlas folder and drills restore-all', async () => {
     const legacyRoot = join(work, 'legacy-source')
     const legacyDir = join(legacyRoot, 'Legacy One')

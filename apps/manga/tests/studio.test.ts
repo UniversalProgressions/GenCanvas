@@ -116,6 +116,7 @@ async function projectId(name: string): Promise<string> {
 }
 
 async function projectDocument(name: string): Promise<{
+    revision: number
     document: {
         pages: {
             background?: string
@@ -1496,4 +1497,141 @@ test('knife split handles a concave panel and restores both outputs', async () =
     expect(restoredPanels).toHaveLength(2)
     expect(restoredPanels[0]?.points).toEqual(panels[0]?.points)
     expect(restoredPanels[1]?.points).toEqual(panels[1]?.points)
+}, 60_000)
+
+test('document fingerprints ignore key order and change with content', async () => {
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'networkidle' })
+    const result = await page.evaluate(async () => {
+        const { canonicalJson, fingerprintDocument } = await import(
+            '/src/lib/document-fingerprint.ts'
+        )
+        const left = {
+            format: 'sdtoolbox-manga',
+            version: 2,
+            pages: [
+                {
+                    id: 'page-1',
+                    width: 1200,
+                    height: 1800,
+                    background: '#ffffff',
+                    panels: [],
+                },
+            ],
+        }
+        const reordered = {
+            pages: [
+                {
+                    panels: [],
+                    background: '#ffffff',
+                    height: 1800,
+                    width: 1200,
+                    id: 'page-1',
+                },
+            ],
+            version: 2,
+            format: 'sdtoolbox-manga',
+        }
+        const changed = {
+            ...left,
+            pages: [{ ...left.pages[0]!, background: '#000000' }],
+        }
+        return {
+            left: await fingerprintDocument(left as never),
+            reordered: await fingerprintDocument(reordered as never),
+            changed: await fingerprintDocument(changed as never),
+            canonicalLeft: canonicalJson(left),
+            canonicalReordered: canonicalJson(reordered),
+        }
+    })
+    expect(result.canonicalLeft).toBe(result.canonicalReordered)
+    expect(result.left).toBe(result.reordered)
+    expect(result.left).not.toBe(result.changed)
+}, 30_000)
+
+test('autosave skips no-op changes, saves real edits and pauses on conflict', async () => {
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'networkidle' })
+    const project = await createMangaProject('Autosave test', vertexTestDocument())
+    const clockPage = await browser.newPage()
+    try {
+        await clockPage.goto(`http://127.0.0.1:${vitePort}/?project=${project.id}`, {
+            waitUntil: 'networkidle',
+        })
+        await clockPage.getByText('Autosave test').first().waitFor()
+        await clockPage.waitForTimeout(500)
+        await clockPage.clock.install()
+
+        let puts = 0
+        clockPage.on('request', (request) => {
+            if (
+                request.method() === 'PUT' &&
+                request.url().includes(`/api/manga/projects/${project.id}`)
+            ) {
+                puts += 1
+            }
+        })
+
+        // Duplicate a page and undo it before the autosave timer fires: content equals the
+        // last saved document, so the fingerprint check must suppress the PUT.
+        await clockPage.getByRole('button', { name: '复制页' }).click()
+        await clockPage.waitForTimeout(150)
+        await clockPage.keyboard.press('Control+z')
+        await clockPage.waitForTimeout(150)
+        await clockPage.clock.fastForward(10_200)
+        await clockPage.waitForTimeout(500)
+        expect(puts).toBe(0)
+
+        // A real edit autosaves with the autosave flag and bumps the revision.
+        const before = await projectDocument('Autosave test')
+        const responsePromise = clockPage.waitForResponse(
+            (response) =>
+                response.request().method() === 'PUT' &&
+                response.url().includes(`/api/manga/projects/${project.id}`),
+        )
+        await clockPage.getByRole('button', { name: '复制页' }).click()
+        await clockPage.clock.fastForward(10_200)
+        const response = await responsePromise
+        expect(response.status()).toBe(200)
+        expect(response.request().postDataJSON().autosave).toBe(true)
+        await clockPage.getByText('已保存', { exact: false }).first().waitFor()
+        const after = await projectDocument('Autosave test')
+        expect(after.revision).toBe(before.revision + 1)
+
+        // A stale revision (another writer) pauses autosave and surfaces the conflict banner.
+        const conflictBase = await projectDocument('Autosave test')
+        const externalDocument = {
+            ...conflictBase.document,
+            pages: conflictBase.document.pages.map((page, index) =>
+                index === 0 ? { ...page, background: '#f0f0f0' } : page,
+            ),
+        }
+        const externalStatus = await page.evaluate(
+            async ({ id, body }) => {
+                const result = await fetch(`/api/manga/projects/${id}`, {
+                    method: 'PUT',
+                    headers: { 'content-type': 'application/json' },
+                    body: JSON.stringify(body),
+                })
+                return result.status
+            },
+            {
+                id: project.id,
+                body: { document: externalDocument, revision: conflictBase.revision },
+            },
+        )
+        expect(externalStatus).toBe(200)
+
+        const conflictPromise = clockPage.waitForResponse(
+            (response) =>
+                response.request().method() === 'PUT' &&
+                response.url().includes(`/api/manga/projects/${project.id}`),
+        )
+        await clockPage.getByRole('button', { name: '复制页' }).click()
+        await clockPage.clock.fastForward(10_200)
+        const conflictResponse = await conflictPromise
+        expect(conflictResponse.status()).toBe(409)
+        await clockPage.waitForTimeout(500)
+        await clockPage.getByText('项目已在别处更新', { exact: false }).first().waitFor()
+    } finally {
+        await clockPage.close()
+    }
 }, 60_000)
