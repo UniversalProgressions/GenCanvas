@@ -36,6 +36,19 @@ painting the progress UI instead of blocking during `pdf-lib` work. It renders e
 - The current fixture has **no image decoding**. A 500-image Atlas or panels with large raster layers
   will be dominated by asset download/decode, so the next benchmark must include real images.
 
+## Cold PDF status
+
+**Frozen 2026-12-06.** Current cost is about 3.3 s for 20 pages / 150 DPI, and the UI stays
+responsive because assembly runs in a worker. Past that point the remaining time is dominated by
+`pdf-lib` PNG embedding/serialization; further gains require a lossy format, lower DPI, or replacing
+the PDF writer. Those trade quality or add disproportionate complexity.
+
+Reopen only if:
+
+- a real export is 50+ pages and takes >10 s;
+- the user reports the wait as a workflow problem;
+- or a print-quality/DPI requirement changes the quality target.
+
 ## What to optimize later
 
 1. PDF: reuse page canvases, render at target DPI once, consider a worker or incremental export.
