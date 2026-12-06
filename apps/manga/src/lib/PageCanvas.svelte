@@ -96,7 +96,8 @@
     }
 
     async function makePanel(panel: MangaPanel, selected: boolean): Promise<Group | undefined> {
-        const panelCanvas = await renderPanelToCanvas(panel, { assetUrl: api.assetUrl })
+        const scale = Math.min(2, window.devicePixelRatio || 1)
+        const panelCanvas = await renderPanelToCanvas(panel, { assetUrl: api.assetUrl, scale })
         const image = await FabricImage.fromURL(panelCanvas.toDataURL(), {
             crossOrigin: 'anonymous',
         })
@@ -105,6 +106,8 @@
             top: 0,
             originX: 'left',
             originY: 'top',
+            scaleX: 1 / scale,
+            scaleY: 1 / scale,
             selectable: false,
             evented: false,
         })

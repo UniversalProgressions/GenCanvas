@@ -4,6 +4,8 @@ export interface RenderPanelOptions {
     assetUrl: (hash: string) => string
     /** Studio paint canvases that are not uploaded yet. */
     layerCanvas?: (layer: MangaPanelLayer) => HTMLCanvasElement | undefined
+    /** Supersampling factor for previews; exports use 1. */
+    scale?: number
 }
 
 export function loadImage(src: string): Promise<HTMLImageElement | undefined> {
@@ -230,6 +232,7 @@ async function drawLayerTree(
             canvas.height = context.canvas.height
             const groupContext = canvas.getContext('2d')
             if (!groupContext) continue
+            groupContext.scale(options.scale ?? 1, options.scale ?? 1)
             await drawLayerTree(groupContext, layers, layer.id, options)
             if (layer.maskHash) {
                 await applyCanvasMask(
@@ -254,11 +257,13 @@ export async function renderPanelToCanvas(
     panel: MangaPanel,
     options: RenderPanelOptions,
 ): Promise<HTMLCanvasElement> {
+    const scale = Math.max(0.1, options.scale ?? 1)
     const canvas = document.createElement('canvas')
-    canvas.width = Math.max(1, Math.round(panel.width))
-    canvas.height = Math.max(1, Math.round(panel.height))
+    canvas.width = Math.max(1, Math.round(panel.width * scale))
+    canvas.height = Math.max(1, Math.round(panel.height * scale))
     const context = canvas.getContext('2d')
     if (!context) return canvas
+    context.scale(scale, scale)
     if (panel.imageHash) {
         const image = await loadImage(options.assetUrl(panel.imageHash))
         if (image) {
@@ -283,16 +288,18 @@ export async function renderPageToCanvas(
     page: MangaPage,
     options: RenderPanelOptions,
 ): Promise<HTMLCanvasElement> {
+    const scale = Math.max(0.1, options.scale ?? 1)
     const canvas = document.createElement('canvas')
-    canvas.width = Math.round(page.width)
-    canvas.height = Math.round(page.height)
+    canvas.width = Math.round(page.width * scale)
+    canvas.height = Math.round(page.height * scale)
     const context = canvas.getContext('2d')
     if (!context) return canvas
+    context.scale(scale, scale)
     context.fillStyle = page.background
     context.fillRect(0, 0, canvas.width, canvas.height)
     for (const panel of page.panels) {
         const panelCanvas = await renderPanelToCanvas(panel, options)
-        context.drawImage(panelCanvas, panel.x, panel.y)
+        context.drawImage(panelCanvas, panel.x, panel.y, panel.width, panel.height)
         context.strokeStyle = '#1c1b22'
         context.lineWidth = 4
         context.strokeRect(panel.x, panel.y, panel.width, panel.height)

@@ -15,17 +15,18 @@ Chromium, a temporary SQLite DB, and the Manga Vite dev server.
 
 | Operation | Result |
 | --- | ---: |
-| Open project and render page 1 | 627 ms |
-| Switch to page 20 | 328 ms |
-| Open Panel Studio for the 100-layer panel | 562 ms |
+| Open project and render page 1 | 635 ms |
+| Switch to page 20 | 337 ms |
+| Open Panel Studio for the 100-layer panel | 618 ms |
 | Save whole project | 571 ms |
-| Export all pages to CBZ | 588 ms |
-| Export all pages to PDF (150 DPI), after CBZ | 2,473 ms |
+| Export all pages to CBZ | 699 ms |
+| Export all pages to PDF (150 DPI), after CBZ | 2,850 ms |
 
 ## Interpretation
 
 - Fabric page rendering is acceptable at this size; opening the project is under 1 s. The page preview
-now rasterizes panels through the shared canvas renderer; the numbers above are after that change.
+now rasterizes panels through the shared canvas renderer and supersamples at `min(2, devicePixelRatio)`;
+the numbers above are after that change (headless DPR is 1).
 - Page switching is ~350 ms, which is noticeable but not blocking.
 - Panel Studio with 100 layers opens under 600 ms.
 - PDF remains the outlier: **2.5 s for 20 pages after a CBZ export** (page raster cache hit), roughly

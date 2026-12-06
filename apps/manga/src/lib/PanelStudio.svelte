@@ -594,6 +594,7 @@
             {
                 assetUrl: api.assetUrl,
                 layerCanvas: (layer) => paintCanvases.get(layer.id),
+                scale: Math.min(2, window.devicePixelRatio || 1),
             },
         )
         previewUrl = canvas.toDataURL('image/png')
@@ -1513,7 +1514,7 @@
                             } ${
                                 dragOverId === layer.id && dragPosition === 'inside' ? 'drop-inside' : ''
                             }`}
-                            style={`padding-left:${8 + depth * 14}px`}
+                            style={`--indent:${8 + depth * 14}px; padding-left:${8 + depth * 14}px`}
                             draggable="true"
                             ondragstart={(event) => {
                                 draggingId = layer.id
@@ -2082,12 +2083,25 @@
         margin-right: 2px;
     }
 
-    .layer-row.drop-before {
-        box-shadow: inset 0 2px 0 #a78bfa;
+    .layer-row.drop-before::before,
+    .layer-row.drop-after::after {
+        content: '';
+        position: absolute;
+        left: var(--indent);
+        right: 6px;
+        height: 2px;
+        border-radius: 2px;
+        background: #a78bfa;
+        box-shadow: 0 0 6px rgba(167, 139, 250, 0.65);
+        pointer-events: none;
     }
 
-    .layer-row.drop-after {
-        box-shadow: inset 0 -2px 0 #a78bfa;
+    .layer-row.drop-before::before {
+        top: -2px;
+    }
+
+    .layer-row.drop-after::after {
+        bottom: -2px;
     }
 
     .layer-row.drop-inside {
@@ -2112,6 +2126,7 @@
     }
 
     .layer-row {
+        position: relative;
         display: flex;
         align-items: center;
         gap: 4px;
