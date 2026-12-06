@@ -12,7 +12,13 @@
         type FabricObject,
     } from 'fabric'
     import type { ApiClient } from '@sdtoolbox/web-common'
-    import type { MangaPanel, MangaPanelLayer, MangaLayerKind } from '@sdtoolbox/shared'
+    import {
+        effectiveLayerOpacity,
+        layerVisible,
+        type MangaPanel,
+        type MangaPanelLayer,
+        type MangaLayerKind,
+    } from '@sdtoolbox/shared'
 
     let {
         projectId,
@@ -45,6 +51,8 @@
     let maskMode = $state(false)
     let maskPaths = $state<Path[]>([])
     let textAreaEl = $state<HTMLTextAreaElement>()
+    let referenceInput = $state<HTMLInputElement>()
+    let maskInput = $state<HTMLInputElement>()
     let editorEl = $state<HTMLTextAreaElement>()
     let textEditor = $state<{
         layerId: string
@@ -85,6 +93,7 @@
     const aligns = ['left', 'center', 'right'] as const
 
     const activeLayer = $derived(layers.find((layer) => layer.id === activeLayerId))
+    const groups = $derived(layers.filter((layer) => layer.kind === 'group'))
     const canPaint = $derived(
         activeLayer !== undefined && (activeLayer.kind === 'paint' || activeLayer.kind === 'model'),
     )
@@ -314,9 +323,9 @@
                     ? { stroke: layer.strokeColor ?? '#111111', strokeWidth: layer.strokeWidth as number }
                     : {}),
                 textAlign: layer.align ?? 'left',
-                opacity: layer.opacity,
+                opacity: effectiveLayerOpacity(layers, layer),
                 globalCompositeOperation: layer.blendMode ?? 'source-over',
-                visible: layer.visible,
+                visible: layerVisible(layers, layer),
                 selectable: !layer.locked,
             }
         }
@@ -324,18 +333,18 @@
             return {
                 left: layer.x,
                 top: layer.y,
-                opacity: layer.opacity,
+                opacity: effectiveLayerOpacity(layers, layer),
                 globalCompositeOperation: layer.blendMode ?? 'source-over',
-                visible: layer.visible,
+                visible: layerVisible(layers, layer),
                 selectable: !layer.locked,
             }
         }
         return {
             left: layer.x,
             top: layer.y,
-            opacity: layer.opacity,
+            opacity: effectiveLayerOpacity(layers, layer),
             globalCompositeOperation: layer.blendMode ?? 'source-over',
-            visible: layer.visible,
+            visible: layerVisible(layers, layer),
             selectable: !layer.locked,
         }
     }
@@ -358,9 +367,32 @@
         return canvas
     }
 
+    async function maskedCanvas(
+        source: HTMLCanvasElement,
+        maskHash: string | null | undefined,
+    ): Promise<HTMLCanvasElement> {
+        if (!maskHash) return source
+        const canvas = document.createElement('canvas')
+        canvas.width = source.width
+        canvas.height = source.height
+        const context = canvas.getContext('2d')
+        if (!context) return source
+        context.drawImage(source, 0, 0)
+        try {
+            const mask = await loadCanvasImage(api.assetUrl(maskHash))
+            context.globalCompositeOperation = 'destination-in'
+            context.drawImage(mask, 0, 0, canvas.width, canvas.height)
+            context.globalCompositeOperation = 'source-over'
+        } catch {
+            // A missing mask leaves the image unmasked.
+        }
+        return canvas
+    }
+
     async function makeLayerObject(layer: MangaPanelLayer): Promise<FabricObject | undefined> {
+        if (layer.kind === 'group') return undefined
         if (layer.kind === 'paint' || layer.kind === 'model') {
-            const canvas = await paintCanvasFor(layer)
+            const canvas = await maskedCanvas(await paintCanvasFor(layer), layer.maskHash)
             const image = new FabricImage(canvas, {
                 ...activeLayerStyle(layer),
                 originX: 'left',
@@ -371,6 +403,26 @@
             image.set('layerId', layer.id)
             paintImages.set(layer.id, image)
             return image
+        }
+
+        if (layer.kind === 'reference') {
+            if (!layer.assetHash) return undefined
+            try {
+                const source = await loadCanvasImage(api.assetUrl(layer.assetHash))
+                const canvas = document.createElement('canvas')
+                canvas.width = Math.max(1, Math.round(layer.width))
+                canvas.height = Math.max(1, Math.round(layer.height))
+                canvas.getContext('2d')?.drawImage(source, 0, 0, canvas.width, canvas.height)
+                const image = new FabricImage(await maskedCanvas(canvas, layer.maskHash), {
+                    ...activeLayerStyle(layer),
+                    originX: 'left',
+                    originY: 'top',
+                } as never)
+                image.set('layerId', layer.id)
+                return image
+            } catch {
+                return undefined
+            }
         }
 
         if (layer.kind === 'text') {
@@ -484,6 +536,66 @@
         fabric.requestRenderAll()
     }
 
+    function addGroup(): void {
+        const group: MangaPanelLayer = {
+            id: crypto.randomUUID(),
+            kind: 'group',
+            name: `Group ${groups.length + 1}`,
+            visible: true,
+            locked: false,
+            includeInModel: false,
+            opacity: 1,
+            blendMode: 'source-over',
+            x: 0,
+            y: 0,
+            width: panel.width,
+            height: panel.height,
+        }
+        layers = [...layers, group]
+        remember()
+        activeLayerId = group.id
+        markDirty()
+        void renderLayers()
+    }
+
+    async function addReference(file: File): Promise<void> {
+        try {
+            const uploaded = await api.uploadAsset(projectId, file)
+            const layer: MangaPanelLayer = {
+                id: crypto.randomUUID(),
+                kind: 'reference',
+                name: file.name || 'Reference',
+                visible: true,
+                locked: false,
+                includeInModel: false,
+                opacity: 0.45,
+                blendMode: 'source-over',
+                assetHash: uploaded.asset.hash,
+                x: 0,
+                y: 0,
+                width: panel.width,
+                height: panel.height,
+            }
+            layers = [...layers, layer]
+            remember()
+            activeLayerId = layer.id
+            markDirty()
+            await renderLayers()
+        } catch (cause) {
+            error = message(cause)
+        }
+    }
+
+    async function addMask(file: File): Promise<void> {
+        if (!activeLayer || !['paint', 'model', 'reference'].includes(activeLayer.kind)) return
+        try {
+            const uploaded = await api.uploadAsset(projectId, file)
+            patchActive({ maskHash: uploaded.asset.hash })
+        } catch (cause) {
+            error = message(cause)
+        }
+    }
+
     function addLayer(kind: MangaLayerKind): void {
         const base = {
             id: crypto.randomUUID(),
@@ -584,7 +696,18 @@
     }
 
     function removeLayer(id: string): void {
-        layers = layers.filter((layer) => layer.id !== id)
+        const removed = new Set([id])
+        let changed = true
+        while (changed) {
+            changed = false
+            for (const layer of layers) {
+                if (layer.groupId && removed.has(layer.groupId) && !removed.has(layer.id)) {
+                    removed.add(layer.id)
+                    changed = true
+                }
+            }
+        }
+        layers = layers.filter((layer) => !removed.has(layer.id))
         remember()
         if (activeLayerId === id) activeLayerId = layers.at(-1)?.id
         markDirty()
@@ -1009,6 +1132,28 @@
                 </div>
             </aside>
 
+            <input
+                bind:this={referenceInput}
+                class="hidden"
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onchange={(event) => {
+                    const file = (event.currentTarget as HTMLInputElement).files?.[0]
+                    if (file) void addReference(file)
+                    ;(event.currentTarget as HTMLInputElement).value = ''
+                }}
+            />
+            <input
+                bind:this={maskInput}
+                class="hidden"
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onchange={(event) => {
+                    const file = (event.currentTarget as HTMLInputElement).files?.[0]
+                    if (file) void addMask(file)
+                    ;(event.currentTarget as HTMLInputElement).value = ''
+                }}
+            />
             <div class="flex min-w-0 flex-1 items-center justify-center overflow-auto bg-[#0f0f13] p-5">
                 <canvas
                     bind:this={canvasEl}
@@ -1022,6 +1167,8 @@
                     <button class="mini" onclick={() => addLayer('paint')}>+ 绘</button>
                     <button class="mini" onclick={() => addLayer('text')}>+ 字</button>
                     <button class="mini" onclick={() => addLayer('bubble')}>+ 泡</button>
+                    <button class="mini" onclick={addGroup}>组</button>
+                    <button class="mini" onclick={() => referenceInput?.click()}>参考</button>
                     <button class="mini" onclick={() => void addPattern('tone')}>网点</button>
                     <button class="mini" onclick={() => void addPattern('speed')}>速度线</button>
                 </div>
@@ -1033,6 +1180,7 @@
                     {#each [...layers].reverse() as layer (layer.id)}
                         <div
                             class={`layer-row ${activeLayerId === layer.id ? 'active' : ''}`}
+                            style={`padding-left:${layer.groupId ? '18px' : '8px'}`}
                             onclick={() => selectLayer(layer.id)}
                             ondblclick={(event) => {
                                 if (layer.kind === 'text' || layer.kind === 'bubble') {
@@ -1133,6 +1281,29 @@
                         <div class="mb-2 text-[10px] uppercase tracking-wider text-white/40">
                             {activeLayer.name}
                         </div>
+                        {#if activeLayer.kind !== 'group'}
+                            <label class="field">
+                                组
+                                <select
+                                    value={activeLayer.groupId ?? ''}
+                                    onchange={(event) =>
+                                        patchActive({
+                                            groupId:
+                                                (event.target as HTMLSelectElement).value || null,
+                                        })}
+                                >
+                                    <option value="">根层</option>
+                                    {#each groups.filter((group) => group.id !== activeLayer.id) as group (group.id)}
+                                        <option value={group.id}>{group.name}</option>
+                                    {/each}
+                                </select>
+                            </label>
+                        {/if}
+                        {#if activeLayer.kind === 'paint' || activeLayer.kind === 'model' || activeLayer.kind === 'reference'}
+                            <button class="mini mb-2" onclick={() => maskInput?.click()}>
+                                {activeLayer.maskHash ? '替换遮罩' : '添加遮罩'}
+                            </button>
+                        {/if}
                         {#if activeLayer.kind === 'text' || activeLayer.kind === 'bubble'}
                             <label class="field">
                                 文字

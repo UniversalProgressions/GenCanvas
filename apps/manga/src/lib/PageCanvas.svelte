@@ -10,7 +10,13 @@
         type FabricObject,
     } from 'fabric'
     import type { ApiClient } from '@sdtoolbox/web-common'
-    import type { MangaPage, MangaPanel, MangaPanelLayer } from '@sdtoolbox/shared'
+    import {
+        effectiveLayerOpacity,
+        layerVisible,
+        type MangaPage,
+        type MangaPanel,
+        type MangaPanelLayer,
+    } from '@sdtoolbox/shared'
 
     let {
         page,
@@ -140,8 +146,9 @@
         }
 
         for (const layer of panel.layers ?? []) {
-            if (!layer.visible) continue
-            const object = await makeLayer(layer)
+            if (!layerVisible(panel.layers ?? [], layer)) continue
+            if (layer.kind === 'group') continue
+            const object = await makeLayer(layer, panel.layers ?? [])
             if (object) objects.push(object)
         }
 
@@ -195,17 +202,43 @@
         return group
     }
 
-    async function makeLayer(layer: MangaPanelLayer): Promise<FabricObject | undefined> {
-        if (layer.kind === 'paint' || layer.kind === 'model') {
+    async function makeLayer(layer: MangaPanelLayer, layers: MangaPanelLayer[]): Promise<FabricObject | undefined> {
+        if (layer.kind === 'paint' || layer.kind === 'model' || layer.kind === 'reference') {
             if (!layer.assetHash) return undefined
             try {
+                if (layer.maskHash) {
+                    const source = await FabricImage.fromURL(api.assetUrl(layer.assetHash), {
+                        crossOrigin: 'anonymous',
+                    })
+                    const mask = await FabricImage.fromURL(api.assetUrl(layer.maskHash), {
+                        crossOrigin: 'anonymous',
+                    })
+                    const canvas = document.createElement('canvas')
+                    canvas.width = Math.max(1, Math.round(layer.width))
+                    canvas.height = Math.max(1, Math.round(layer.height))
+                    const context = canvas.getContext('2d')
+                    if (context) {
+                        context.drawImage(source.getElement() as CanvasImageSource, 0, 0, canvas.width, canvas.height)
+                        context.globalCompositeOperation = 'destination-in'
+                        context.drawImage(mask.getElement() as CanvasImageSource, 0, 0, canvas.width, canvas.height)
+                    }
+                    const image = new FabricImage(canvas, {
+                        left: layer.x,
+                        top: layer.y,
+                        opacity: effectiveLayerOpacity(layers, layer),
+                        globalCompositeOperation: layer.blendMode ?? 'source-over',
+                        selectable: false,
+                        evented: false,
+                    })
+                    return image
+                }
                 const image = await FabricImage.fromURL(api.assetUrl(layer.assetHash), {
                     crossOrigin: 'anonymous',
                 })
                 image.set({
                     left: layer.x,
                     top: layer.y,
-                    opacity: layer.opacity,
+                    opacity: effectiveLayerOpacity(layers, layer),
                     globalCompositeOperation: layer.blendMode ?? 'source-over',
                     selectable: false,
                     evented: false,
@@ -232,7 +265,7 @@
                     ? { stroke: layer.strokeColor ?? '#111111', strokeWidth: layer.strokeWidth as number }
                     : {}),
                 textAlign: layer.align ?? 'left',
-                opacity: layer.opacity,
+                opacity: effectiveLayerOpacity(layers, layer),
                 globalCompositeOperation: layer.blendMode ?? 'source-over',
                 selectable: false,
                 evented: false,
@@ -279,7 +312,7 @@
             return new Group([box, tail, text], {
                 left: layer.x,
                 top: layer.y,
-                opacity: layer.opacity,
+                opacity: effectiveLayerOpacity(layers, layer),
                 globalCompositeOperation: layer.blendMode ?? 'source-over',
                 selectable: false,
                 evented: false,

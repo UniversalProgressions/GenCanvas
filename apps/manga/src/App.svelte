@@ -1,11 +1,13 @@
 <script lang="ts">
     import { onDestroy, onMount } from 'svelte'
-    import type {
-        MangaDocument,
-        MangaPage,
-        MangaPanel,
-        MangaPanelLayer,
-        ProjectSummary,
+    import {
+        effectiveLayerOpacity,
+        layerVisible,
+        type MangaDocument,
+        type MangaPage,
+        type MangaPanel,
+        type MangaPanelLayer,
+        type ProjectSummary,
     } from '@sdtoolbox/shared'
     import { createClient, ApiError } from '@sdtoolbox/web-common'
     import PanelStudio from './lib/PanelStudio.svelte'
@@ -355,13 +357,14 @@
                 }
             }
             for (const layer of panel.layers ?? []) {
-                if (!layer.visible) continue
-                context.globalAlpha = layer.opacity
+                if (!layerVisible(panel.layers ?? [], layer)) continue
+                if (layer.kind === 'group' || layer.kind === 'reference') continue
+                context.globalAlpha = effectiveLayerOpacity(panel.layers ?? [], layer)
                 context.globalCompositeOperation = layer.blendMode ?? 'source-over'
                 const layerX = panel.x + layer.x
                 const layerY = panel.y + layer.y
                 if ((layer.kind === 'paint' || layer.kind === 'model') && layer.assetHash) {
-                    const image = await loadImage(api.assetUrl(layer.assetHash))
+                    const image = await loadLayerImage(layer)
                     if (image) {
                         context.drawImage(image, layerX, layerY, layer.width, layer.height)
                     }
@@ -488,6 +491,24 @@
         link.download = name
         link.click()
         URL.revokeObjectURL(url)
+    }
+
+    async function loadLayerImage(layer: MangaPanelLayer): Promise<CanvasImageSource | undefined> {
+        if (!layer.assetHash) return undefined
+        const image = await loadImage(api.assetUrl(layer.assetHash))
+        if (!image) return undefined
+        if (!layer.maskHash) return image
+        const mask = await loadImage(api.assetUrl(layer.maskHash))
+        if (!mask) return image
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.max(1, Math.round(layer.width))
+        canvas.height = Math.max(1, Math.round(layer.height))
+        const context = canvas.getContext('2d')
+        if (!context) return image
+        context.drawImage(image, 0, 0, canvas.width, canvas.height)
+        context.globalCompositeOperation = 'destination-in'
+        context.drawImage(mask, 0, 0, canvas.width, canvas.height)
+        return canvas
     }
 
     function drawLayerText(

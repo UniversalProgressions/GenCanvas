@@ -230,7 +230,9 @@ export const mangaPanelLayers = sqliteTable(
       .default(true),
     opacity: real('opacity').notNull().default(1),
     blendMode: text('blend_mode').notNull().default('source-over'),
+    groupId: text('group_id'),
     assetHash: text('asset_hash'),
+    maskHash: text('mask_hash'),
     x: real('x').notNull().default(0),
     y: real('y').notNull().default(0),
     width: real('width').notNull().default(1),
@@ -265,7 +267,7 @@ export const mangaPanelLayers = sqliteTable(
     check('manga_panel_layers_position_check', sql`${table.position} >= 0`),
     check(
       'manga_panel_layers_kind_check',
-      sql`${table.kind} in ('paint', 'model', 'text', 'bubble')`,
+      sql`${table.kind} in ('paint', 'model', 'text', 'bubble', 'reference', 'group')`,
     ),
     check(
       'manga_panel_layers_geometry_check',

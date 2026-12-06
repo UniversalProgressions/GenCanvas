@@ -366,6 +366,19 @@ describe('platform + atlas', () => {
               imageScale: 1,
               layers: [
                 {
+                  id: 'layer-group-1',
+                  kind: 'group',
+                  name: 'Group 1',
+                  visible: true,
+                  locked: false,
+                  includeInModel: false,
+                  opacity: 0.8,
+                  x: 0,
+                  y: 0,
+                  width: 500,
+                  height: 400,
+                },
+                {
                   id: 'layer-paint-1',
                   kind: 'paint',
                   name: 'Paint 1',
@@ -373,7 +386,9 @@ describe('platform + atlas', () => {
                   locked: false,
                   includeInModel: true,
                   opacity: 1,
+                  groupId: 'layer-group-1',
                   assetHash,
+                  maskHash: assetHash,
                   x: 0,
                   y: 0,
                   width: 500,
@@ -388,6 +403,7 @@ describe('platform + atlas', () => {
                   includeInModel: false,
                   opacity: 1,
                   blendMode: 'multiply',
+                  groupId: 'layer-group-1',
                   x: 24,
                   y: 24,
                   width: 300,
@@ -402,6 +418,20 @@ describe('platform + atlas', () => {
                   align: 'left',
                   strokeColor: '#ffffff',
                   strokeWidth: 2,
+                },
+                {
+                  id: 'layer-reference-1',
+                  kind: 'reference',
+                  name: 'Reference',
+                  visible: true,
+                  locked: false,
+                  includeInModel: false,
+                  opacity: 0.4,
+                  assetHash,
+                  x: 0,
+                  y: 0,
+                  width: 500,
+                  height: 400,
                 },
               ],
             },
@@ -421,11 +451,14 @@ describe('platform + atlas', () => {
     }
     expect(savedBody.revision).toBe(2)
     expect(savedBody.document.pages[0]?.panels[0]?.imageHash).toBe(assetHash)
-    expect(savedBody.document.pages[0]?.panels[0]?.layers).toHaveLength(2)
-    expect(savedBody.document.pages[0]?.panels[0]?.layers?.[1]?.includeInModel).toBe(false)
-    expect(savedBody.document.pages[0]?.panels[0]?.layers?.[1]?.fontWeight).toBe(700)
-    expect(savedBody.document.pages[0]?.panels[0]?.layers?.[1]?.lineHeight).toBe(1.5)
-    expect(savedBody.document.pages[0]?.panels[0]?.layers?.[1]?.blendMode).toBe('multiply')
+    expect(savedBody.document.pages[0]?.panels[0]?.layers).toHaveLength(4)
+    expect(savedBody.document.pages[0]?.panels[0]?.layers?.[2]?.includeInModel).toBe(false)
+    expect(savedBody.document.pages[0]?.panels[0]?.layers?.[2]?.fontWeight).toBe(700)
+    expect(savedBody.document.pages[0]?.panels[0]?.layers?.[2]?.lineHeight).toBe(1.5)
+    expect(savedBody.document.pages[0]?.panels[0]?.layers?.[2]?.blendMode).toBe('multiply')
+    expect(savedBody.document.pages[0]?.panels[0]?.layers?.[2]?.groupId).toBe('layer-group-1')
+    expect(savedBody.document.pages[0]?.panels[0]?.layers?.[1]?.maskHash).toBe(assetHash)
+    expect(savedBody.document.pages[0]?.panels[0]?.layers?.[3]?.kind).toBe('reference')
 
     const opened = await call(`/api/manga/projects/${project.id}`)
     expect(opened.status).toBe(200)
@@ -508,7 +541,7 @@ describe('platform + atlas', () => {
       const unchanged = (await (await call(`/api/manga/projects/${project.id}`)).json()) as {
         document: MangaDocument
       }
-      expect(unchanged.document.pages[0]?.panels[0]?.layers).toHaveLength(2)
+      expect(unchanged.document.pages[0]?.panels[0]?.layers).toHaveLength(4)
     } finally {
       mock.stop(true)
       if (oldUrl === undefined) delete process.env.FORGE_API_URL

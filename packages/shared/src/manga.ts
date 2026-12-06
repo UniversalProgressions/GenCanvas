@@ -1,7 +1,7 @@
 export const MANGA_FORMAT = 'sdtoolbox-manga'
 export const MANGA_VERSION = 2
 
-export type MangaLayerKind = 'paint' | 'model' | 'text' | 'bubble'
+export type MangaLayerKind = 'paint' | 'model' | 'text' | 'bubble' | 'reference' | 'group'
 
 export const MANGA_BLEND_MODES = [
   'source-over',
@@ -25,8 +25,12 @@ export interface MangaPanelLayer {
   includeInModel: boolean
   opacity: number
   blendMode?: MangaBlendMode | undefined
-  /** paint/model only. */
+  /** Group this layer belongs to; null/absent means the panel root. */
+  groupId?: string | null | undefined
+  /** paint/model/reference only. */
   assetHash?: string | null | undefined
+  /** Optional alpha mask asset for image layers. */
+  maskHash?: string | null | undefined
   x: number
   y: number
   width: number
@@ -155,7 +159,16 @@ function blendMode(value: unknown, field: string): MangaBlendMode {
 }
 
 function layerKind(value: unknown, field: string): MangaLayerKind {
-  if (value === 'paint' || value === 'model' || value === 'text' || value === 'bubble') return value
+  if (
+    value === 'paint' ||
+    value === 'model' ||
+    value === 'text' ||
+    value === 'bubble' ||
+    value === 'reference' ||
+    value === 'group'
+  ) {
+    return value
+  }
   throw new Malformed(`${field} is not a layer kind`)
 }
 
@@ -167,13 +180,36 @@ function parseLayer(value: unknown, field: string): MangaPanelLayer {
   return {
     id: layerId,
     kind,
-    name: optionalText(layer.name, `${field}.name`, kind === 'text' ? 'Text' : kind === 'bubble' ? 'Bubble' : kind === 'model' ? 'Model' : 'Paint'),
+    name: optionalText(
+      layer.name,
+      `${field}.name`,
+      kind === 'text'
+        ? 'Text'
+        : kind === 'bubble'
+          ? 'Bubble'
+          : kind === 'model'
+            ? 'Model'
+            : kind === 'reference'
+              ? 'Reference'
+              : kind === 'group'
+                ? 'Group'
+                : 'Paint',
+    ),
     visible: boolean(layer.visible, `${field}.visible`, true),
     locked: boolean(layer.locked, `${field}.locked`, false),
-    includeInModel: boolean(layer.includeInModel, `${field}.includeInModel`, !isText),
+    includeInModel: boolean(
+      layer.includeInModel,
+      `${field}.includeInModel`,
+      kind === 'paint' || kind === 'model',
+    ),
+    groupId:
+      layer.groupId === undefined || layer.groupId === null
+        ? null
+        : text(layer.groupId, `${field}.groupId`),
     opacity: Math.max(0, Math.min(1, finite(layer.opacity, `${field}.opacity`, 1))),
     blendMode: blendMode(layer.blendMode, `${field}.blendMode`),
     assetHash: maybeImageHash(layer.assetHash, `${field}.assetHash`),
+    maskHash: maybeImageHash(layer.maskHash, `${field}.maskHash`),
     x: finite(layer.x, `${field}.x`, 0),
     y: finite(layer.y, `${field}.y`, 0),
     width: positive(layer.width, `${field}.width`, 1),
@@ -252,6 +288,21 @@ export function parseMangaDocument(value: unknown): MangaRead {
             layerIds.add(layer.id)
             return layer
           })
+          const groups = new Set(layers.filter((layer) => layer.kind === 'group').map((layer) => layer.id))
+          for (const layer of layers) {
+            if (layer.groupId === null || layer.groupId === undefined) continue
+            const groupId = layer.groupId
+            if (groupId === layer.id || !groups.has(groupId)) {
+              throw new Malformed(`layer ${layer.id} has an unknown group ${groupId}`)
+            }
+            const seen = new Set<string>([layer.id])
+            let parent: string | null = groupId
+            while (parent !== null) {
+              if (seen.has(parent)) throw new Malformed(`group cycle at ${parent}`)
+              seen.add(parent)
+              parent = layers.find((entry) => entry.id === parent)?.groupId ?? null
+            }
+          }
 
           return {
             id: panelId,
@@ -293,4 +344,37 @@ export function parseMangaDocument(value: unknown): MangaRead {
     }
     throw error
   }
+}
+
+/** Visibility after walking one-level-or-deeper groups. */
+export function layerVisible(layers: MangaPanelLayer[], layer: MangaPanelLayer): boolean {
+  if (!layer.visible) return false
+  const byId = new Map(layers.map((entry) => [entry.id, entry]))
+  const seen = new Set<string>()
+  let groupId = layer.groupId ?? null
+  while (groupId !== null) {
+    if (seen.has(groupId)) return false
+    seen.add(groupId)
+    const group = byId.get(groupId)
+    if (!group || group.kind !== 'group' || !group.visible) return false
+    groupId = group.groupId ?? null
+  }
+  return true
+}
+
+/** Opacity after multiplying the layer and all its groups. */
+export function effectiveLayerOpacity(layers: MangaPanelLayer[], layer: MangaPanelLayer): number {
+  let opacity = layer.opacity
+  const byId = new Map(layers.map((entry) => [entry.id, entry]))
+  const seen = new Set<string>()
+  let groupId = layer.groupId ?? null
+  while (groupId !== null) {
+    if (seen.has(groupId)) break
+    seen.add(groupId)
+    const group = byId.get(groupId)
+    if (!group) break
+    opacity *= group.opacity
+    groupId = group.groupId ?? null
+  }
+  return Math.max(0, Math.min(1, opacity))
 }
