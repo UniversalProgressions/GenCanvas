@@ -11,7 +11,8 @@ import {
 import { snapshotProject } from '../backup/snapshot'
 import { withProjectLock } from '../backup/lock'
 import { AssetStore } from '../storage/assets'
-import { ForgeError, forgePaint } from '../forge/client'
+import { ForgeError } from '../forge/client'
+import { paintProviderFromEnv } from '../paint/provider'
 
 const store = new AssetStore()
 
@@ -60,7 +61,8 @@ export const manga = new Elysia({ name: 'manga' })
         throw new RepoError('ASSET_TOO_LARGE', 'mask exceeds 8 MB')
       }
 
-      const result = await forgePaint({
+      const provider = paintProviderFromEnv()
+      const result = await provider.paint({
         image: body.image,
         mask: body.mask,
         prompt: body.prompt,
