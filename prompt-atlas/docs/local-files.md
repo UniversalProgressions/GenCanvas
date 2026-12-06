@@ -1,5 +1,13 @@
 # Local files: the tool without a backend
 
+> **Historical since 2026-12-05.** The user reversed this design: Prompt Atlas is merging into
+> **SD Toolbox**, two Svelte frontends with one Bun/Elysia + SQLite backend, so that node-level
+> style annotations can be searched across projects and the Manga editor shares the platform. See `central-storage.md` and `../../docs/platform/structure.md` for the replacement,
+> `style-annotations.md` for the feature, and `vocabulary.md` for the tag list. This document remains
+> the record of the FSA-only regime and the reasoning that still applies to the import/export path
+> (atomic writes, content-addressed names, a folder as the unit for a portable export). It does not
+> describe the storage layer being built now.
+
 The decision to run Prompt Atlas as a pure front end, with the File System Access API (FSA) in place of
 the six persistence routes. Written 2026-10-03 on the `dev` branch, where this work happens; `main` keeps
 the server-backed tool as it is until this document's plan is walked through.

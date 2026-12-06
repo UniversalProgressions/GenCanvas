@@ -1,0 +1,616 @@
+<script lang="ts">
+    import { onDestroy, onMount } from 'svelte'
+    import type {
+        MangaDocument,
+        MangaPage,
+        MangaPanel,
+        MangaPanelLayer,
+        ProjectSummary,
+    } from '@sdtoolbox/shared'
+    import { createClient, ApiError } from '@sdtoolbox/web-common'
+    import PanelStudio from './lib/PanelStudio.svelte'
+    import PageCanvas from './lib/PageCanvas.svelte'
+
+    const api = createClient()
+
+    let projects = $state<ProjectSummary[]>([])
+    let current = $state<ProjectSummary>()
+    let manga = $state.raw<MangaDocument>()
+    let revision = $state(0)
+    let pageIndex = $state(0)
+    let selectedId = $state<string>()
+    let studioPanelId = $state<string>()
+    let busy = $state(false)
+    let saving = $state(false)
+    let error = $state('')
+    let pageDirty = $state(false)
+    let fileInput = $state<HTMLInputElement>()
+    const page = $derived(manga?.pages[pageIndex])
+    const selected = $derived(page?.panels.find((panel) => panel.id === selectedId))
+    const studioPanel = $derived(page?.panels.find((panel) => panel.id === studioPanelId))
+
+    onMount(() => {
+        void load()
+        window.addEventListener('beforeunload', beforeUnload)
+    })
+
+    onDestroy(() => {
+        window.removeEventListener('beforeunload', beforeUnload)
+    })
+
+    function beforeUnload(event: BeforeUnloadEvent): void {
+        if (!pageDirty) return
+        event.preventDefault()
+        event.returnValue = ''
+    }
+
+    async function load(): Promise<void> {
+        try {
+            projects = await api.listProjects('manga')
+        } catch (cause) {
+            error = message(cause)
+        }
+    }
+
+    function message(cause: unknown): string {
+        if (cause instanceof ApiError) return `${cause.code}: ${cause.message}`
+        return cause instanceof Error ? cause.message : String(cause)
+    }
+
+    function newId(prefix: string): string {
+        return `${prefix}-${crypto.randomUUID()}`
+    }
+
+    function defaultPage(): MangaPage {
+        return {
+            id: newId('page'),
+            width: 1200,
+            height: 1800,
+            background: '#ffffff',
+            panels: [
+                {
+                    id: newId('panel'),
+                    x: 80,
+                    y: 90,
+                    width: 1040,
+                    height: 620,
+                    imageHash: null,
+                    imageX: 0,
+                    imageY: 0,
+                    imageScale: 1,
+                },
+            ],
+        }
+    }
+
+    async function create(): Promise<void> {
+        const name = prompt('漫画项目名称 / Manga project name', 'Untitled Manga')
+        if (name === null || name.trim().length === 0) return
+        busy = true
+        error = ''
+        try {
+            const project = await api.createProject({ kind: 'manga', name: name.trim() })
+            const draft: MangaDocument = {
+                format: 'sdtoolbox-manga',
+                version: 2,
+                pages: [defaultPage()],
+            }
+            const saved = await api.saveMangaProject(project.id, draft, project.revision)
+            const updated = { ...project, revision: saved.revision }
+            projects = [...projects, updated]
+            current = updated
+            manga = saved.document
+            revision = saved.revision
+            pageIndex = 0
+            selectedId = saved.document.pages[0]?.panels[0]?.id
+        } catch (cause) {
+            error = message(cause)
+        } finally {
+            busy = false
+        }
+    }
+
+    async function openProject(project: ProjectSummary): Promise<void> {
+        if (busy) return
+        busy = true
+        error = ''
+        try {
+            const opened = await api.getMangaProject(project.id)
+            current = project
+            manga = opened.document
+            revision = opened.revision
+            pageDirty = false
+            pageIndex = 0
+            selectedId = opened.document.pages[0]?.panels[0]?.id
+        } catch (cause) {
+            error = message(cause)
+        } finally {
+            busy = false
+        }
+    }
+
+    function patchPage(index: number, update: (page: MangaPage) => MangaPage): void {
+        if (!manga) return
+        manga = {
+            ...manga,
+            pages: manga.pages.map((page, current) => (current === index ? update(page) : page)),
+        }
+    }
+
+    function updatePanel(id: string, patch: Partial<MangaPanel>): void {
+        patchPage(pageIndex, (page) => ({
+            ...page,
+            panels: page.panels.map((panel) => (panel.id === id ? { ...panel, ...patch } : panel)),
+        }))
+        markPageDirty()
+    }
+
+    function addPage(): void {
+        if (!manga) return
+        const next = defaultPage()
+        manga = { ...manga, pages: [...manga.pages, next] }
+        markPageDirty()
+        pageIndex = manga.pages.length - 1
+        selectedId = next.panels[0]?.id
+    }
+
+    function addPanel(): void {
+        if (!manga || !page) return
+        const index = page.panels.length
+        const panel: MangaPanel = {
+            id: newId('panel'),
+            x: 80 + (index % 3) * 40,
+            y: 760 + index * 50,
+            width: 420,
+            height: 320,
+            imageHash: null,
+            imageX: 0,
+            imageY: 0,
+            imageScale: 1,
+        }
+        patchPage(pageIndex, (page) => ({ ...page, panels: [...page.panels, panel] }))
+        markPageDirty()
+        selectedId = panel.id
+    }
+
+    function removePanel(id: string): void {
+        patchPage(pageIndex, (page) => ({
+            ...page,
+            panels: page.panels.filter((panel) => panel.id !== id),
+        }))
+        markPageDirty()
+        if (selectedId === id) selectedId = undefined
+    }
+
+    async function chooseImage(): Promise<void> {
+        if (!current || !selected) return
+        fileInput?.click()
+    }
+
+    async function onFile(event: Event): Promise<void> {
+        const file = (event.target as HTMLInputElement).files?.[0]
+        if (!file || !current || !selected) return
+        busy = true
+        error = ''
+        try {
+            const response = await api.uploadAsset(current.id, file)
+            updatePanel(selected.id, {
+                imageHash: response.asset.hash,
+                imageX: 0,
+                imageY: 0,
+                imageScale: 1,
+            })
+            markPageDirty()
+        } catch (cause) {
+            error = message(cause)
+        } finally {
+            busy = false
+            if (fileInput) fileInput.value = ''
+        }
+    }
+
+    async function save(): Promise<void> {
+        if (!current || !manga || saving) return
+        saving = true
+        error = ''
+        try {
+            const saved = await api.saveMangaProject(current.id, manga, revision)
+            manga = saved.document
+            revision = saved.revision
+            pageDirty = false
+            current = { ...current, revision: saved.revision }
+            projects = projects.map((project) =>
+                project.id === current!.id ? current! : project,
+            )
+        } catch (cause) {
+            error = message(cause)
+        } finally {
+            saving = false
+        }
+    }
+
+    function openStudio(panelId: string): void {
+        if (busy) return
+        selectedId = panelId
+        studioPanelId = panelId
+    }
+
+    async function applyStudio(layers: MangaPanelLayer[]): Promise<void> {
+        if (!current || !manga || !studioPanelId) return
+        const next: MangaDocument = {
+            ...manga,
+            pages: manga.pages.map((page, index) =>
+                index !== pageIndex
+                    ? page
+                    : {
+                          ...page,
+                          panels: page.panels.map((panel) =>
+                              panel.id === studioPanelId ? { ...panel, layers } : panel,
+                          ),
+                      },
+            ),
+        }
+        const saved = await api.saveMangaProject(current.id, next, revision)
+        manga = saved.document
+        revision = saved.revision
+        pageDirty = false
+        current = { ...current, revision: saved.revision }
+        projects = projects.map((project) =>
+            project.id === current!.id ? current! : project,
+        )
+    }
+
+    function changePanelGeometry(
+        panelId: string,
+        geometry: { x: number; y: number; width: number; height: number },
+    ): void {
+        if (!manga || !page) return
+        const pages = manga.pages.map((page, index) =>
+            index !== pageIndex
+                ? page
+                : {
+                      ...page,
+                      panels: page.panels.map((panel) =>
+                          panel.id === panelId
+                              ? {
+                                    ...panel,
+                                    ...geometry,
+                                    layers: (panel.layers ?? []).map((layer) => ({
+                                        ...layer,
+                                        x: (layer.x / Math.max(1, panel.width)) * geometry.width,
+                                        y: (layer.y / Math.max(1, panel.height)) * geometry.height,
+                                        width:
+                                            (layer.width / Math.max(1, panel.width)) *
+                                            geometry.width,
+                                        height:
+                                            (layer.height / Math.max(1, panel.height)) *
+                                            geometry.height,
+                                    })),
+                                }
+                              : panel,
+                      ),
+                  },
+        )
+        manga = { ...manga, pages }
+        markPageDirty()
+    }
+
+    function markPageDirty(): void {
+        pageDirty = true
+    }
+
+    async function exportPng(): Promise<void> {
+        if (!page) return
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.round(page.width)
+        canvas.height = Math.round(page.height)
+        const context = canvas.getContext('2d')
+        if (!context) return
+        context.fillStyle = page.background
+        context.fillRect(0, 0, canvas.width, canvas.height)
+
+        for (const panel of page.panels) {
+            context.save()
+            context.beginPath()
+            context.rect(panel.x, panel.y, panel.width, panel.height)
+            context.clip()
+            if (panel.imageHash) {
+                const image = await loadImage(api.assetUrl(panel.imageHash))
+                if (image) {
+                    const scale =
+                        Math.max(panel.width / image.width, panel.height / image.height) *
+                        panel.imageScale
+                    const width = image.width * scale
+                    const height = image.height * scale
+                    const cx = panel.x + panel.width / 2 + panel.imageX
+                    const cy = panel.y + panel.height / 2 + panel.imageY
+                    context.drawImage(image, cx - width / 2, cy - height / 2, width, height)
+                }
+            }
+            for (const layer of panel.layers ?? []) {
+                if (!layer.visible) continue
+                context.globalAlpha = layer.opacity
+                const layerX = panel.x + layer.x
+                const layerY = panel.y + layer.y
+                if ((layer.kind === 'paint' || layer.kind === 'model') && layer.assetHash) {
+                    const image = await loadImage(api.assetUrl(layer.assetHash))
+                    if (image) {
+                        context.drawImage(image, layerX, layerY, layer.width, layer.height)
+                    }
+                } else if (layer.kind === 'text' || layer.kind === 'bubble') {
+                    if (layer.kind === 'bubble') {
+                        context.fillStyle = layer.background ?? '#ffffff'
+                        context.strokeStyle = layer.borderColor ?? '#111111'
+                        context.lineWidth = layer.borderWidth ?? 2
+                        const radius = layer.cornerRadius ?? 24
+                        context.beginPath()
+                        context.roundRect(layerX, layerY, layer.width, layer.height, radius)
+                        context.fill()
+                        context.stroke()
+                        context.beginPath()
+                        context.moveTo(layerX + layer.width * 0.3, layerY + layer.height)
+                        context.lineTo(layerX + layer.width * 0.38, layerY + layer.height + 28)
+                        context.lineTo(layerX + layer.width * 0.48, layerY + layer.height)
+                        context.closePath()
+                        context.fill()
+                        context.stroke()
+                    }
+                    drawLayerText(context, layer, layerX, layerY)
+                }
+                context.globalAlpha = 1
+            }
+            context.restore()
+            context.strokeStyle = '#1c1b22'
+            context.lineWidth = 4
+            context.strokeRect(panel.x, panel.y, panel.width, panel.height)
+        }
+
+        const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
+        if (!blob) return
+        const url = URL.createObjectURL(blob)
+        const link = document.createElement('a')
+        link.href = url
+        link.download = `${current?.name ?? 'manga'}.png`
+        link.click()
+        URL.revokeObjectURL(url)
+    }
+
+    function drawLayerText(
+        context: CanvasRenderingContext2D,
+        layer: MangaPanelLayer,
+        x: number,
+        y: number,
+    ): void {
+        const text = layer.text ?? ''
+        if (text.length === 0) return
+        const size = layer.fontSize ?? 32
+        const padding = 12
+        context.fillStyle = layer.color ?? '#111111'
+        context.font = `${size}px ${layer.fontFamily ?? 'sans-serif'}`
+        context.textBaseline = 'top'
+        context.textAlign = layer.align ?? 'left'
+        const maxWidth = Math.max(1, layer.width - padding * 2)
+        const lines: string[] = []
+        for (const paragraph of text.split('\n')) {
+            let line = ''
+            for (const character of paragraph) {
+                const candidate = line + character
+                if (line.length > 0 && context.measureText(candidate).width > maxWidth) {
+                    lines.push(line)
+                    line = character
+                } else {
+                    line = candidate
+                }
+            }
+            lines.push(line)
+        }
+        const alignX =
+            layer.align === 'center'
+                ? x + layer.width / 2
+                : layer.align === 'right'
+                  ? x + layer.width - padding
+                  : x + padding
+        lines.forEach((line, index) => {
+            context.fillText(line, alignX, y + padding + index * size * 1.25)
+        })
+    }
+
+    function loadImage(src: string): Promise<HTMLImageElement | undefined> {
+        return new Promise((resolve) => {
+            const image = new Image()
+            image.onload = () => resolve(image)
+            image.onerror = () => resolve(undefined)
+            image.src = src
+        })
+    }
+</script>
+
+<svelte:head>
+    <title>{current ? `${current.name} — Manga` : 'SD Toolbox — Manga'}</title>
+</svelte:head>
+
+<div class="flex h-full min-h-0 bg-[#f6f6f8] text-[#1c1b22]">
+    <aside class="flex w-64 shrink-0 flex-col border-r border-[#e2e2e8] bg-white">
+        <div class="flex items-center justify-between border-b border-[#e2e2e8] p-3">
+            <div>
+                <div class="text-sm font-semibold">SD Toolbox</div>
+                <div class="text-[11px] text-[#6b6375]">Manga · M2 Studio</div>
+            </div>
+            <button
+                class="rounded-md border border-[#e2e2e8] bg-[#f0f0f4] px-2 py-1 text-xs"
+                onclick={create}
+                disabled={busy}
+            >+ 新建</button>
+        </div>
+
+        <div class="min-h-0 flex-1 overflow-auto p-2">
+            <div class="px-1 pb-2 text-[10px] uppercase tracking-wider text-[#6b6375]">项目</div>
+            <ul class="space-y-1">
+                {#each projects as project (project.id)}
+                    <li>
+                        <button
+                            class={`w-full rounded-md px-2 py-1.5 text-left text-xs hover:bg-[#f0f0f4] ${
+                                current?.id === project.id ? 'bg-[#ece6ff] text-[#5b21b6]' : ''
+                            }`}
+                            onclick={() => openProject(project)}
+                        >{project.name}</button>
+                    </li>
+                {/each}
+            </ul>
+
+            {#if manga}
+                <div class="mt-4 px-1 pb-2 text-[10px] uppercase tracking-wider text-[#6b6375]">页面</div>
+                <div class="space-y-1">
+                    {#each manga.pages as item, index (item.id)}
+                        <button
+                            class={`w-full rounded-md px-2 py-1.5 text-left text-xs hover:bg-[#f0f0f4] ${
+                                index === pageIndex ? 'bg-[#ece6ff] text-[#5b21b6]' : ''
+                            }`}
+                            onclick={() => {
+                                pageIndex = index
+                                selectedId = item.panels[0]?.id
+                            }}
+                        >
+                            第 {index + 1} 页
+                            <span class="text-[#6b6375]"> · {item.panels.length} 格</span>
+                        </button>
+                    {/each}
+                    <button
+                        class="w-full rounded-md border border-dashed border-[#d8d8e2] px-2 py-1.5 text-xs text-[#6b6375]"
+                        onclick={addPage}
+                    >+ 添加页面</button>
+                </div>
+            {/if}
+        </div>
+    </aside>
+
+    <main class="flex min-w-0 flex-1 flex-col">
+        <header class="flex flex-wrap items-center gap-2 border-b border-[#e2e2e8] bg-white px-3 py-2">
+            <div class="mr-auto text-sm font-semibold">
+                {current ? current.name : '选择一个漫画项目'}
+                {#if current}<span class="ml-2 text-[11px] font-normal text-[#6b6375]">r{revision}</span>{/if}
+                {#if pageDirty}<span class="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-normal text-amber-800">未保存</span>{/if}
+            </div>
+            <button class="toolbar" onclick={addPanel} disabled={!manga}>+ 分格</button>
+            <button class="toolbar" onclick={() => selected && openStudio(selected.id)} disabled={!selected || busy}>编辑分格</button>
+            <button class="toolbar" onclick={chooseImage} disabled={!selected}>上传图片</button>
+            <button class="toolbar" onclick={exportPng} disabled={!manga}>导出 PNG</button>
+            <button
+                class="rounded-md bg-[#7c3aed] px-3 py-1.5 text-xs text-white disabled:opacity-50"
+                onclick={save}
+                disabled={!manga || saving}
+            >{saving ? '保存中…' : '保存'}</button>
+            <input
+                bind:this={fileInput}
+                class="hidden"
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onchange={onFile}
+            />
+        </header>
+
+        {#if error}
+            <div class="border-b border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{error}</div>
+        {/if}
+
+        <div class="flex min-h-0 flex-1">
+            <div class="min-w-0 flex-1 overflow-auto bg-[#e9e9ef] p-6">
+                {#if page}
+                    <PageCanvas
+                        {page}
+                        {api}
+                        selectedId={selectedId}
+                        onselect={(panelId) => (selectedId = panelId)}
+                        onopen={openStudio}
+                        onchange={changePanelGeometry}
+                    />
+                {:else}
+                    <div class="flex h-full items-center justify-center text-center text-sm text-[#6b6375]">
+                        <div>
+                            <h1 class="text-2xl font-semibold text-[#1c1b22]">Manga</h1>
+                            <p class="mt-2 max-w-sm">新建或选择一个漫画项目，然后添加页面和分格。</p>
+                            <button class="mt-4 rounded-md bg-[#7c3aed] px-4 py-2 text-xs text-white" onclick={create}>
+                                + 新建漫画项目
+                            </button>
+                        </div>
+                    </div>
+                {/if}
+            </div>
+
+            {#if selected}
+                <aside class="w-60 shrink-0 overflow-auto border-l border-[#e2e2e8] bg-white p-3 text-xs">
+                    <div class="mb-2 font-semibold">分格</div>
+                    <label class="field">
+                        图片缩放
+                        <input
+                            type="range"
+                            min="0.5"
+                            max="3"
+                            step="0.05"
+                            value={selected.imageScale}
+                            oninput={(event) =>
+                                updatePanel(selected.id, {
+                                    imageScale: Number((event.target as HTMLInputElement).value),
+                                })}
+                        />
+                    </label>
+                    <div class="grid grid-cols-2 gap-2">
+                        <label class="field">X<input type="number" value={selected.x} onchange={(event) => updatePanel(selected.id, { x: Number((event.target as HTMLInputElement).value) })} /></label>
+                        <label class="field">Y<input type="number" value={selected.y} onchange={(event) => updatePanel(selected.id, { y: Number((event.target as HTMLInputElement).value) })} /></label>
+                        <label class="field">宽<input type="number" value={selected.width} onchange={(event) => updatePanel(selected.id, { width: Math.max(40, Number((event.target as HTMLInputElement).value)) })} /></label>
+                        <label class="field">高<input type="number" value={selected.height} onchange={(event) => updatePanel(selected.id, { height: Math.max(40, Number((event.target as HTMLInputElement).value)) })} /></label>
+                    </div>
+                    <div class="mt-3 grid grid-cols-2 gap-2">
+                        <button class="toolbar" onclick={() => updatePanel(selected.id, { imageX: 0, imageY: 0, imageScale: 1 })}>重置图片</button>
+                        <button class="toolbar text-red-700" onclick={() => removePanel(selected.id)}>删除分格</button>
+                    </div>
+                    <p class="mt-4 leading-relaxed text-[#6b6375]">
+                        拖动分格移动；拖动紫色手柄改大小；拖动图片平移；上传图片后可用滑块缩放。
+                    </p>
+                </aside>
+            {/if}
+        </div>
+    </main>
+    {#if studioPanel && current}
+        <PanelStudio
+            projectId={current.id}
+            panel={studioPanel}
+            {api}
+            onapply={applyStudio}
+            onclose={() => (studioPanelId = undefined)}
+        />
+    {/if}
+</div>
+
+<style>
+    .toolbar {
+        border: 1px solid #e2e2e8;
+        border-radius: 6px;
+        background: #f0f0f4;
+        padding: 5px 8px;
+        font-size: 11px;
+        cursor: pointer;
+    }
+
+    .toolbar:disabled {
+        opacity: 0.45;
+        cursor: default;
+    }
+
+    .field {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        margin-bottom: 7px;
+        color: #6b6375;
+    }
+
+    .field input[type='number'],
+    .field input[type='range'] {
+        width: 100%;
+        border: 1px solid #e2e2e8;
+        border-radius: 5px;
+        padding: 3px 5px;
+        background: #f8f8fa;
+    }
+</style>

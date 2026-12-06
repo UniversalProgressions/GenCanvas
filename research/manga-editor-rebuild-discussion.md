@@ -2,9 +2,36 @@
 
 > 状态：进行中的讨论记录，不是最终架构、需求规格或实施计划。
 > 范围：记录目前已经讨论的技术偏好、前后端职责划分原则、浏览器能力和测试方向。
-> 明确未决：具体切入点、未来 workspace/package 划分、样式方案、项目持久化的最终交互和格式，以及正式产品是否采用 PWA/FSA。
+> 明确未决：具体切入点、Manga 文档格式、画布引擎，以及正式产品是否采用 PWA/WebGL。（2026-12-05 更新：workspace/package、样式、项目存储与 FSA 的边界已决，见下文“并入 SD Toolbox”。）
 
 本记录与[上游源码解剖](./manga-editor-source-anatomy/README.md)分开：解剖文档回答“原项目怎么实现”；本文件记录“重构讨论到哪里”。讨论继续时应补充或修订本文件，但不要把未决定的想法写成定案。
+
+
+## 2026-12-05 更新：并入 SD Toolbox
+
+项目所有者决定把 Prompt Atlas 与 Manga Editor 合并为一个产品 **SD Toolbox**，但保留**两个独立前端**：两个编辑器都很吃图片/画布资源，不应共用一个浏览器文档。后端和平台共享，运行时隔离。这一节覆盖下面旧记录中已经解决的问题；旧内容保留为讨论历史。
+
+**已决**
+
+- **一个产品、两个前端，两种项目类型**：`apps/atlas` 与 `apps/manga` 各自独立构建/运行；`project.kind = 'atlas' | 'manga'`；一个项目只持有一种文档；Manga 项目可以链接 Atlas 风格探索，二者可放在同一个 collection。
+- **一个后端进程，三个 Elysia 插件**：`platform`（项目/集合/资产/风格/词表）+ `atlas` + `manga`；一套 SQLite、一套迁移历史、一个组合后的 `App` 类型。不是两个服务进程。
+- **前端**：一个 Svelte 5 + Vite 应用；Tailwind CSS 4.3.x + `@tailwindcss/vite`，增量迁移（新 shell/Library/Styles/Manga 用 Tailwind，Atlas 画布保留 scoped CSS）；暂不引入 DaisyUI。
+- **存储**：集中到 SQLite（单文件）+ 内容寻址资产；Atlas 图完全关系化；FSA 只保留给导入旧 Atlas 项目和导出；不再由用户选文件夹作为保存目标。
+- **风格索引**：挂在 Atlas 节点上的标注，全局 Styles 搜索供两个工具共用；v1 不给 Manga 页面/分格加标注。
+- **Manga 范围**：平台 + Atlas 优先；Manga 先建项目类型和编辑器占位（M0），之后 M1 页面/分格/图片/保存/PNG 导出，M2 图层/文字/撤销，M3 笔刷/网点/效果/AI/参考图/PWA。
+- **仓库结构**：`apps/atlas`、`apps/manga`、`apps/server`、`packages/shared`、`packages/web-common`、`docs/platform|atlas|manga`；旧的 `prompt-atlas`/`sd-manga-editor` 目录在阶段 1 退役。详见 [`docs/platform/structure.md`](../docs/platform/structure.md)。
+
+**仍然未决**
+
+- Manga 文档的页面/分格/图层 schema、id 与历史模型；
+- Manga 画布引擎（Fabric.js、Konva、自研或其他）；
+- M1 的第一个功能切入点和导出管线；
+- AI/provider、参考图、统计等上游能力在新架构中的范围；
+- PWA/离线是否放在 M3 之后；
+- WebGL 是否使用、用在哪里。
+
+下面旧的“边界”“职责划分”“尚未决策”段落仍然有参考价值，但其中的 workspace/样式/存储/FSA 问题以上面的决定为准。
+
 
 ## 当前讨论方向
 
@@ -159,6 +186,10 @@ WebGL 可在浏览器中用 GPU shader 并行处理像素，候选场景包括�
 Vitest 浏览器测试不意味着所有 GPU/浏览器差异自动消失。具体浏览器 provider、CI 硬件/软件渲染方式和像素阈值尚未决定，也未配置测试工程。
 
 ## 尚未决策的事项
+
+> **2026-12-05** — the workspace/styling/storage/FSA bullets below are resolved by the update at the
+top; what remains open is the Manga document schema, the canvas engine, the first M1 slice, AI/
+reference scope, PWA and WebGL. The list is kept as the discussion history.
 
 - 用户已创建 `sd-manga-editor/app` 作为初始 Svelte/Vite workspace package，目前仅用于 File System Access API 原型；未来是否拆成 app/server/shared 等多个 package，暂不决定。
 - 样式使用原生 CSS、Tailwind、DaisyUI 或组合方案，暂不决定。

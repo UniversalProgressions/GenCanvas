@@ -24,6 +24,20 @@ wherever they live.
 > §3's JSON shape, §4's grouping and §9's line between stored and derived. Those were never about a
 > transport. So where the two documents disagree about the format, this one is right; where they
 > disagree about how a byte reaches the disk, `local-files.md` is.
+>
+> **2026-12-05 — a server is back, the database is SQLite, and the format is now the import/export
+> and API shape.** The user reversed the no-backend decision, merged Prompt Atlas and Manga Editor
+> into SD Toolbox, and chose SQLite with a fully relational Atlas. The Atlas graph lives in
+> `atlas_nodes`/`atlas_node_images`/`atlas_edges`; a project row carries the name, viewport,
+> revision and timestamps; images live in a content-addressed store (`central-storage.md`,
+> `../../docs/platform/structure.md`). The JSON described here is still what an Atlas project *is* —
+> `parseRecord` is still the door — but the database no longer stores it: the API assembles it from
+> rows on open/export, and parses it on import/save. `root` is documentation (the project name) and
+> never a path, `savedAt` is the server's clock, and `assets[].path` is omitted from the API and
+> written as `assets/<storedName>` only on export. Node style annotations do not enter this format:
+> they travel beside it in `annotations.json`, so the Atlas version stays 1 (`style-annotations.md`
+> §8). The transport/API sections below remain historical; the mapping from this format to the
+> tables is `central-storage.md` §8.
 
 The way images arrive decides how they can be saved, and that pairing is the
 whole design. There is no "crippled" path.

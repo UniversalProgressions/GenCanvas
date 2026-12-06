@@ -1,8 +1,14 @@
 # SD Manga Editor app prototype
 
+> **2026-12-05 status: retired from the workspaces.** This FSA prototype is historical source, not
+> the Manga editor. The product frontend is [`apps/manga`](../../apps/manga/README.md), a Svelte +
+> Tailwind project shell sharing the Elysia/SQLite backend; its editor is M1. `research/manga-editor-*`
+> holds the source anatomy and rebuild decisions. The instructions below describe the retired
+> prototype only.
+
 This Svelte 5 + Vite app is currently a small browser prototype for evaluating
-the File System Access API. It is not yet the reimplemented editor, and its
-eventual workspace/package structure remains undecided.
+the File System Access API. It is not the reimplemented editor; the target is the
+unified SD Toolbox app described above.
 
 ## Run locally
 

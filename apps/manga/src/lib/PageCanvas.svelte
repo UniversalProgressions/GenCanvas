@@ -1,0 +1,281 @@
+<script lang="ts">
+    import { onMount } from 'svelte'
+    import {
+        Canvas,
+        FabricImage,
+        Group,
+        Path,
+        Rect,
+        Textbox,
+        type FabricObject,
+    } from 'fabric'
+    import type { ApiClient } from '@sdtoolbox/web-common'
+    import type { MangaPage, MangaPanel, MangaPanelLayer } from '@sdtoolbox/shared'
+
+    let {
+        page,
+        api,
+        selectedId,
+        onselect,
+        onopen,
+        onchange,
+    }: {
+        page: MangaPage
+        api: ApiClient
+        selectedId?: string | undefined
+        onselect: (panelId: string) => void
+        onopen: (panelId: string) => void
+        onchange: (
+            panelId: string,
+            geometry: { x: number; y: number; width: number; height: number },
+        ) => void
+    } = $props()
+
+    let canvasEl = $state<HTMLCanvasElement>()
+    let container = $state<HTMLDivElement>()
+    let fabric = $state<Canvas>()
+    let renderToken = 0
+
+    onMount(() => {
+        if (!canvasEl) return
+        const instance = new Canvas(canvasEl, {
+            width: page.width,
+            height: page.height,
+            backgroundColor: page.background,
+            selection: false,
+            preserveObjectStacking: true,
+        })
+        instance.on('mouse:dblclick', (event) => {
+            const target = event.target as FabricObject | undefined
+            const id = target?.get('panelId') as string | undefined
+            if (id) onopen(id)
+        })
+        fabric = instance
+        const onResize = () => {
+            void render(page, selectedId)
+        }
+        window.addEventListener('resize', onResize)
+        return () => {
+            window.removeEventListener('resize', onResize)
+            instance.dispose()
+        }
+    })
+
+    $effect(() => {
+        const current = page
+        const selected = selectedId
+        if (!fabric) return
+        void render(current, selected)
+    })
+
+    async function render(current: MangaPage, selected: string | undefined): Promise<void> {
+        if (!fabric) return
+        const token = ++renderToken
+        fabric.clear()
+        fabric.backgroundColor = current.background
+        const box = container?.getBoundingClientRect()
+        const viewportHeight = typeof window === 'undefined' ? 600 : window.innerHeight * 0.65
+        const availableWidth = Math.max(240, (box?.width ?? 800) - 48)
+        const availableHeight = Math.max(
+            240,
+            Math.min(box?.height ?? viewportHeight, viewportHeight) - 48,
+        )
+        const scale = Math.min(availableWidth / current.width, availableHeight / current.height, 1)
+        fabric.setDimensions({
+            width: Math.round(current.width * scale),
+            height: Math.round(current.height * scale),
+        })
+        fabric.setZoom(scale)
+        const groups: Group[] = []
+        for (const panel of current.panels) {
+            const group = await makePanel(panel, panel.id === selected)
+            if (token !== renderToken) return
+            if (group) {
+                groups.push(group)
+                fabric.add(group)
+            }
+        }
+        if (selected) {
+            const active = groups.find((group) => group.get('panelId') === selected)
+            if (active) fabric.setActiveObject(active)
+        }
+        fabric.requestRenderAll()
+    }
+
+    async function makePanel(panel: MangaPanel, selected: boolean): Promise<Group | undefined> {
+        const objects: FabricObject[] = []
+        const background = new Rect({
+            left: 0,
+            top: 0,
+            width: panel.width,
+            height: panel.height,
+            fill: '#ffffff',
+            selectable: false,
+            evented: false,
+        })
+        objects.push(background)
+
+        if (panel.imageHash) {
+            try {
+                const image = await FabricImage.fromURL(api.assetUrl(panel.imageHash), {
+                    crossOrigin: 'anonymous',
+                })
+                const scale =
+                    Math.max(panel.width / image.width, panel.height / image.height) *
+                    panel.imageScale
+                image.set({
+                    left: panel.width / 2 + panel.imageX,
+                    top: panel.height / 2 + panel.imageY,
+                    originX: 'center',
+                    originY: 'center',
+                    scaleX: scale,
+                    scaleY: scale,
+                    selectable: false,
+                    evented: false,
+                })
+                objects.push(image)
+            } catch {
+                // A missing blob renders as an empty panel, like the editor.
+            }
+        }
+
+        for (const layer of panel.layers ?? []) {
+            if (!layer.visible) continue
+            const object = await makeLayer(layer)
+            if (object) objects.push(object)
+        }
+
+        objects.push(
+            new Rect({
+                left: 0,
+                top: 0,
+                width: panel.width,
+                height: panel.height,
+                fill: 'transparent',
+                stroke: selected ? '#7c3aed' : '#1c1b22',
+                strokeWidth: selected ? 6 : 4,
+                selectable: false,
+                evented: false,
+            }),
+        )
+
+        const group = new Group(objects, {
+            left: panel.x,
+            top: panel.y,
+            originX: 'left',
+            originY: 'top',
+            subTargetCheck: false,
+            hasControls: true,
+            hasBorders: true,
+            lockRotation: true,
+        })
+        group.set('panelId', panel.id)
+        group.clipPath = new Rect({
+            left: 0,
+            top: 0,
+            width: panel.width,
+            height: panel.height,
+            absolutePositioned: false,
+        })
+        group.on('mousedown', () => onselect(panel.id))
+        group.on('modified', () => {
+            const width = Math.max(40, Math.round((group.width ?? panel.width) * (group.scaleX ?? 1)))
+            const height = Math.max(
+                40,
+                Math.round((group.height ?? panel.height) * (group.scaleY ?? 1)),
+            )
+            group.set({ scaleX: 1, scaleY: 1, width, height })
+            onchange(panel.id, {
+                x: Math.round(group.left ?? panel.x),
+                y: Math.round(group.top ?? panel.y),
+                width,
+                height,
+            })
+        })
+        return group
+    }
+
+    async function makeLayer(layer: MangaPanelLayer): Promise<FabricObject | undefined> {
+        if (layer.kind === 'paint' || layer.kind === 'model') {
+            if (!layer.assetHash) return undefined
+            try {
+                const image = await FabricImage.fromURL(api.assetUrl(layer.assetHash), {
+                    crossOrigin: 'anonymous',
+                })
+                image.set({
+                    left: layer.x,
+                    top: layer.y,
+                    opacity: layer.opacity,
+                    selectable: false,
+                    evented: false,
+                })
+                image.scaleToWidth(layer.width)
+                return image
+            } catch {
+                return undefined
+            }
+        }
+
+        if (layer.kind === 'text') {
+            return new Textbox(layer.text ?? '', {
+                left: layer.x,
+                top: layer.y,
+                width: layer.width,
+                fontFamily: layer.fontFamily ?? 'sans-serif',
+                fontSize: layer.fontSize ?? 32,
+                fill: layer.color ?? '#111111',
+                textAlign: layer.align ?? 'left',
+                opacity: layer.opacity,
+                selectable: false,
+                evented: false,
+            })
+        }
+
+        if (layer.kind === 'bubble') {
+            const box = new Rect({
+                left: 0,
+                top: 0,
+                width: layer.width,
+                height: layer.height,
+                rx: layer.cornerRadius ?? 24,
+                ry: layer.cornerRadius ?? 24,
+                fill: layer.background ?? '#ffffff',
+                stroke: layer.borderColor ?? '#111111',
+                strokeWidth: layer.borderWidth ?? 2,
+            })
+            const text = new Textbox(layer.text ?? '', {
+                left: 14,
+                top: 12,
+                width: Math.max(1, layer.width - 28),
+                fontFamily: layer.fontFamily ?? 'sans-serif',
+                fontSize: layer.fontSize ?? 28,
+                fill: layer.color ?? '#111111',
+                textAlign: 'center',
+            })
+            const tail = new Path(
+                `M ${layer.width * 0.3} ${layer.height} L ${layer.width * 0.38} ${layer.height + 28} L ${layer.width * 0.48} ${layer.height} Z`,
+                {
+                    fill: layer.background ?? '#ffffff',
+                    stroke: layer.borderColor ?? '#111111',
+                    strokeWidth: layer.borderWidth ?? 2,
+                },
+            )
+            return new Group([box, tail, text], {
+                left: layer.x,
+                top: layer.y,
+                opacity: layer.opacity,
+                selectable: false,
+                evented: false,
+            })
+        }
+
+        return undefined
+    }
+</script>
+
+<div class="flex items-center justify-center overflow-auto bg-[#e9e9ef] p-6">
+    <canvas
+        bind:this={canvasEl}
+        class="max-h-[70vh] max-w-full rounded-sm shadow-lg"
+    ></canvas>
+</div>

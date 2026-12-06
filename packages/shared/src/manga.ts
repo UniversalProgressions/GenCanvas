@@ -1,0 +1,257 @@
+export const MANGA_FORMAT = 'sdtoolbox-manga'
+export const MANGA_VERSION = 2
+
+export type MangaLayerKind = 'paint' | 'model' | 'text' | 'bubble'
+
+/** One layer inside a panel, above its implicit base image. */
+export interface MangaPanelLayer {
+  id: string
+  kind: MangaLayerKind
+  name: string
+  visible: boolean
+  locked: boolean
+  /** Whether this layer is part of the source image sent to the model. */
+  includeInModel: boolean
+  opacity: number
+  /** paint/model only. */
+  assetHash?: string | null | undefined
+  x: number
+  y: number
+  width: number
+  height: number
+  /** text/bubble only. */
+  text?: string | undefined
+  fontFamily?: string | undefined
+  fontSize?: number | undefined
+  color?: string | undefined
+  align?: 'left' | 'center' | 'right' | undefined
+  background?: string | undefined
+  borderColor?: string | undefined
+  borderWidth?: number | undefined
+  cornerRadius?: number | undefined
+  tailX?: number | undefined
+  tailY?: number | undefined
+}
+
+/** One rectangular panel on a page, in page pixels. */
+export interface MangaPanel {
+  id: string
+  x: number
+  y: number
+  width: number
+  height: number
+  /** Asset hash; absent/null means an empty panel. */
+  imageHash?: string | null
+  /** Image translation from the panel centre, in panel pixels. */
+  imageX: number
+  imageY: number
+  /** Scale relative to a cover fit. */
+  imageScale: number
+  /** Panel-internal layers above the base image; absent in v1 documents. */
+  layers?: MangaPanelLayer[]
+}
+
+export interface MangaPage {
+  id: string
+  width: number
+  height: number
+  background: string
+  panels: MangaPanel[]
+}
+
+export interface MangaDocument {
+  format: typeof MANGA_FORMAT
+  version: number
+  pages: MangaPage[]
+}
+
+export type MangaProblem = 'NOT_A_MANGA' | 'VERSION_TOO_NEW' | 'MALFORMED'
+
+export type MangaRead =
+  | { ok: true; document: MangaDocument }
+  | { ok: false; code: MangaProblem; message: string }
+
+class Malformed extends Error {}
+
+function object(value: unknown, field: string): Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new Malformed(`${field} is not an object`)
+  }
+  return value as Record<string, unknown>
+}
+
+function text(value: unknown, field: string): string {
+  if (typeof value !== 'string') throw new Malformed(`${field} is not a string`)
+  return value
+}
+
+function optionalText(value: unknown, field: string, fallback: string): string {
+  if (value === undefined || value === null) return fallback
+  return text(value, field)
+}
+
+function finite(value: unknown, field: string, fallback?: number): number {
+  if (value === undefined || value === null) {
+    if (fallback !== undefined) return fallback
+    throw new Malformed(`${field} is missing`)
+  }
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    throw new Malformed(`${field} is not a finite number`)
+  }
+  return value
+}
+
+function positive(value: unknown, field: string, fallback?: number): number {
+  const number = finite(value, field, fallback)
+  if (number <= 0) throw new Malformed(`${field} must be positive`)
+  return number
+}
+
+function boolean(value: unknown, field: string, fallback: boolean): boolean {
+  if (value === undefined || value === null) return fallback
+  if (typeof value !== 'boolean') throw new Malformed(`${field} is not a boolean`)
+  return value
+}
+
+function list(value: unknown, field: string): unknown[] {
+  if (!Array.isArray(value)) throw new Malformed(`${field} is not a list`)
+  return value
+}
+
+function alignment(value: unknown, field: string): 'left' | 'center' | 'right' {
+  if (value === undefined || value === null) return 'left'
+  if (value === 'left' || value === 'center' || value === 'right') return value
+  throw new Malformed(`${field} is not a valid alignment`)
+}
+
+function maybeImageHash(value: unknown, field: string): string | null {
+  if (value === undefined || value === null) return null
+  return text(value, field)
+}
+
+function layerKind(value: unknown, field: string): MangaLayerKind {
+  if (value === 'paint' || value === 'model' || value === 'text' || value === 'bubble') return value
+  throw new Malformed(`${field} is not a layer kind`)
+}
+
+function parseLayer(value: unknown, field: string): MangaPanelLayer {
+  const layer = object(value, field)
+  const kind = layerKind(layer.kind, `${field}.kind`)
+  const layerId = text(layer.id, `${field}.id`)
+  const isText = kind === 'text' || kind === 'bubble'
+  return {
+    id: layerId,
+    kind,
+    name: optionalText(layer.name, `${field}.name`, kind === 'text' ? 'Text' : kind === 'bubble' ? 'Bubble' : kind === 'model' ? 'Model' : 'Paint'),
+    visible: boolean(layer.visible, `${field}.visible`, true),
+    locked: boolean(layer.locked, `${field}.locked`, false),
+    includeInModel: boolean(layer.includeInModel, `${field}.includeInModel`, !isText),
+    opacity: Math.max(0, Math.min(1, finite(layer.opacity, `${field}.opacity`, 1))),
+    assetHash: maybeImageHash(layer.assetHash, `${field}.assetHash`),
+    x: finite(layer.x, `${field}.x`, 0),
+    y: finite(layer.y, `${field}.y`, 0),
+    width: positive(layer.width, `${field}.width`, 1),
+    height: positive(layer.height, `${field}.height`, 1),
+    text: isText ? optionalText(layer.text, `${field}.text`, '') : undefined,
+    fontFamily: isText ? optionalText(layer.fontFamily, `${field}.fontFamily`, 'sans-serif') : undefined,
+    fontSize: isText ? positive(layer.fontSize, `${field}.fontSize`, 32) : undefined,
+    color: isText ? optionalText(layer.color, `${field}.color`, '#111111') : undefined,
+    align: isText ? alignment(layer.align, `${field}.align`) : undefined,
+    background: kind === 'bubble' ? optionalText(layer.background, `${field}.background`, '#ffffff') : undefined,
+    borderColor: kind === 'bubble' ? optionalText(layer.borderColor, `${field}.borderColor`, '#111111') : undefined,
+    borderWidth: kind === 'bubble' ? Math.max(0, finite(layer.borderWidth, `${field}.borderWidth`, 2)) : undefined,
+    cornerRadius: kind === 'bubble' ? Math.max(0, finite(layer.cornerRadius, `${field}.cornerRadius`, 24)) : undefined,
+    tailX: kind === 'bubble' ? finite(layer.tailX, `${field}.tailX`, 0) : undefined,
+    tailY: kind === 'bubble' ? finite(layer.tailY, `${field}.tailY`, 0) : undefined,
+  }
+}
+
+/** Parse a Manga document and rebuild it field by field, dropping unknown keys. */
+export function parseMangaDocument(value: unknown): MangaRead {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return { ok: false, code: 'NOT_A_MANGA', message: 'not a JSON object' }
+  }
+  const file = value as Record<string, unknown>
+  if (file.format !== MANGA_FORMAT) {
+    return { ok: false, code: 'NOT_A_MANGA', message: `format is ${String(file.format)}` }
+  }
+  if (typeof file.version !== 'number' || !Number.isInteger(file.version) || file.version < 1) {
+    return { ok: false, code: 'NOT_A_MANGA', message: 'version is missing' }
+  }
+  if (file.version > MANGA_VERSION) {
+    return {
+      ok: false,
+      code: 'VERSION_TOO_NEW',
+      message: `format ${file.version}, this build reads ${MANGA_VERSION}`,
+    }
+  }
+
+  try {
+    const pageIds = new Set<string>()
+    const pages = list(file.pages, 'pages').map((entry, pageIndex) => {
+      const page = object(entry, `pages[${pageIndex}]`)
+      const id = text(page.id, `pages[${pageIndex}].id`)
+      if (pageIds.has(id)) throw new Malformed(`duplicate page id ${id}`)
+      pageIds.add(id)
+
+      const panelIds = new Set<string>()
+      const panels = list(page.panels, `pages[${pageIndex}].panels`).map(
+        (panelEntry, panelIndex) => {
+          const panel = object(panelEntry, `pages[${pageIndex}].panels[${panelIndex}]`)
+          const panelId = text(panel.id, `pages[${pageIndex}].panels[${panelIndex}].id`)
+          if (panelIds.has(panelId)) throw new Malformed(`duplicate panel id ${panelId}`)
+          panelIds.add(panelId)
+
+          const layerIds = new Set<string>()
+          const rawLayers = panel.layers === undefined ? [] : list(panel.layers, `pages[${pageIndex}].panels[${panelIndex}].layers`)
+          const layers = rawLayers.map((layerEntry, layerIndex) => {
+            const layer = parseLayer(
+              layerEntry,
+              `pages[${pageIndex}].panels[${panelIndex}].layers[${layerIndex}]`,
+            )
+            if (layerIds.has(layer.id)) throw new Malformed(`duplicate layer id ${layer.id}`)
+            layerIds.add(layer.id)
+            return layer
+          })
+
+          return {
+            id: panelId,
+            x: finite(panel.x, `pages[${pageIndex}].panels[${panelIndex}].x`),
+            y: finite(panel.y, `pages[${pageIndex}].panels[${panelIndex}].y`),
+            width: positive(panel.width, `pages[${pageIndex}].panels[${panelIndex}].width`),
+            height: positive(panel.height, `pages[${pageIndex}].panels[${panelIndex}].height`),
+            imageHash: maybeImageHash(
+              panel.imageHash,
+              `pages[${pageIndex}].panels[${panelIndex}].imageHash`,
+            ),
+            imageX: finite(panel.imageX ?? 0, `pages[${pageIndex}].panels[${panelIndex}].imageX`),
+            imageY: finite(panel.imageY ?? 0, `pages[${pageIndex}].panels[${panelIndex}].imageY`),
+            imageScale: positive(
+              panel.imageScale ?? 1,
+              `pages[${pageIndex}].panels[${panelIndex}].imageScale`,
+            ),
+            layers,
+          } satisfies MangaPanel
+        },
+      )
+
+      return {
+        id,
+        width: positive(page.width, `pages[${pageIndex}].width`),
+        height: positive(page.height, `pages[${pageIndex}].height`),
+        background: text(page.background ?? '#ffffff', `pages[${pageIndex}].background`),
+        panels,
+      } satisfies MangaPage
+    })
+
+    return {
+      ok: true,
+      document: { format: MANGA_FORMAT, version: MANGA_VERSION, pages },
+    }
+  } catch (error) {
+    if (error instanceof Malformed) {
+      return { ok: false, code: 'MALFORMED', message: error.message }
+    }
+    throw error
+  }
+}

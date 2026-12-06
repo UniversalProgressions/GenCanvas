@@ -1,5 +1,10 @@
 # Which image stands for a node
 
+> **2026-12-05** — covers are unaffected by the move to central storage and the merge into SD
+> Toolbox (`central-storage.md`, `../../docs/platform/structure.md`). The server/lane references
+> below are the record of the 2026-10-03 era; the cover rule itself — a hash in the Atlas node
+> record — still stands.
+
 The canvas card shows one image per node. Today that image is whichever one happens to be **first** in
 the batch, and "first" is an accident of the order the files were read in — not a choice anybody made.
 This is the decision to let the user make it.

@@ -39,3 +39,11 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 
 # Windows "downloaded from the internet" sidecar files
 *:Zone.Identifier
+
+# runtime data: SQLite database, assets, local vocabulary files, uploads
+# never commit these; project recovery snapshots live outside this tree
+data/
+backups/
+
+# local Bun install cache used when the global cache is read-only
+.bun-cache/

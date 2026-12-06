@@ -1,0 +1,13 @@
+# Nothing in this package runs under Bun's test runner, and saying so is the point.
+#
+# The app's lanes need Vitest: the logic lane reads runes, which only exist after the
+# Svelte compiler has been through the file, and the browser lane needs a browser. Bun's
+# runner reads the files as plain TypeScript, so `bun test` here used to report
+# `ReferenceError: $state is not defined` and a complaint about importing vitest/browser —
+# three failures that said nothing about the code.
+#
+# Ignoring everything makes it report that instead, and exit non-zero. The commands that
+# do run the app's tests are `bun run test` and `bun run test:browser`, or `bun run test`
+# from the repo root for every lane.
+[test]
+pathIgnorePatterns = ["**/*"]

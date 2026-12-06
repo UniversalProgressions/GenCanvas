@@ -1,13 +1,59 @@
 # Wiring an app to its server
 
+> **Current again, 2026-12-05.** SD Toolbox (the merged Prompt Atlas + Manga Editor) is moving to a
+> client/server design for central storage, node style annotations and the Manga editor
+> (`docs/platform/structure.md`, `prompt-atlas/docs/central-storage.md`). Two frontends
+> (`apps/atlas`, `apps/manga`), one `apps/server` composed from `platform`/`atlas`/`manga` Elysia
+> plugins, and the `shared`/`web-common` packages. Both apps follow this document, and traps 2 and 3
+> are live constraints rather than history: one TypeScript version, one Elysia, and each app imports
+> the composed `App` type with `import type` only.
+>
+> **Phase 1a implementation note (resolved).** Eden is used: `packages/web-common/src/client.ts` is a
+> thin `treaty<App>` wrapper. The duplicate-Elysia failure came from two `@types/bun` peer contexts
+> (1.4.2 and 1.4.5). Pinning `@types/bun` to 1.4.5 in the root, server and web-common, plus the
+> documented `paths` aliases in `apps/atlas` and `packages/web-common`, gives Eden and the server one
+> Elysia type. `apps/atlas/tsconfig.guard.json` excludes the client boundary so Bun globals are still
+> caught in components (trap 3).
+
+## Elysia 2, TypeBox and drizzle-typebox (2026-12-05)
+
+The official Elysia integration page for Drizzle is written for **Elysia v1**; the `next` page
+describes the v2 arrangement. The relevant facts:
+
+- **Elysia v2 declares `typebox >= 1.3.0` as a peer dependency** (the package is `typebox`, not
+  `@sinclair/typebox`).
+- The legacy recipe converts a Drizzle schema to Elysia validation with `drizzle-typebox`; that
+  generator was built around `@sinclair/typebox` 0.x, so a v2 app can end up with two TypeBox
+  symbol spaces. The visible failure is `Type instantiation is possibly infinite`, or schema
+  validation that silently disagrees.
+- For a v1 project the page recommends pinning `@sinclair/typebox` to the minimum version Elysia
+  uses (an `overrides` entry), and always declaring the generated schema in a variable before
+  composing it (`const _createUser = createInsertSchema(...)`), because nesting the generator call
+  directly causes a circular type instantiation.
+
+**Our decision:** pin Elysia **1.x** for the build, and **do not use `drizzle-typebox` at all**. DB
+schema and API validation have different jobs here: the API speaks `.atlas.json` documents,
+annotation commands, and discriminated `kind` values, not table rows. Elysia `t` (or a Standard
+Schema validator) validates the API; Drizzle's inferred types stay inside `apps/server` repositories.
+This decouples the Elysia/TypeBox version from Drizzle entirely.
+
+When/if Elysia 2 is adopted, it is a dedicated upgrade: move to `typebox` 1.3+, remove the
+`@sinclair/typebox` override, and re-audit every `t` schema. Do not combine that upgrade with a
+feature change.
+
+Reference: [Elysia — Drizzle integration](https://next.elysiajs.com/integrations/drizzle/).
+
+## Overview
+
 How a tool's front end reaches its back end, why it is done this way, and what will cost
-you an afternoon if you do not know it. Written for Prompt Atlas, kept general enough to
-copy: the next tool in this toolbox should get its front end and back end joined the same
+you an afternoon if you do not know it. Written for SD Toolbox (originally Prompt Atlas), kept
+general enough to copy: the next tool in this toolbox should get its front end and back end joined the same
 way, and three of the four traps are properties of the toolchain rather than of this
 tool.
 
 **Everything here describes Elysia 1.x** — `1.4.30`, with Eden `1.4.9`, under Bun `1.4.2`
-and the two-TypeScript arrangement the repo already had. The versions belong up front
+and the two-TypeScript arrangement the guide was written under. SD Toolbox now targets one
+TypeScript 6, but traps 2 and 3 are kept because a second compiler reintroduces them. The versions belong up front
 because a major bump can invalidate nearly every specific claim below, and because it is
 worth knowing whose claim each one is. The property chain is Eden's behaviour. The optional
 `typescript` peer is Elysia's packaging. "An override does not
@@ -16,16 +62,17 @@ read the traps as leads to re-measure rather than as findings.
 
 ## The shape
 
-Three workspace packages, three jobs:
+The shape is one server, one shared contract, and one or more frontends:
 
 | Package | Is | Holds |
 | --- | --- | --- |
 | `shared` | plain TypeScript, no runtime assumptions | the types both sides speak, the metadata parser, `hashBytes` |
-| `server` | Elysia on Bun | reads the disk, parses, serves bytes and JSON |
-| `app` | Svelte 5 + Vite, browser only | the canvas, the inspector, and a typed client |
+| `server` | Elysia on Bun | the database/disk, JSON and bytes |
+| `apps/atlas`, `apps/manga` | Svelte 5 + Vite, browser only | the editors and a typed client |
+| `web-common` | Svelte + TypeScript, browser only | the API client, project/Styles UI, i18n, shared primitives |
 
-`app` and `server` both depend on `shared`; `app` also depends on `server` **for its types
-only**. That last edge is what makes the client typed rather than hand-written, and it is
+Every frontend and the server depend on `shared`; the frontends also depend on `server` **for its
+types only**. That last edge is what makes the client typed rather than hand-written, and it is
 the edge that causes both traps below.
 
 ```mermaid
@@ -289,14 +336,20 @@ the very thing it forbids.
 
 ## Trap 4: `bun test` is not `bun run test`
 
-The repo has four test lanes and two runners. `shared` runs under Bun's own runner. The app runs
-under Vitest, because its logic lane reads runes — which exist only after the Svelte compiler has
-been through the file — and its browser lane needs a browser.
+At the time this section was written, the repo had four test lanes and two runners: `shared` ran
+under Bun's own runner, and the app ran under Vitest, because its logic lane reads runes — which
+exist only after the Svelte compiler has been through the file — and its browser lane needs a
+browser.
 
 > **2026-10-03** — this said "`shared` and `server`", and both are gone: the atlas has no server, and
 > `shared` folded into the app's `src/domain` the same day. **No lane is on Bun's runner here any
 > more** — the two `bunfig.toml` files are what is left of the trap, and they still matter, because
 > bare `bun test` would read the app's tests as plain TypeScript.
+>
+> **2026-12-05** — `shared` and `server` return with the central-storage migration
+> (`prompt-atlas/docs/central-storage.md`), but the two-runner arrangement is not coming back: both
+> new lanes are planned on Vitest, and the `bunfig.toml` files still keep bare `bun test` from
+> reading the app's tests as plain TypeScript.
 
 `bun run test` runs the `test` script and so drives all four. Bare `bun test` invokes Bun's
 runner directly and ignores the script entirely, which means it reads the app's test files

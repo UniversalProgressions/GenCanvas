@@ -2,15 +2,35 @@
   "name": "sdtoolbox",
   "type": "module",
   "private": true,
-  "workspaces": ["prompt-atlas/*", "sd-manga-editor/*"],
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
   "scripts": {
-    "test": "cd prompt-atlas/app && bun run test && bun run test:browser && cd ../../sd-manga-editor/app && bun run test",
-    "check": "cd prompt-atlas/app && bun run check && cd ../../sd-manga-editor/app && bun run check"
+    "test": "cd apps/atlas && bun run test && cd ../server && bun test",
+    "check": "cd apps/atlas && bun run check && cd ../server && bun run check && cd ../manga && bun run check",
+    "dev:server": "cd apps/server && bun run dev",
+    "dev:atlas": "cd apps/atlas && bun run dev",
+    "db:generate": "cd apps/server && bun run db:generate",
+    "db:migrate": "cd apps/server && bun run db:migrate",
+    "server:test": "cd apps/server && bun run test",
+    "atlas:check": "cd apps/atlas && bun run check",
+    "project:restore": "cd apps/server && bun run project:restore",
+    "project:export-all": "cd apps/server && bun run project:export-all",
+    "vocab:import": "cd apps/server && bun run vocab:import",
+    "dev:manga": "cd apps/manga && bun run dev",
+    "manga:check": "cd apps/manga && bun run check",
+    "forge:check": "cd apps/server && bun run forge:check",
+    "manga:test": "cd apps/manga && bun test tests/studio.test.ts"
   },
   "devDependencies": {
-    "@types/bun": "latest"
+    "@types/bun": "1.4.5"
   },
   "peerDependencies": {
     "typescript": "^7"
+  },
+  "overrides": {
+    "elysia": "1.4.32",
+    "@types/bun": "1.4.5"
   }
 }

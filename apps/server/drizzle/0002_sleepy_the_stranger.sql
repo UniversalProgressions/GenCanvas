@@ -1,0 +1,36 @@
+CREATE TABLE `manga_panel_layers` (
+	`id` text PRIMARY KEY NOT NULL,
+	`panel_id` text NOT NULL,
+	`position` integer NOT NULL,
+	`kind` text NOT NULL,
+	`name` text NOT NULL,
+	`visible` integer DEFAULT true NOT NULL,
+	`locked` integer DEFAULT false NOT NULL,
+	`include_in_model` integer DEFAULT true NOT NULL,
+	`opacity` real DEFAULT 1 NOT NULL,
+	`asset_hash` text,
+	`x` real DEFAULT 0 NOT NULL,
+	`y` real DEFAULT 0 NOT NULL,
+	`width` real DEFAULT 1 NOT NULL,
+	`height` real DEFAULT 1 NOT NULL,
+	`content` text,
+	`font_family` text,
+	`font_size` real,
+	`color` text,
+	`align` text,
+	`background` text,
+	`border_color` text,
+	`border_width` real,
+	`corner_radius` real,
+	`tail_x` real,
+	`tail_y` real,
+	`created_at` integer NOT NULL,
+	`updated_at` integer NOT NULL,
+	FOREIGN KEY (`panel_id`) REFERENCES `manga_panels`(`id`) ON UPDATE no action ON DELETE cascade,
+	CONSTRAINT "manga_panel_layers_position_check" CHECK("manga_panel_layers"."position" >= 0),
+	CONSTRAINT "manga_panel_layers_kind_check" CHECK("manga_panel_layers"."kind" in ('paint', 'model', 'text', 'bubble')),
+	CONSTRAINT "manga_panel_layers_geometry_check" CHECK("manga_panel_layers"."width" > 0 and "manga_panel_layers"."height" > 0 and "manga_panel_layers"."opacity" >= 0 and "manga_panel_layers"."opacity" <= 1)
+) STRICT;
+--> statement-breakpoint
+CREATE UNIQUE INDEX `manga_panel_layers_panel_position_uq` ON `manga_panel_layers` (`panel_id`,`position`);--> statement-breakpoint
+CREATE INDEX `manga_panel_layers_panel_idx` ON `manga_panel_layers` (`panel_id`);

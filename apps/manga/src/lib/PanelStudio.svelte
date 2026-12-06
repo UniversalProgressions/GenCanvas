@@ -1,0 +1,1305 @@
+<script lang="ts">
+    import { onMount, tick } from 'svelte'
+    import {
+        Canvas,
+        FabricImage,
+        FabricText,
+        Group,
+        Path,
+        PencilBrush,
+        Rect,
+        Textbox,
+        type FabricObject,
+    } from 'fabric'
+    import type { ApiClient } from '@sdtoolbox/web-common'
+    import type { MangaPanel, MangaPanelLayer, MangaLayerKind } from '@sdtoolbox/shared'
+
+    let {
+        projectId,
+        panel,
+        api,
+        onapply,
+        onclose,
+    }: {
+        projectId: string
+        panel: MangaPanel
+        api: ApiClient
+        onapply: (layers: MangaPanelLayer[]) => Promise<void>
+        onclose: () => void
+    } = $props()
+
+    let canvasEl = $state<HTMLCanvasElement>()
+    let fabric = $state<Canvas>()
+    let layers = $state<MangaPanelLayer[]>([])
+    let activeLayerId = $state<string>()
+    let dirty = $state(false)
+    let busy = $state(false)
+    let error = $state('')
+    let confirmOpen = $state(false)
+    let brushOn = $state(false)
+    let brushSize = $state(48)
+    let brushColor = $state('#111111')
+    let eraser = $state(false)
+    let maskMode = $state(false)
+    let maskPaths = $state<Path[]>([])
+    let textAreaEl = $state<HTMLTextAreaElement>()
+    let editorEl = $state<HTMLTextAreaElement>()
+    let textEditor = $state<{
+        layerId: string
+        value: string
+        left: number
+        top: number
+        width: number
+        height: number
+        fontSize: number
+        fontFamily: string
+        color: string
+        align: 'left' | 'center' | 'right'
+        background: string
+    }>()
+    let prompt = $state('')
+    let negativePrompt = $state('')
+    let denoising = $state(0.55)
+    let modelBusy = $state(false)
+    let modelError = $state('')
+    let layerObjects = new Map<string, FabricObject[]>()
+    let history = $state<MangaPanelLayer[][]>([])
+    let historyIndex = $state(-1)
+    let baseImage: FabricImage | undefined
+    const paintCanvases = new Map<string, HTMLCanvasElement>()
+    const paintImages = new Map<string, FabricImage>()
+    const dirtyPaint = new Set<string>()
+    type StrokeEntry =
+        | { kind: 'paint'; layerId: string; before: ImageData; after: ImageData }
+        | { kind: 'mask'; path: Path }
+    let strokeUndo: StrokeEntry[] = []
+    let strokeRedo: StrokeEntry[] = []
+
+    const aligns = ['left', 'center', 'right'] as const
+
+    const activeLayer = $derived(layers.find((layer) => layer.id === activeLayerId))
+    const canPaint = $derived(
+        activeLayer !== undefined && (activeLayer.kind === 'paint' || activeLayer.kind === 'model'),
+    )
+
+    onMount(() => {
+        if (!canvasEl) return
+        layers = structuredClone(panel.layers ?? [])
+        const instance = new Canvas(canvasEl, {
+            width: panel.width,
+            height: panel.height,
+            backgroundColor: '#ffffff',
+            preserveObjectStacking: true,
+            selection: true,
+        })
+        instance.on('selection:created', syncSelection)
+        instance.on('selection:updated', syncSelection)
+        instance.on('mouse:dblclick', (event) => {
+            const id = (event.target as FabricObject | undefined)?.get('layerId') as string | undefined
+            if (!id) return
+            const layer = layers.find((entry) => entry.id === id)
+            if (layer?.kind === 'text' || layer?.kind === 'bubble') {
+                startTextEdit(id)
+            } else {
+                activeLayerId = id
+            }
+        })
+        instance.on('object:modified', syncObject)
+        instance.on('path:created', (event) => {
+            const path = event.path as Path
+            if (maskMode) {
+                path.set({ selectable: false, evented: false })
+                maskPaths = [...maskPaths, path]
+                strokeUndo.push({ kind: 'mask', path })
+                strokeRedo = []
+                return
+            }
+            const id = activeLayerId
+            const layer = layers.find((entry) => entry.id === id)
+            if (!id || !layer || (layer.kind !== 'paint' && layer.kind !== 'model')) return
+            const canvas = paintCanvases.get(id)
+            const image = paintImages.get(id)
+            if (!canvas || !image) return
+            const context = canvas.getContext('2d')
+            if (!context) return
+            const before = context.getImageData(0, 0, canvas.width, canvas.height)
+            context.save()
+            if (eraser) context.globalCompositeOperation = 'destination-out'
+            path.set({ selectable: false, evented: false })
+            path.render(context)
+            context.restore()
+            instance.remove(path)
+            image.setElement(canvas)
+            image.dirty = true
+            instance.requestRenderAll()
+            const after = context.getImageData(0, 0, canvas.width, canvas.height)
+            strokeUndo.push({ kind: 'paint', layerId: id, before, after })
+            strokeRedo = []
+            dirtyPaint.add(id)
+            dirty = true
+        })
+        fabric = instance
+        activeLayerId = layers.at(-1)?.id
+        history = [cloneLayers(layers)]
+        historyIndex = 0
+        void loadBase()
+        void renderLayers()
+        return () => {
+            instance.dispose()
+        }
+    })
+
+    function cloneLayers(value: MangaPanelLayer[]): MangaPanelLayer[] {
+        return JSON.parse(JSON.stringify(value)) as MangaPanelLayer[]
+    }
+
+    function remember(): void {
+        const next = history.slice(0, historyIndex + 1)
+        next.push(cloneLayers(layers))
+        history = next
+        historyIndex = next.length - 1
+    }
+
+    function undoHistory(): void {
+        if (historyIndex <= 0) return
+        historyIndex -= 1
+        layers = cloneLayers(history[historyIndex]!)
+        activeLayerId = layers.at(-1)?.id
+        dirty = true
+        void renderLayers()
+    }
+
+    function redoHistory(): void {
+        if (historyIndex >= history.length - 1) return
+        historyIndex += 1
+        layers = cloneLayers(history[historyIndex]!)
+        activeLayerId = layers.at(-1)?.id
+        dirty = true
+        void renderLayers()
+    }
+
+    function syncTextFromObjects(): void {
+        for (const [layerId, objects] of layerObjects) {
+            const layer = layers.find((entry) => entry.id === layerId)
+            if (!layer || (layer.kind !== 'text' && layer.kind !== 'bubble')) continue
+            const textbox = objects.find((object) => object instanceof Textbox) as Textbox | undefined
+            if (textbox) layer.text = textbox.text
+        }
+    }
+
+    async function startTextEdit(layerId: string): Promise<void> {
+        const layer = layers.find((entry) => entry.id === layerId)
+        if (!layer || (layer.kind !== 'text' && layer.kind !== 'bubble')) return
+        if (textEditor) commitTextEdit()
+        const rect = canvasEl?.getBoundingClientRect()
+        if (!rect) return
+        const scale = rect.width / panel.width
+        const object = layerObjects.get(layerId)?.[0]
+        if (object) {
+            object.visible = false
+            fabric?.requestRenderAll()
+        }
+        activeLayerId = layerId
+        textEditor = {
+            layerId,
+            value: layer.text ?? '',
+            left: rect.left + layer.x * scale,
+            top: rect.top + layer.y * scale,
+            width: Math.max(80, layer.width * scale),
+            height: Math.max(36, layer.height * scale),
+            fontSize: Math.max(10, (layer.fontSize ?? 32) * scale),
+            fontFamily: layer.fontFamily ?? 'sans-serif',
+            color: layer.color ?? '#111111',
+            align: layer.align ?? 'left',
+            background: layer.kind === 'bubble' ? (layer.background ?? '#ffffff') : 'transparent',
+        }
+        await tick()
+        editorEl?.focus()
+        editorEl?.select()
+    }
+
+    function commitTextEdit(): void {
+        const editor = textEditor
+        if (!editor) return
+        const layer = layers.find((entry) => entry.id === editor.layerId)
+        const object = layerObjects.get(editor.layerId)?.[0]
+        if (object) object.visible = true
+        if (layer && layer.text !== editor.value) {
+            layers = layers.map((entry) =>
+                entry.id === editor.layerId ? { ...entry, text: editor.value } : entry,
+            )
+            dirty = true
+            remember()
+        }
+        textEditor = undefined
+        void renderLayers()
+    }
+
+    function cancelTextEdit(): void {
+        const editor = textEditor
+        if (!editor) return
+        const object = layerObjects.get(editor.layerId)?.[0]
+        if (object) object.visible = true
+        textEditor = undefined
+        void renderLayers()
+    }
+
+    function onEditorKeydown(event: KeyboardEvent): void {
+        if (event.key === 'Escape') {
+            event.preventDefault()
+            cancelTextEdit()
+        } else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+            event.preventDefault()
+            commitTextEdit()
+        }
+    }
+
+    function message(cause: unknown): string {
+        return cause instanceof Error ? cause.message : String(cause)
+    }
+
+    async function loadBase(): Promise<void> {
+        if (!fabric || !panel.imageHash) return
+        try {
+            const image = await FabricImage.fromURL(api.assetUrl(panel.imageHash), {
+                crossOrigin: 'anonymous',
+            })
+            const scale = Math.max(panel.width / image.width, panel.height / image.height) * panel.imageScale
+            image.set({
+                left: panel.width / 2 + panel.imageX,
+                top: panel.height / 2 + panel.imageY,
+                originX: 'center',
+                originY: 'center',
+                scaleX: scale,
+                scaleY: scale,
+                selectable: false,
+                evented: false,
+            })
+            baseImage = image
+            fabric.add(image)
+            fabric.sendObjectToBack(image)
+            fabric.requestRenderAll()
+        } catch (cause) {
+            error = `底图加载失败: ${message(cause)}`
+        }
+    }
+
+    function activeLayerStyle(layer: MangaPanelLayer): Record<string, unknown> {
+        if (layer.kind === 'text') {
+            return {
+                left: layer.x,
+                top: layer.y,
+                width: layer.width,
+                fontFamily: layer.fontFamily ?? 'sans-serif',
+                fontSize: layer.fontSize ?? 32,
+                fill: layer.color ?? '#111111',
+                textAlign: layer.align ?? 'left',
+                opacity: layer.opacity,
+                visible: layer.visible,
+                selectable: !layer.locked,
+            }
+        }
+        if (layer.kind === 'bubble') {
+            return {
+                left: layer.x,
+                top: layer.y,
+                opacity: layer.opacity,
+                visible: layer.visible,
+                selectable: !layer.locked,
+            }
+        }
+        return {
+            left: layer.x,
+            top: layer.y,
+            opacity: layer.opacity,
+            visible: layer.visible,
+            selectable: !layer.locked,
+        }
+    }
+
+    async function paintCanvasFor(layer: MangaPanelLayer): Promise<HTMLCanvasElement> {
+        const existing = paintCanvases.get(layer.id)
+        if (existing) return existing
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.round(panel.width)
+        canvas.height = Math.round(panel.height)
+        if (layer.assetHash) {
+            try {
+                const source = await loadCanvasImage(api.assetUrl(layer.assetHash))
+                canvas.getContext('2d')?.drawImage(source, 0, 0, canvas.width, canvas.height)
+            } catch {
+                // A missing asset starts as an empty transparent layer.
+            }
+        }
+        paintCanvases.set(layer.id, canvas)
+        return canvas
+    }
+
+    async function makeLayerObject(layer: MangaPanelLayer): Promise<FabricObject | undefined> {
+        if (layer.kind === 'paint' || layer.kind === 'model') {
+            const canvas = await paintCanvasFor(layer)
+            const image = new FabricImage(canvas, {
+                ...activeLayerStyle(layer),
+                originX: 'left',
+                originY: 'top',
+                scaleX: layer.width / panel.width,
+                scaleY: layer.height / panel.height,
+            } as never)
+            image.set('layerId', layer.id)
+            paintImages.set(layer.id, image)
+            return image
+        }
+
+        if (layer.kind === 'text') {
+            const text = new Textbox(layer.text ?? '', {
+                ...(activeLayerStyle(layer) as object),
+                editable: false,
+            } as never)
+            text.set('layerId', layer.id)
+            text.on('changed', () => {
+                layer.text = text.text
+                markDirty()
+            })
+            return text
+        }
+
+        if (layer.kind === 'bubble') {
+            const box = new Rect({
+                width: layer.width,
+                height: layer.height,
+                rx: layer.cornerRadius ?? 24,
+                ry: layer.cornerRadius ?? 24,
+                fill: layer.background ?? '#ffffff',
+                stroke: layer.borderColor ?? '#111111',
+                strokeWidth: layer.borderWidth ?? 2,
+                originX: 'left',
+                originY: 'top',
+            })
+            const text = new Textbox(layer.text ?? '', {
+                left: 16,
+                top: 16,
+                width: Math.max(1, layer.width - 32),
+                fontFamily: 'sans-serif',
+                fontSize: 28,
+                fill: '#111111',
+                textAlign: 'center',
+                originX: 'left',
+                originY: 'top',
+            })
+            const tail = new Path(
+                `M ${layer.width * 0.3} ${layer.height} L ${layer.width * 0.38} ${layer.height + 28} L ${layer.width * 0.48} ${layer.height} Z`,
+                {
+                    fill: layer.background ?? '#ffffff',
+                    stroke: layer.borderColor ?? '#111111',
+                    strokeWidth: layer.borderWidth ?? 2,
+                },
+            )
+            const group = new Group([box, tail, text], activeLayerStyle(layer) as never)
+            group.set('layerId', layer.id)
+            return group
+        }
+
+        return undefined
+    }
+
+    async function renderLayers(): Promise<void> {
+        if (!fabric) return
+        for (const objects of layerObjects.values()) {
+            for (const object of objects) fabric.remove(object)
+        }
+        layerObjects.clear()
+        paintImages.clear()
+        for (const layer of [...layers].sort((a, b) => layers.indexOf(a) - layers.indexOf(b))) {
+            const object = await makeLayerObject(layer)
+            if (!object) continue
+            layerObjects.set(layer.id, [object])
+            fabric.add(object)
+        }
+        fabric.requestRenderAll()
+    }
+
+    function syncSelection(): void {
+        const selected = fabric?.getActiveObject() as FabricObject | undefined
+        const id = selected?.get('layerId') as string | undefined
+        if (id) activeLayerId = id
+    }
+
+    function syncObject(event: { target?: FabricObject }): void {
+        const target = event.target
+        if (!target) return
+        const id = target.get('layerId') as string | undefined
+        if (!id) return
+        const layer = layers.find((entry) => entry.id === id)
+        if (!layer) return
+        layer.x = Math.round(target.left ?? 0)
+        layer.y = Math.round(target.top ?? 0)
+        layer.width = Math.max(20, Math.round((target.width ?? 1) * (target.scaleX ?? 1)))
+        layer.height = Math.max(20, Math.round((target.height ?? 1) * (target.scaleY ?? 1)))
+        remember()
+        markDirty()
+    }
+
+    function markDirty(): void {
+        dirty = true
+    }
+
+    function selectLayer(id: string): void {
+        activeLayerId = id
+        if (fabric && (brushOn || eraser)) {
+            const layer = layers.find((entry) => entry.id === id)
+            if (!layer || (layer.kind !== 'paint' && layer.kind !== 'model')) {
+                brushOn = false
+                eraser = false
+                fabric.isDrawingMode = false
+            }
+        }
+        const objects = layerObjects.get(id)
+        if (!fabric || !objects || objects.length === 0) return
+        fabric.setActiveObject(objects[0]!)
+        fabric.requestRenderAll()
+    }
+
+    function addLayer(kind: MangaLayerKind): void {
+        const base = {
+            id: crypto.randomUUID(),
+            kind,
+            name:
+                kind === 'paint'
+                    ? `Paint ${layers.filter((layer) => layer.kind === 'paint').length + 1}`
+                    : kind === 'model'
+                      ? `Model ${layers.filter((layer) => layer.kind === 'model').length + 1}`
+                      : kind === 'text'
+                        ? `Text ${layers.filter((layer) => layer.kind === 'text').length + 1}`
+                        : `Bubble ${layers.filter((layer) => layer.kind === 'bubble').length + 1}`,
+            visible: true,
+            locked: false,
+            includeInModel: kind === 'paint' || kind === 'model',
+            opacity: 1,
+            x: kind === 'text' || kind === 'bubble' ? 40 : 0,
+            y: kind === 'text' || kind === 'bubble' ? 40 : 0,
+            width: kind === 'text' ? 420 : kind === 'bubble' ? 360 : panel.width,
+            height: kind === 'text' ? 120 : kind === 'bubble' ? 220 : panel.height,
+            ...(kind === 'text' || kind === 'bubble'
+                ? {
+                      text: kind === 'text' ? '新的文字' : '对话内容',
+                      fontFamily: 'sans-serif',
+                      fontSize: kind === 'text' ? 36 : 28,
+                      color: '#111111',
+                      align: 'left' as const,
+                  }
+                : {}),
+            ...(kind === 'bubble'
+                ? {
+                      background: '#ffffff',
+                      borderColor: '#111111',
+                      borderWidth: 2,
+                      cornerRadius: 24,
+                      tailX: 0,
+                      tailY: 28,
+                  }
+                : {}),
+        } satisfies MangaPanelLayer
+        layers = [...layers, base]
+        remember()
+        activeLayerId = base.id
+        markDirty()
+        void renderLayers()
+    }
+
+    function removeLayer(id: string): void {
+        layers = layers.filter((layer) => layer.id !== id)
+        remember()
+        if (activeLayerId === id) activeLayerId = layers.at(-1)?.id
+        markDirty()
+        void renderLayers()
+    }
+
+    function moveLayer(id: string, delta: number): void {
+        const index = layers.findIndex((layer) => layer.id === id)
+        const next = index + delta
+        if (index < 0 || next < 0 || next >= layers.length) return
+        const copy = [...layers]
+        const [entry] = copy.splice(index, 1)
+        if (!entry) return
+        copy.splice(next, 0, entry)
+        layers = copy
+        remember()
+        markDirty()
+        void renderLayers()
+    }
+
+    function toggleLayer(id: string, field: 'visible' | 'locked' | 'includeInModel'): void {
+        layers = layers.map((layer) =>
+            layer.id === id ? { ...layer, [field]: !layer[field] } : layer,
+        )
+        remember()
+        markDirty()
+        void renderLayers()
+    }
+
+    function patchActive(patch: Partial<MangaPanelLayer>): void {
+        if (!activeLayerId) return
+        layers = layers.map((layer) =>
+            layer.id === activeLayerId ? { ...layer, ...patch } : layer,
+        )
+        remember()
+        markDirty()
+        void renderLayers()
+        if (activeLayerId) selectLayer(activeLayerId)
+    }
+
+    function toggleMask(): void {
+        if (!fabric) return
+        maskMode = !maskMode
+        brushOn = false
+        eraser = false
+        fabric.isDrawingMode = maskMode || (brushOn && canPaint)
+        if (maskMode) {
+            const brush = new PencilBrush(fabric)
+            brush.width = brushSize
+            brush.color = '#ff3b30'
+            fabric.freeDrawingBrush = brush
+        }
+    }
+
+    function clearMask(): void {
+        if (!fabric) return
+        for (const path of maskPaths) fabric.remove(path)
+        maskPaths = []
+        strokeUndo = strokeUndo.filter((entry) => entry.kind !== 'mask')
+        strokeRedo = strokeRedo.filter((entry) => entry.kind !== 'mask')
+        fabric.requestRenderAll()
+    }
+
+    function restorePaint(layerId: string, data: ImageData): void {
+        const canvas = paintCanvases.get(layerId)
+        const image = paintImages.get(layerId)
+        if (!canvas || !image) return
+        canvas.getContext('2d')?.putImageData(data, 0, 0)
+        image.setElement(canvas)
+        image.dirty = true
+        dirtyPaint.add(layerId)
+        dirty = true
+    }
+
+    function undoStroke(): void {
+        const entry = strokeUndo.pop()
+        if (!entry || !fabric) return
+        if (entry.kind === 'mask') {
+            fabric.remove(entry.path)
+            maskPaths = maskPaths.filter((path) => path !== entry.path)
+        } else {
+            restorePaint(entry.layerId, entry.before)
+        }
+        strokeRedo.push(entry)
+        fabric.requestRenderAll()
+    }
+
+    function redoStroke(): void {
+        const entry = strokeRedo.pop()
+        if (!entry || !fabric) return
+        if (entry.kind === 'mask') {
+            fabric.add(entry.path)
+            maskPaths = [...maskPaths, entry.path]
+        } else {
+            restorePaint(entry.layerId, entry.after)
+        }
+        strokeUndo.push(entry)
+        fabric.requestRenderAll()
+    }
+
+    function dataUrlBase64(value: string): string {
+        return value.replace(/^data:[^;]+;base64,/, '')
+    }
+
+    async function exportPanelSource(): Promise<string> {
+        if (!fabric) throw new Error('canvas is not ready')
+        const hidden: { object: FabricObject; visible: boolean }[] = []
+        for (const [layerId, objects] of layerObjects) {
+            const layer = layers.find((entry) => entry.id === layerId)
+            if (!layer) continue
+            for (const object of objects) {
+                hidden.push({ object, visible: object.visible })
+                object.visible = layer.includeInModel
+            }
+        }
+        for (const path of maskPaths) {
+            hidden.push({ object: path, visible: path.visible })
+            path.visible = false
+        }
+        fabric.discardActiveObject()
+        fabric.renderAll()
+        const data = fabric.toDataURL({ format: 'png', multiplier: 1 })
+        for (const entry of hidden) entry.object.visible = entry.visible
+        fabric.renderAll()
+        return dataUrlBase64(data)
+    }
+
+    function exportMask(): string {
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.round(panel.width)
+        canvas.height = Math.round(panel.height)
+        const context = canvas.getContext('2d')
+        if (!context) throw new Error('could not create mask canvas')
+        context.fillStyle = '#000000'
+        context.fillRect(0, 0, canvas.width, canvas.height)
+        for (const path of maskPaths) {
+            const previousStroke = path.stroke
+            const previousFill = path.fill
+            path.set({ stroke: '#ffffff', fill: '' })
+            path.render(context)
+            path.set({ stroke: previousStroke, fill: previousFill })
+        }
+        return canvas.toDataURL('image/png').replace(/^data:[^;]+;base64,/, '')
+    }
+
+    async function runModelPaint(): Promise<void> {
+        if (!fabric || modelBusy) return
+        if (maskPaths.length === 0) {
+            modelError = '请先在分格上画出要重绘的区域。'
+            return
+        }
+        if (prompt.trim().length === 0) {
+            modelError = '请输入 prompt。'
+            return
+        }
+        modelBusy = true
+        modelError = ''
+        try {
+            const image = await exportPanelSource()
+            const mask = exportMask()
+            const result = await api.paintPanel(projectId, panel.id, {
+                image,
+                mask,
+                prompt: prompt.trim(),
+                ...(negativePrompt.trim() ? { negativePrompt: negativePrompt.trim() } : {}),
+                width: Math.round(panel.width),
+                height: Math.round(panel.height),
+                denoisingStrength: denoising,
+                steps: 28,
+                cfgScale: 7,
+                samplerName: 'Euler',
+                maskBlur: 4,
+                inpaintingFill: 1,
+                inpaintFullRes: true,
+                inpaintFullResPadding: 32,
+            })
+            const layer: MangaPanelLayer = {
+                id: crypto.randomUUID(),
+                kind: 'model',
+                name: `Model ${layers.filter((entry) => entry.kind === 'model').length + 1}`,
+                visible: true,
+                locked: false,
+                includeInModel: true,
+                opacity: 1,
+                assetHash: result.asset.hash,
+                x: 0,
+                y: 0,
+                width: panel.width,
+                height: panel.height,
+            }
+            layers = [...layers, layer]
+            remember()
+            activeLayerId = layer.id
+            maskMode = false
+            clearMask()
+            if (fabric) fabric.isDrawingMode = false
+            dirty = true
+            await renderLayers()
+        } catch (cause) {
+            modelError = message(cause)
+        } finally {
+            modelBusy = false
+        }
+    }
+
+    function toggleBrush(): void {
+        if (!fabric) return
+        brushOn = !brushOn
+        if (brushOn) {
+            maskMode = false
+            eraser = false
+        }
+        fabric.isDrawingMode = brushOn && canPaint
+        if (brushOn && canPaint) {
+            const brush = new PencilBrush(fabric)
+            brush.width = brushSize
+            brush.color = brushColor
+            fabric.freeDrawingBrush = brush
+        }
+    }
+
+    function toggleEraser(): void {
+        if (!fabric || !canPaint) return
+        eraser = !eraser
+        brushOn = false
+        maskMode = false
+        fabric.isDrawingMode = eraser
+        if (eraser) {
+            const brush = new PencilBrush(fabric)
+            brush.width = brushSize
+            brush.color = '#000000'
+            fabric.freeDrawingBrush = brush
+        }
+    }
+
+    function updateBrush(): void {
+        if (!fabric?.freeDrawingBrush) return
+        fabric.freeDrawingBrush.width = brushSize
+        fabric.freeDrawingBrush.color = brushColor
+    }
+
+    async function exportPaintLayer(layer: MangaPanelLayer): Promise<MangaPanelLayer> {
+        const canvas = paintCanvases.get(layer.id)
+        if (!canvas) return layer
+        const blob = await new Promise<Blob | null>((resolve) =>
+            canvas.toBlob(resolve, 'image/png'),
+        )
+        if (!blob) throw new Error('could not export paint layer')
+        const uploaded = await api.uploadAsset(
+            projectId,
+            new File([blob], `${layer.id}.png`, { type: 'image/png' }),
+        )
+        return { ...layer, assetHash: uploaded.asset.hash }
+    }
+
+    function loadCanvasImage(src: string): Promise<HTMLImageElement> {
+        return new Promise((resolve, reject) => {
+            const image = new Image()
+            image.onload = () => resolve(image)
+            image.onerror = reject
+            image.src = src
+        })
+    }
+
+    async function apply(closeAfter: boolean): Promise<void> {
+        if (busy) return
+        busy = true
+        error = ''
+        try {
+            commitTextEdit()
+            syncTextFromObjects()
+            const updated: MangaPanelLayer[] = []
+            for (const layer of layers) {
+                if (layer.kind !== 'paint' && layer.kind !== 'model') {
+                    updated.push(layer)
+                    continue
+                }
+                if (layer.assetHash && !dirtyPaint.has(layer.id)) {
+                    updated.push(layer)
+                } else {
+                    updated.push(await exportPaintLayer(layer))
+                }
+            }
+            await onapply(updated)
+            layers = updated
+            dirtyPaint.clear()
+            strokeUndo = []
+            strokeRedo = []
+            remember()
+            dirty = false
+            if (closeAfter) onclose()
+            else {
+                await renderLayers()
+                confirmOpen = false
+            }
+        } catch (cause) {
+            error = message(cause)
+        } finally {
+            busy = false
+        }
+    }
+
+    function requestClose(): void {
+        if (!dirty) {
+            onclose()
+            return
+        }
+        confirmOpen = true
+    }
+
+    function stop(event: Event): void {
+        event.stopPropagation()
+    }
+
+    function dismissConfirm(): void {
+        confirmOpen = false
+    }
+</script>
+
+<div
+    class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Panel Studio"
+    onclick={requestClose}
+    onkeydown={(event) => {
+        if (event.key === 'Escape') requestClose()
+    }}
+    tabindex="-1"
+>
+    <div
+        class="flex max-h-[92vh] w-[min(1180px,96vw)] flex-col overflow-hidden rounded-xl border border-white/10 bg-[#17171c]/95 text-[#ececf2] shadow-2xl"
+        onclick={stop}
+        role="presentation"
+    >
+        <header class="flex items-center gap-2 border-b border-white/10 px-3 py-2">
+            <div class="mr-auto text-sm font-semibold">
+                Panel Studio
+                <span class="ml-2 text-[11px] font-normal text-white/50">
+                    {panel.width} × {panel.height}
+                </span>
+            </div>
+            <button class="toolbar" onclick={undoHistory} disabled={historyIndex <= 0}>↶</button>
+            <button class="toolbar" onclick={redoHistory} disabled={historyIndex >= history.length - 1}>↷</button>
+            <button
+                class={`toolbar ${maskMode ? 'primary' : ''}`}
+                onclick={toggleMask}
+                disabled={busy || modelBusy}
+            >模型重绘</button>
+            <button class="toolbar" onclick={() => apply(false)} disabled={busy || modelBusy}>应用</button>
+            <button class="toolbar" onclick={requestClose} disabled={busy}>关闭</button>
+        </header>
+
+        {#if error}
+            <div class="border-b border-red-400/30 bg-red-950/40 px-3 py-2 text-xs text-red-200">
+                {error}
+            </div>
+        {/if}
+
+        <div class="flex min-h-0 flex-1">
+            <aside class="flex w-16 shrink-0 flex-col items-center gap-2 border-r border-white/10 p-2">
+                <button
+                    class={`tool ${brushOn ? 'active' : ''}`}
+                    onclick={toggleBrush}
+                    disabled={!canPaint}
+                    title="笔刷"
+                >✎</button>
+                <button
+                    class={`tool ${eraser ? 'active' : ''}`}
+                    onclick={toggleEraser}
+                    disabled={!canPaint}
+                    title="橡皮"
+                >⌫</button>
+                <div class="h-px w-8 bg-white/10"></div>
+                <span class="tool-label">大小</span>
+                <input
+                    class="range"
+                    type="range"
+                    min="1"
+                    max="120"
+                    value={brushSize}
+                    oninput={(event) => {
+                        brushSize = Number((event.target as HTMLInputElement).value)
+                        updateBrush()
+                    }}
+                />
+                <input
+                    class="color"
+                    type="color"
+                    bind:value={brushColor}
+                    oninput={updateBrush}
+                    aria-label="笔刷颜色"
+                />
+                <button class="tool text-xs" onclick={undoStroke} title="撤销笔画">↶</button>
+                <button class="tool text-xs" onclick={redoStroke} title="重做笔画">↷</button>
+                <div class="mt-auto text-center text-[10px] leading-tight text-white/35">
+                    笔刷<br />模式
+                </div>
+            </aside>
+
+            <div class="flex min-w-0 flex-1 items-center justify-center overflow-auto bg-[#0f0f13] p-5">
+                <canvas
+                    bind:this={canvasEl}
+                    class="max-h-[70vh] max-w-full rounded-sm bg-white shadow-2xl"
+                ></canvas>
+            </div>
+
+            <aside class="flex w-64 shrink-0 flex-col border-l border-white/10">
+                <div class="flex items-center gap-1 border-b border-white/10 p-2">
+                    <span class="mr-auto text-[11px] uppercase tracking-wider text-white/50">图层</span>
+                    <button class="mini" onclick={() => addLayer('paint')}>+ 绘</button>
+                    <button class="mini" onclick={() => addLayer('text')}>+ 字</button>
+                    <button class="mini" onclick={() => addLayer('bubble')}>+ 泡</button>
+                </div>
+                <div class="min-h-0 flex-1 overflow-auto p-1">
+                    <div class="layer-row locked">
+                        <span class="flex-1">底图</span>
+                        <span class="text-[10px] text-white/35">锁定</span>
+                    </div>
+                    {#each [...layers].reverse() as layer (layer.id)}
+                        <div
+                            class={`layer-row ${activeLayerId === layer.id ? 'active' : ''}`}
+                            onclick={() => selectLayer(layer.id)}
+                            ondblclick={(event) => {
+                                if (layer.kind === 'text' || layer.kind === 'bubble') {
+                                    event.stopPropagation()
+                                    void startTextEdit(layer.id)
+                                }
+                            }}
+                            role="button"
+                            tabindex="0"
+                            onkeydown={(event) => {
+                                if (event.key === 'Enter') selectLayer(layer.id)
+                            }}
+                        >
+                            <button
+                                class="eye"
+                                onclick={(event) => {
+                                    event.stopPropagation()
+                                    toggleLayer(layer.id, 'visible')
+                                }}
+                                title="显示/隐藏"
+                            >{layer.visible ? '◉' : '○'}</button>
+                            <div class="min-w-0 flex-1">
+                                <div class="truncate text-[11px]">{layer.name}</div>
+                                <div class="text-[9px] text-white/35">{layer.kind}</div>
+                            </div>
+                            <button
+                                class="eye"
+                                onclick={(event) => {
+                                    event.stopPropagation()
+                                    toggleLayer(layer.id, 'locked')
+                                }}
+                                title="锁定/解锁"
+                            >{layer.locked ? '▣' : '▢'}</button>
+                            <button
+                                class="eye"
+                                onclick={(event) => {
+                                    event.stopPropagation()
+                                    toggleLayer(layer.id, 'includeInModel')
+                                }}
+                                title="是否进入模型输入"
+                            >{layer.includeInModel ? 'AI' : '—'}</button>
+                            <button
+                                class="eye"
+                                onclick={(event) => {
+                                    event.stopPropagation()
+                                    removeLayer(layer.id)
+                                }}
+                                title="删除图层"
+                            >×</button>
+                        </div>
+                    {/each}
+                </div>
+
+                {#if maskMode}
+                    <div class="border-t border-white/10 p-3">
+                        <div class="mb-2 flex items-center justify-between">
+                            <span class="text-[10px] uppercase tracking-wider text-white/40">模型重绘</span>
+                            <button class="mini" onclick={clearMask}>清空 mask</button>
+                        </div>
+                        <label class="field">
+                            Prompt
+                            <textarea rows="3" bind:value={prompt} placeholder="描述要生成的内容"></textarea>
+                        </label>
+                        <label class="field">
+                            Negative
+                            <textarea rows="2" bind:value={negativePrompt}></textarea>
+                        </label>
+                        <label class="field">
+                            Denoising {denoising.toFixed(2)}
+                            <input type="range" min="0.1" max="0.95" step="0.05" bind:value={denoising} />
+                        </label>
+                        {#if modelError}
+                            <p class="mb-2 text-[10px] text-red-300">{modelError}</p>
+                        {/if}
+                        <button
+                            class="w-full rounded-md bg-[#7c3aed] px-2 py-2 text-[11px] disabled:opacity-40"
+                            onclick={runModelPaint}
+                            disabled={modelBusy}
+                        >{modelBusy ? '生成中…' : '生成新涂层'}</button>
+                        <p class="mt-2 text-[9px] leading-relaxed text-white/35">
+                            红色是 mask。文字/气泡默认不进入模型输入。
+                        </p>
+                    </div>
+                {/if}
+
+                {#if activeLayer}
+                    <div class="border-t border-white/10 p-3">
+                        <div class="mb-2 text-[10px] uppercase tracking-wider text-white/40">
+                            {activeLayer.name}
+                        </div>
+                        {#if activeLayer.kind === 'text' || activeLayer.kind === 'bubble'}
+                            <label class="field">
+                                文字
+                                <textarea
+                                    bind:this={textAreaEl}
+                                    rows="3"
+                                    value={activeLayer.text ?? ''}
+                                    oninput={(event) =>
+                                        patchActive({ text: (event.target as HTMLTextAreaElement).value })}
+                                ></textarea>
+                            </label>
+                            <div class="grid grid-cols-2 gap-2">
+                                <label class="field">
+                                    字号
+                                    <input
+                                        type="number"
+                                        min="8"
+                                        max="200"
+                                        value={activeLayer.fontSize ?? 32}
+                                        onchange={(event) =>
+                                            patchActive({
+                                                fontSize: Math.max(
+                                                    8,
+                                                    Number((event.target as HTMLInputElement).value),
+                                                ),
+                                            })}
+                                    />
+                                </label>
+                                <label class="field">
+                                    颜色
+                                    <input
+                                        type="color"
+                                        value={activeLayer.color ?? '#111111'}
+                                        oninput={(event) =>
+                                            patchActive({
+                                                color: (event.target as HTMLInputElement).value,
+                                            })}
+                                    />
+                                </label>
+                            </div>
+                            <label class="field">
+                                字体
+                                <input
+                                    type="text"
+                                    value={activeLayer.fontFamily ?? 'sans-serif'}
+                                    onchange={(event) =>
+                                        patchActive({
+                                            fontFamily: (event.target as HTMLInputElement).value,
+                                        })}
+                                />
+                            </label>
+                            <button
+                                class="mini mb-2"
+                                onclick={() => void startTextEdit(activeLayer.id)}
+                            >在画布上编辑文字</button>
+                            <div class="mb-2 flex gap-1">
+                                {#each aligns as align (align)}
+                                    <button
+                                        class={`mini ${(activeLayer.align ?? 'left') === align ? 'active' : ''}`}
+                                        onclick={() => patchActive({ align })}
+                                    >{align === 'left' ? '左' : align === 'center' ? '中' : '右'}</button>
+                                {/each}
+                            </div>
+                        {/if}
+                        <label class="field">
+                            透明度
+                            <input
+                                type="range"
+                                min="0"
+                                max="1"
+                                step="0.05"
+                                value={activeLayer.opacity}
+                                oninput={(event) =>
+                                    patchActive({
+                                        opacity: Number((event.target as HTMLInputElement).value),
+                                    })}
+                            />
+                        </label>
+                        <div class="grid grid-cols-2 gap-1">
+                            <button class="mini" onclick={() => moveLayer(activeLayer.id, 1)}>上移</button>
+                            <button class="mini" onclick={() => moveLayer(activeLayer.id, -1)}>下移</button>
+                        </div>
+                    </div>
+                {/if}
+            </aside>
+        </div>
+    </div>
+</div>
+
+{#if textEditor}
+    <textarea
+        bind:this={editorEl}
+        class="fixed z-[70] resize-none rounded border-2 border-[#a78bfa] p-1 shadow-2xl outline-none"
+        style={`left:${textEditor.left}px;top:${textEditor.top}px;width:${textEditor.width}px;height:${textEditor.height}px;font-size:${textEditor.fontSize}px;font-family:${textEditor.fontFamily};color:${textEditor.color};text-align:${textEditor.align};background:${textEditor.background};`}
+        value={textEditor.value}
+        oninput={(event) => {
+            if (textEditor) textEditor.value = (event.target as HTMLTextAreaElement).value
+        }}
+        onkeydown={onEditorKeydown}
+        onblur={commitTextEdit}
+        aria-label="编辑文字"
+    ></textarea>
+{/if}
+
+{#if confirmOpen}
+    <div
+        class="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4"
+        role="dialog"
+        aria-modal="true"
+        aria-label="未保存提示"
+        tabindex="-1"
+        onclick={dismissConfirm}
+        onkeydown={(event) => {
+            if (event.key === 'Escape') dismissConfirm()
+        }}
+    >
+        <div
+            class="w-[min(420px,92vw)] rounded-lg border border-white/10 bg-[#24242b] p-5 text-[#ececf2] shadow-2xl"
+            onclick={stop}
+            role="presentation"
+        >
+            <h2 class="text-sm font-semibold">工作还没有保存</h2>
+            <p class="mt-2 text-xs text-white/55">保存当前分格并退出，还是放弃这次修改？</p>
+            <div class="mt-5 flex justify-end gap-2">
+                <button class="toolbar" onclick={dismissConfirm} disabled={busy}>取消</button>
+                <button
+                    class="toolbar danger"
+                    onclick={() => {
+                        dirty = false
+                        onclose()
+                    }}
+                    disabled={busy}
+                >不保存退出</button>
+                <button class="toolbar primary" onclick={() => apply(true)} disabled={busy}>
+                    {busy ? '保存中…' : '保存并退出'}
+                </button>
+            </div>
+        </div>
+    </div>
+{/if}
+
+<style>
+    .toolbar {
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 6px;
+        background: rgba(255, 255, 255, 0.06);
+        color: #ececf2;
+        padding: 5px 9px;
+        font-size: 11px;
+        cursor: pointer;
+    }
+
+    .toolbar.primary {
+        background: #7c3aed;
+        border-color: #7c3aed;
+    }
+
+    .toolbar.danger {
+        color: #fca5a5;
+    }
+
+    .toolbar:disabled {
+        opacity: 0.45;
+        cursor: default;
+    }
+
+    .tool {
+        display: flex;
+        width: 36px;
+        height: 36px;
+        align-items: center;
+        justify-content: center;
+        border-radius: 6px;
+        border: 1px solid transparent;
+        color: #d8d8e2;
+        font-size: 16px;
+    }
+
+    .tool:hover {
+        background: rgba(255, 255, 255, 0.08);
+    }
+
+    .tool.active {
+        background: #7c3aed;
+        color: white;
+    }
+
+    .tool:disabled {
+        opacity: 0.3;
+    }
+
+    .tool-label {
+        font-size: 9px;
+        color: rgba(255, 255, 255, 0.4);
+    }
+
+    .range {
+        width: 44px;
+        accent-color: #a78bfa;
+    }
+
+    .color {
+        width: 32px;
+        height: 26px;
+        border: none;
+        background: transparent;
+    }
+
+    .mini {
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 4px;
+        padding: 3px 5px;
+        font-size: 10px;
+        color: #d8d8e2;
+    }
+
+    .mini:hover {
+        background: rgba(255, 255, 255, 0.08);
+    }
+
+    .mini.active {
+        background: #7c3aed;
+        border-color: #7c3aed;
+        color: white;
+    }
+
+    .layer-row {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        border-radius: 4px;
+        padding: 4px;
+        cursor: pointer;
+    }
+
+    .layer-row:hover {
+        background: rgba(255, 255, 255, 0.06);
+    }
+
+    .layer-row.active {
+        background: rgba(124, 58, 237, 0.35);
+    }
+
+    .layer-row.locked {
+        cursor: default;
+        opacity: 0.6;
+    }
+
+    .eye {
+        width: 18px;
+        flex: 0 0 18px;
+        color: rgba(255, 255, 255, 0.55);
+        font-size: 10px;
+    }
+
+    .eye:hover {
+        color: white;
+    }
+
+    .field {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        margin-bottom: 7px;
+        font-size: 10px;
+        color: rgba(255, 255, 255, 0.5);
+    }
+
+    .field textarea {
+        width: 100%;
+        resize: vertical;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 4px;
+        background: rgba(255, 255, 255, 0.05);
+        color: #ececf2;
+        padding: 4px;
+        font-size: 11px;
+    }
+
+    .field input[type='range'] {
+        accent-color: #a78bfa;
+    }
+</style>

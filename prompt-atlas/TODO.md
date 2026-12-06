@@ -1,407 +1,287 @@
 # TODO
 
-What is left, written to be picked up cold. Rewritten 2026-10-03, on the `dev` branch, when the tool
-stopped being something a server serves.
+What is left, written to be picked up cold.
 
-**Read `docs/local-files.md` first.** It is the design of the tool with no backend — where the bytes
-live and who is allowed to write them — and the decisions in it are the ones the code is being written
-to. `docs/fsa-checklist.md` is its companion: the checks only a real browser can run, and the
-measurements still owed. `persistence.md` is still the record of what a project file *is*;
-`comparison.md` and `covers.md` are about looking at the images, and nothing in them changes.
+**2026-12-05: the direction changed twice, in one day.** Prompt Atlas and Manga Editor are being
+merged into one product, **SD Toolbox**; the backend is Bun + Elysia + **SQLite**; the front ends are
+two separate Svelte 5 + Vite apps (`apps/atlas`, `apps/manga`) sharing one platform. The target layout and the project-kind model are in
+`../docs/platform/structure.md`. The storage design is `docs/central-storage.md` (already generalized
+to the platform), the style feature is `docs/style-annotations.md`, and the tag list is
+`docs/vocabulary.md`.
 
-The previous TODO was a build journal of twelve server steps and three image-viewing steps. All of it
-is built, so the journal is gone and this file is what it is for: what is left. The reasoning those
-steps accumulated lives in the design documents, and the lessons that were never about the transport
-are in "Things to remember" below.
+**Phase 1a is in place:** `apps/atlas`, `apps/server`, `packages/shared` and `packages/web-common`.
+The old FSA app (`prompt-atlas/app`) and the `sd-manga-editor/app` prototype remain as references;
+phase 1b scaffolds `apps/manga` and retires the prototype. The
+previous FSA journal is in git history at `0fef4d8`; its lessons that still matter are kept below.
+FSA survives only for importing legacy Atlas projects and exporting.
 
 ## Where things stand
 
-**The app runs on the File System Access API and needs no server.** `app/src/lib/fsa/` is the whole of
-where the tool's bytes live now: `surface.ts` (the contract: handles, not globals), `browser.ts` (the
-only module that touches `showDirectoryPicker`), `store.ts` (handles in IndexedDB, so a reload need not
-mean picking the folder again), `write.ts` (§5.1: temporary, read back, rename where `move()` exists,
-plain write where it does not) and `project.ts` (find the project file in a folder, read every asset it
-names, write an image, save the record, delete only what the panel confirmed). `tests/fake-fs.ts` is a
-folder over an in-memory tree that can lie — keep less than it was given and report success, fail
-part-way, refuse permission, move a file's `lastModified`, and hold a write until the test says so.
-`fsa.test.ts` holds twelve assertions about the surface and the writer and `fsa-project.test.ts` twenty
-about the project layer, two of them checked by breaking the code rather than by reading it.
+- **M2 Panel Studio core is in (2026-12-06):** Fabric.js page layout and modal editor, panel-internal
+  layers (`manga_panel_layers`), text/bubbles, raster brush/eraser, layer history, inline CJK text,
+  dirty-exit prompt, automated browser test, and a Forge Classic img2img proxy with mock tests. Forge Classic is vendored; contracts are
+  `docs/manga/panel-studio.md` and `docs/manga/forge-paint.md`.
+- **M1 is implemented (2026-12-06):** `apps/manga` has pages, panels, image upload/placement,
+  save/reopen and PNG export; `docs/manga/rebuild.md` records the document and next decisions.
+- **Phase 1b is implemented:** `apps/atlas` has annotation editing, Styles search, vocabulary
+  autocomplete, legacy folder import and zip export; `apps/server` has annotation/search/vocab
+  routes, snapshots including annotations, and 8 integration tests; `apps/manga` is a Tailwind
+  project-list/placeholder. `apps/atlas` has 319 logic tests; root `test`/`check` pass.
+- The old FSA app is retired from the workspaces and kept as historical source. The new Atlas app
+  keeps FSA only for reading a legacy project folder on import; no storage path writes through FSA.
+  The five manual FSA checks in `docs/fsa-checklist.md` §0 are historical; they no longer gate the app.
+- The style feature is a node annotation, not a card: one annotation per Atlas node, multiple
+  `artist`/`material`/`other` subjects, Danbooru/e621 tags, a note, a prompt excerpt; a global Styles view
+  searches them across projects with per-project counts. Manga consumes the search; it does not get
+  annotation targets in v1.
 
-**The format is the app's own now.** `parseRecord` is `app/src/domain/atlas/record.ts`; `ASSETS_DIR`
-and `storedName` are `app/src/domain/atlas/stored-name.ts`; `describeBytes` is
-`app/src/domain/atlas/digest.ts`. It went from the server's package into `shared` in `819ffd1`, and
-`shared` folded into the app in stage 5: `src/domain/` is the whole of what arrived, behind its own
-barrel, with the atlas's own code left in `src/lib/`.
+## Decisions locked 2026-12-05
 
-**The server is gone and nothing imports it.** `prompt-atlas/server` is deleted, `app/src/lib/api/**`
-with it, and the root scripts no longer run its lane. What is left of the backend in the tree is
-`docs/api-wiring.md`, which now carries a dated note saying it is about the next tool that has one.
+| | |
+| --- | --- |
+| App | one product, two frontends: `apps/atlas` and `apps/manga`, one `apps/server` |
+| Projects | `projects.kind = 'atlas' \| 'manga'`; Atlas graph is relational, API assembles `.atlas.json`; Manga can link Atlas projects |
+| Backend | one Bun process; Elysia plugins `platform` + `atlas` + `manga`; one DB, one migration history |
+| Front end | two Svelte 5 + Vite apps; Manga uses Tailwind 4.3.x from day one, Atlas incrementally; shared `web-common` |
+| Database | SQLite (`bun:sqlite`); relational Atlas tables, no JSON document; Drizzle `bun-sqlite` |
+| Assets | server-local disk, content-addressed `data/assets/<hh>/<sha256>`; `project_assets` keeps name/size/mtime; missing blobs allowed |
+| Organization | `collections` tree with unique sibling names; `project_links` for Manga ↔ Atlas |
+| Users | one; no auth, no user tables, no permission model; bind `127.0.0.1` |
+| FSA | import/export only |
+| Annotation | Atlas nodes only in v1; `annotation_tags` join table; multiple subjects; detach on node deletion; hard delete + JSON snapshot |
+| Vocabulary | offline merged Danbooru+e621 list; `source` column; out-of-vocabulary tags allowed and marked |
+| Export | zip per kind; Atlas document assembled from rows, includes `assets/` + `annotations.json` |
+| Recovery | per-project JSON envelopes before each mutation; last 20; host `backups/projects/`; `project:restore`; see `../docs/platform/backups.md` |
+| Manga | project kind + placeholder in phase 1b; M1 basic editor after; separate canvas engine |
+| Metadata parsing | client-side in v1; a server cache is a later additive step |
 
-**481 tests green in three lanes**, both gates run from the root and both exit 0 — app logic 404 in 31
-files, app browser 76 in 5 files, and the manga editor's single test, which the root script also runs.
-The `run` matters, because bare `bun test` is Bun's runner and cannot run the app's lanes; the two
-`bunfig.toml` files are what say so.
+## Phase 0 — design (done 2026-12-05)
 
-The arithmetic moved by one at the fold, and the reason is written where it happened rather than
-smoothed over: the pre-fold lanes held 452 (`shared` 205, app logic 178, app browser 68, manga editor 1)
-and the fold left 451. `hash.test.ts` had a test comparing `hashBytes` against
-`new Bun.CryptoHasher('sha256')` — a second implementation in the same process, and a `Bun.*` type
-inside the app's program, which is the trap the guard config existed for and which the guard config went
-with. The three published vectors in that file already make the same claim, against `sha256sum` instead
-of ourselves, so the test was dropped rather than ported. Stage 6 has added **thirty** since the fold:
-the ten named in the sentence above, and twenty more since this paragraph was written — the recents
-mark, the permission ask, the capability report, the dead-key guard and the import door's failure
-coverage, each counted in the lane it landed in. (This is a snapshot rather than a ledger: the numbers
-above are the gate's own output, and nothing keeps them in step automatically.)
+- [x] `../docs/platform/structure.md` — one product, two frontends, two project kinds, target tree,
+      Tailwind policy, Elysia plugin composition, Manga milestones.
+- [x] `docs/central-storage.md` — generalized to the platform: SQLite relational Atlas, `kind`
+      metadata, platform/atlas/manga plugins, Atlas-only annotations, Manga placeholder.
+- [x] `docs/style-annotations.md` — Atlas-node annotation, subjects, global Styles search, counts,
+      detach, export.
+- [x] `docs/vocabulary.md` — source URL, file/date, license, CSV format, import and update procedure.
+- [x] `AGENTS.md`, `README.md`, this file; Manga rebuild note.
+- [x] Dated historical notes on `docs/local-files.md`, `docs/fsa-checklist.md`, `docs/persistence.md`,
+      `../docs/api-wiring.md`.
 
-## What stage 3 found on the way through
+## Phase 1a — Atlas walking skeleton (done 2026-12-05)
 
-Three defects that only a test which presses the buttons could see, all of them older than the cutover
-and none of them about the transport. Each is fixed, and each has a test that was checked by putting the
-defect back:
+The goal is one Atlas project that round-trips through the Atlas app and server: create, upload one
+image, save, reopen.
 
-- **The inspector's two heavy sections never loaded.** `CollapsibleDump` read the bound `open` state in
-  its `ontoggle`, and Svelte writes that state from the *same* `toggle` event *after* the handler runs —
-  so the handler always saw `open === false`, returned, and the panel said "nothing to show" for as long
-  as the section stayed open. It reads the element's own `open` now. The old assertion was that the note
-  was non-empty, which the idle phase satisfies; it names the sentence now.
-- **A node with two files gone took the sidebar down.** `NodeDetails` keyed its badge list by
-  `issue.code`, so two `asset-missing` issues under one key threw `each_key_duplicate` — and that is the
-  whole inspector, not one badge. The card had already been fixed for this (`GenerationNode` keys by
-  position); the sidebar had not.
-- **The Stop button did nothing.** `deadline.ts` has always handed out a signal, and after the cutover
-  nothing read it: the fetch that used to be the only long call was gone, and the loops that replaced
-  it never checked — so a stop was ignored while the work carried on, and the budget could not bound
-  anything. Both operations check between items now, between assets for an open and between images for a
-  save, which is also the only place a stop can land without leaving something half-written. `Budgets`
-  lost the `upload` number nothing read, and `deadline.ts`'s rationale is about local work rather than
-  about a ceiling below the server's idle timeout.
+- [x] Create `apps/atlas`, `apps/server`, `packages/shared`, `packages/web-common`; one TypeScript 6.
+      The old workspaces remain as a reference/test lane until phase 1b.
+- [x] Tailwind is not needed in 1a: the new Atlas shell keeps the existing CSS and reuses the
+      canvas/inspector styles. The `@tailwindcss/vite` setup and preflight-vs-Svelte Flow spike move
+      to phase 1b with the Manga app.
+- [x] `packages/shared`: Atlas format/parser/types/stored-name/digest, the `kind` discriminator,
+      API DTOs, tag normalization. The Manga data type stub is phase 1b. No Bun globals, no DOM.
+- [x] `apps/server`: composition root, `platform`/`atlas`/`manga` Elysia plugins, `db/` (Drizzle
+      SQLite schema, client/PRAGMAs, repositories), `storage/` (`AssetStore` + local disk);
+      `/api/health`. Import code is phase 1b.
+- [x] SQLite file `data/sdtoolbox.sqlite` + `bun run db:generate` / `db:migrate`; WAL,
+      foreign_keys, busy_timeout, STRICT tables; `.env.example` added.
+- [x] Schema: `collections`, `projects` (metadata + viewport, no document), `assets`,
+      `project_assets`, `atlas_nodes`, `atlas_node_images`, `atlas_edges`, `project_links`.
+      Annotation/vocabulary tables are already in the migration; annotation routes are 1b.
+- [x] Routes: collections CRUD; project metadata CRUD with `kind`; asset upload/serve; project save
+      with `revision` (409); project open assembled from rows. Annotation summaries are 1b.
+- [x] `apps/atlas`: project list/create/open/save, existing canvas/inspector/comparison, asset
+      upload and reload; Eden typed client in `web-common`, with the Bun-global guard. Styles
+      route/annotations are 1b.
+- [x] Recovery: project JSON envelope writer before save/delete; validation, atomic write,
+      20-snapshot retention, fail-closed; `project:restore` / `project:export-all`; `db:migrate`
+      pre-exports; server test covers save + restore. See `../docs/platform/backups.md`.
+- [x] Root scripts: `dev:server`, `dev:atlas`, `db:generate`, `db:migrate`, `server:test`,
+      `atlas:check`; root `test`/`check` include the old app, the new Atlas app and the server
+      (3 server tests, 401 Atlas logic tests). The Manga prototype lane retires in 1b.
+- [x] Exit: an Atlas project created in the Atlas app survives reload; an image is uploaded, saved,
+      served from the server and reloaded; stale save returns 409. Verified with the server test and a
+      headless browser drop/save/reload.
 
-## What using the tool found, after stage 5
+## Phase 1b — annotations, Styles, import/export, Manga placeholder (core done 2026-12-05)
 
-Stage 6 is the manual checklist, and its first two answers came out of *using* the thing rather than
-measuring it — both are cases the checklist would have gone looking for with a browser, and neither
-needed one:
+This is the Atlas-completion phase; it ends with the old FSA storage gone.
 
-- **the picker never asked for write access.** `pickFolder` called `showDirectoryPicker()` with no
-  options at all, so the user answered one prompt to read and a second to save, where §4 decided on one.
-  What hid it is worth keeping: `picker()`'s type was `() => Promise<RawFolder>`, a function type with
-  **no parameter list**, so passing `{ mode: 'readwrite' }` was a *type error* while omitting it
-  typechecked — and the comment above the call already claimed the decision had been implemented, by
-  which call. Fixed, and the argument is now pinned by a test that fails when it is taken back out;
-- **the app could make work it had nowhere to keep, and offering it a folder destroyed it.** Two nodes
-  dropped on the canvas left Save grey (`projects.project === undefined`), and the only way to hand it a
-  folder — 「打开项目…」, which was called 「打开文件夹…」 until the two entries were renamed the same day —
-  asked "this replaces what is on the canvas" about an *empty* folder too, and then emptied it. A folder
-  with no project file of its own now adopts the canvas, and Save with no folder asks for one; the whole
-  decision is the dated paragraph in §4 of `local-files.md`.
+- [x] Annotation schema/API: `node_style_annotations`, `annotation_tags`, `annotation_subjects`;
+      unique `(project_id, node_id)`; `detached_at`; `/api/atlas/...` routes; detach on project save;
+      reattach when the node id returns. Annotations, including detached ones, enter the project
+      envelope; hard-deleted annotations are recovered from the pre-delete snapshot.
+- [x] Annotation editor (separate style panel): note, tag autocomplete, prompt excerpt,
+      subjects, save/delete; annotation summaries in the project GET. Dirty-state explanation and
+      node badge are follow-ups.
+- [x] Vocabulary import script: CSV parser, normalization, alias collision priority, upsert,
+      `active` flag, `source` (`danbooru`/`e621`), original category, `vocabulary_imports`
+      provenance; no full CSV in git; fixture tests; import the supplied merged
+      `danbooru_e621_merged_2026-10-01_pt20-ia-dd-ed-spc.csv` and record source/file/commit/license
+      (Unlicense).
+- [x] Tag autocomplete `GET /api/tags`; `GET /api/styles/search` (free text, exact tags AND,
+      project/collection filters, facets, node/project counts, per-project breakdown); SQLite
+      `LIKE` + `annotation_tags` indexes, no FTS5 in v1; `GET /api/styles/projects`.
+- [x] Styles view (Atlas): search box, tag chips, facets, per-project chips, result list, open
+      node. Grouped results and the Library dashboard counts are follow-ups.
+- [x] Legacy Atlas import: read-only FSA picker; `.atlas.json` + assets; hash verification; missing
+      reporting; `annotations.json` if present. A collection picker during import is a follow-up.
+- [x] Export: per-kind zip; Atlas includes the document, `assets/` and `annotations.json`; paths are
+      written for the first time since FSA.
+- [x] Retire: `fsa/project.ts` open/save/write, `fsa/write.ts`, `fsa/store.ts` recents,
+      `housekeeping.ts`, `Tidy…`, `removeAssets`, the `asset-changed` issue and its i18n.
+- [x] Asset client: fetched asset bytes become object URLs; not-yet-uploaded images also use object
+      URLs. Direct `/api/assets/<hash>` display and server-side heavy fetch are follow-ups.
+- [x] Manga placeholder: scaffold `apps/manga`, `kind = 'manga'` project creation via the platform
+      project metadata route, and an editor placeholder ("M1 in progress"); no Manga document route
+      and no drawing tools. The `MangaDocument` type/validator belongs to M1.
+- [x] Tests: annotation validation/canonicalization, detach/reattach, search/facets/counts,
+      vocabulary import, export zip, snapshot restore; manual browser checks for the editor/Styles.
+      Automated editor interaction and legacy-picker tests are follow-ups.
+- [x] Exit: an Atlas node can be annotated and searched across projects; an old folder imports,
+      opens and exports; a Manga project can be created but has no editor; no normal path touches
+      FSA for storage.
 
-Both were found by pressing buttons rather than by driving the checklist, which is the argument for
-doing the checklist *after* using the tool and not instead of it.
+**Known Phase 1b gaps:** Styles UI is Atlas-only and flat; the Manga slot for it is M1. Legacy
+import has no collection chooser and no automated FSA test. Annotation dirty-state/badge and
+asset-URL/direct-heavy-fetch are follow-ups. These are cleanup items, not blockers for M1.
 
-A third came out of the same session, and it is the one that says the most about the lanes:
+## Phase 2 — Manga document and M1 basic editor (done 2026-12-06)
 
-- **a save into a real folder was impossible, and only a real folder could show it.** The folder the
-  session holds lives in `$state`, which deep-proxies it; `fsa/browser.ts` recognises a handle by
-  *identity*, so `move()` — the rename in §5.1, taken by every browser this app runs in — threw
-  `test is not a handle from this module`, and the save surfaced as `WRITE_FAILED` with that sentence in
-  the notice. Every save in the browser lane had passed, because that lane's folder had no `move()` at
-  all: the rename never happened, so nothing ever had to recognise the folder again. Fixed by putting
-  the three handles back into `$state.raw` (a handle is an identity, not data), and the lane's folder
-  now *has* `move()`, because that is what a browser has. The trap is written up in
-  `agent-patterns/svelte.md`.
+- [x] `docs/manga/rebuild.md`: `MangaDocument` schema, page/panel model, ids, asset references,
+      export pipeline, the M1 SVG decision, and the M2 Fabric.js decision.
+- [x] M1: pages, panel rectangles, image placement, save/reopen, PNG export; server document save
+      with `revision`; tests.
+- [x] Exit: a simple manga page can be created, saved, reopened and exported to PNG.
 
-## Found by auditing the copy, not by using it
+## Phase 3 — Manga features and cross-tool links
 
-Looking for what else named those two project entries turned up a set of `i18n` keys nothing referred
-to. **They were deleted on 2026-10-03, at the user's instruction**, and the count is worth recording
-because the audit's own arithmetic was wrong: it said nineteen and listed sixteen of the seventeen
-server-era keys, so the one its list dropped — `project.action.open` — was itself dead. A machine
-count says **twenty**, and a machine count is what the new guard runs: `tests/logic/i18n.test.ts` now
-asserts that every key is named by some module under `src/` or `tests/`, and it was checked by putting
-`project.leftover` back (red) and taking it away again (green).
+- [x] M2 core: Fabric page layout plus modal Panel Studio; panel-internal paint/model/text/bubble
+      layers; Krita-like layer/brush tools; layer undo/redo; dirty-exit prompt; Forge Classic
+      `/sdapi/v1/img2img` proxy for panel-level model paint as a new layer.
+- [x] M2 polish: inline CJK text; automated Panel Studio browser test; real base image + broad mask
+      visual pass. Advanced typography remains M3.
+- [ ] M3: brushes/tones/effects, references, AI providers, PWA/offline.
+- [ ] `project_links` routes/UI: a Manga project links the Atlas explorations it used; "open style
+      exploration" from Manga; "used in" from Atlas.
+- [ ] Cross-tool capture: from a Manga page, create/link an Atlas exploration without leaving the
+      shell.
+- [ ] Tests: Manga document, canvas, history, links; cross-tool browser flow.
 
-Seventeen were the server era refusing to leave: `import.label`, `import.placeholder`, `import.button`,
-`project.field.name`, `project.field.path`, `project.field.go`, `project.field.newHint`,
-`project.action.new`, `project.action.open`, `project.action.folder`,
-`project.error.rootMissing`, `project.error.requestFailed`, `project.error.unreachable`,
-`project.error.bodyTooLarge`, `project.error.notOpen`, `project.alreadyOpen`, `project.drop`.
+## Phase 4 — migration, operations, cleanup
 
-The other three were **promises with no UI**, and deleting their strings is the decision to drop them
-rather than to wire them:
+- [ ] Import every existing Atlas project; dry-run report first; duplicate-name warnings.
+- [ ] Recovery drill: restore a project and a full `backups/projects/` directory into a scratch
+      SQLite file; `project:verify`; document the external-copy option (`rsync`/encrypted cloud) as the
+      next step, not a phase-1 requirement.
+- [ ] E2E: create, drop images, save, annotate, search, open node, export, import; Manga M1 flow.
+- [ ] Performance pass on an Atlas project with a few hundred images; decide whether the server-side
+      metadata cache is needed; lazy-load the Manga feature.
+- [ ] Remove or archive the remaining FSA storage code/docs; update README/AGENTS one last time.
+- [ ] Exit: no storage path depends on FSA; backup/restore tested; the two apps are the only
+      frontends.
 
-- `project.leftover` + `project.action.useLeftover` — the half-written save is still *found*
-  (`openProject` lists `<target>.<token>.tmp` by shape) and still carried on the open, and nothing
-  shows it. It was already corrected in `local-files.md` §5.1 rather than quietly edited: the design's
-  "the next open offers it" was a sentence about an intention. **The symptom that would bring it back:
-  a `.tmp` left in the folder by a failed save, with the app saying nothing about it** — which is what
-  the first real failed save left behind (2026-10-03), and the housekeeping panel cannot see it either,
-  because that panel lists `assets/` and a leftover sits beside the project file;
-- `project.notice.notAtomic` — deleted with the rest, and **brought back in a better place the same day**:
-  §5.4's capability report now knows at *load* whether this browser has `move()`, and says so as one of the
-  two sentences a partly-supported browser gets. The promise's own shape — a notice *after* a save — is gone
-  for good, because a fact that can be known at load should not arrive after the work it concerns.
-  `writeDocument` still reports `atomic` on every save, and a test is what reads it;
-- the download fallback, which was never a key — **and which the user replaced with a better answer on
-  2026-10-03**: a save the browser refuses for permission now asks for the permission and finishes the
-  work, instead of offering the JSON. `local-files.md` §5.4 carries the reasoning and the limit it does
-  not remove (a download of the record is not the pictures).
+## What the FSA era established (history, keep)
 
-The `atomic` flag stays and so does the leftover listing: both are facts the layers report, both are
-read by tests, and what was deleted is the interface that was never built.
+The long cutover journal is in git history at `0fef4d8`; these are the parts that still inform the
+migration:
 
-**The codes half was closed on 2026-10-04, at the user's instruction.** It was found by the same scan
-and left standing for a day: **four of the import door's five failure codes were unreachable** —
-`DIR_TOO_LARGE` capped a walk that has no cap now, `REQUEST_FAILED` and `UNREACHABLE` were wire errors,
-`ABORTED` was a fetch the user stopped and there is no wire and no signal — so four union members and
-the four sentences under them were dead vocabulary of exactly the kind this section deleted, kept alive
-by being *named* rather than used. They are gone, `DirectoryImportCode` is the one thing a walk over a
-picked folder can still hit, and `IMPORT_ERROR_KEYS` stays a `Record` over it so that a second code
-would still have to bring a sentence with it.
-
-**And the one reachable code had no test.** Not one lane covered "a folder that cannot be listed" —
-which is the worst shape an audit can come back in: the code that could really happen was the untested
-one, and the four that could not were the ones with sentences. Two tests now:
-`tests/logic/ingest-folder.test.ts` for the walk's own rule (the chosen folder's failure propagates, a
-subfolder's is swallowed so one unreadable sync folder does not cost the pictures beside it) and
-`tests/browser/canvas.test.ts` for the sentence the shell shows, which until then asserted only the
-detail beside it — a passing assertion for whatever `code` the shell happened to pick.
-
-## The cutover, in six stages
-
-Each stage ends green: `bun run check` exit 0 and every lane passing. A stage is one commit, or a few,
-but never a state where a gate fails.
-
-- [x] **1. The format leaves the server** — `819ffd1`. `parseRecord`, the stored-name rule and the
-      byte-digest were living inside a package that is about to be deleted. They are neither server
-      logic nor app logic; they are the format, and both sides need them.
-- [x] **2. The FSA project layer** — `4d814d8`, with the import door and an opened asset's `File`
-      following in `4752ed1` and `427cf8c`. `app/src/lib/fsa/project.ts`, on top of `shared`'s domain
-      and `FolderHandle`, tested against `tests/fake-fs.ts`:
-      - **find the project file in a folder**: the rule the server already had (`fromFolder`) — the one
-        named after the folder, or the only candidate, or a refusal when there are several and none is
-        named after it. A folder with **none** is a **new** project (§4);
-      - **open**: read the record, then read every asset it names, hashing each file as it is now.
-        Parameters are never stored, so this is a re-read of every image — the price, and the reason
-        the survey reports `unchanged` / `changed` / `missing` rather than trusting the record;
-      - **list** a folder's files, for the housekeeping panel's four questions (`assets/` only);
-      - **write an asset**: basename only, `isImageFileName`, **re-hash and compare against the claimed
-        hash**, and `storedName` for the name on disk;
-      - **save the record** through `writeDocument` (§5.1), and nothing else may write it;
-      - **collect and remove**: copy a linked file in, and delete only inside `assets/`, only paths the
-        record does not still name.
-- [x] **3. Rewire the app** — one commit, together with the two browser test files it could not be
-      finished without. This is the step that makes the tool usable, and the biggest one:
-      `project-source.ts` → `open(folder)` with no `token` and no `alreadyOpen`; `project-session.svelte.ts`
-      loses the token it was built around; `recents.svelte.ts` (paths in `localStorage`) → `fsa/store.ts`
-      (handles in IndexedDB); `paths.ts` and `ROOT_MISSING`'s "point at the folder" go; `canvas/assets.ts`
-      loses `displayUrl`'s second branch and `setCoverHash` with it; `inspector/heavy.ts` stops fetching
-      `/asset/<hash>` and parses the bytes it is holding; `App.svelte` gains the picker, the drop target
-      and one sentence for a browser without FSA; `main.ts` hands over the FSA sources.
-- [x] **4. Cut.** `server/` is deleted, and the root scripts no longer run its lane; the rest of this
-      bullet had already happened in stage 3 (`app/src/lib/api/**`, `prompt-atlas-server` and
-      `@elysiajs/eden`, the `elysia` path, `tsconfig.guard.json` and the second `svelte-check` pass).
-      `docs/api-wiring.md` and `persistence.md` §0 both got their dated notes, and every "dies in stage
-      4" item below is struck with its reason. Two things came out of it:
-      - **the refusals the design said had to move, moved *before* the file was deleted.** §7 of
-        `local-files.md` names them: `writeAsset`'s re-hash, the basename rule that keeps a name from
-        walking out of the folder, and the rule that an asset already written is not written again —
-        plus the two ways an asset can be missing (no path recorded, and a file the folder does not
-        have). None had a home in the app lanes, so they arrived in `fsa-project.test.ts` first, and
-        the re-hash and the basename rule were each checked by putting the defect back. The
-        route-shaped half (`GET /asset/<hash>`, its 404 and its 410) went with the server, as it should;
-      - **the lockfile was stale and needed a hand edit rather than a regeneration.** Stage 3 took
-        `@elysiajs/eden` and `prompt-atlas-server` out of `package.json` and did not run `bun install`,
-        so `bun.lock` still declared the server workspace — which Bun refuses to parse once the folder
-        is gone. A full `bun install` fixes that and also rewrites every entry's resolved URL to this
-        machine's npm mirror (`~/.npmrc`), which is 150 lines of noise about nothing. The 15 lines the
-        deletion actually owes were removed by hand, and `bun install --frozen-lockfile` passes.
-- [x] **5. Fold `shared` into the app.** One move, not two (§7), and it stayed one: `git mv` of
-      `shared/src/**` → `app/src/domain/**` with the barrel at `app/src/domain/index.ts`, of
-      `shared/tests/*.ts` → `app/tests/logic/` (11 files), and of the two snapshot files and
-      `test-fixtures/` → `app/test-fixtures/`. §10 of `local-files.md` asked where the code should go
-      and got its answer the honest way round: `domain/` says out loud that the modules are
-      transport-free, and the atlas's own code stays in `lib/`.
-      - **43 import specifiers** became relative — `../../domain` or `../../src/domain`, two depths,
-        because that is where the consumers turned out to be. Nothing outside `repos/` names the
-        package now, and its `package.json` entry, the root scripts' mentions of it, and 20 dead
-        lockfile entries went with it; `bun install --frozen-lockfile` passes.
-      - **`import.meta.dir` is Bun-only**, which the move found rather than the reading did:
-        `fixtures.test.ts` and `samples.test.ts` failed with `The "paths[0]" property must be of type
-        string, got undefined`. `fileURLToPath(new URL('…', import.meta.url))` replaced both, and one
-        `SAMPLES_DIR` lost a `..` because its file had moved a level deeper into the app.
-      - **Vitest keys a snapshot by file path, so the migration is not transparent.** After the move
-        Vitest appended its own keys beside Bun's and called 110 of the committed ones obsolete. That
-        was accepted only after measuring what the 110 became, with the ` > ` separator taken back out
-        of the key so the names line up:
-        - **101 of the 110 are byte-identical**, and
-        - **the other 9 differ only in where a newline sits.** Bun's serializer puts one before and
-          after a string value that contains a newline; Vitest's does not. Delete every newline from
-          both sides and all nine match exactly — the count is 9, and "0 entries unexplained" is
-          measured rather than read off. Six are in `fixtures.test.ts` and three in `samples.test.ts`,
-          every one of them a parse or a tag split whose text has a newline in it.
-      - **One test was dropped rather than ported**, and the arithmetic in "Where things stand" says
-        which and why.
-- [ ] **6. The checklist.** `docs/fsa-checklist.md` is answered, and what it listed as measurable was
-      measured — most of it in the user's own Chrome, and two of the entries in browsers that are **not**
-      Chromium: the picker's `readwrite` and its **one prompt**, a system folder (Chrome warns itself; the
-      app stays quiet on purpose), `assets/` appearing on the first save, §3's `move()` with the **version
-      line** it was owed, the whole **drop door** — a folder on the canvas opens it with no bogus skip row,
-      pictures still land on the canvas, and a lone `*.atlas.json` gets its sentence — and, since
-      2026-10-03, **a browser with none of the API** (Firefox 155 through Playwright: the bar is the first
-      thing on the page, all four entries closed, no console error on the way up) and **a browser with only
-      part of it** (Chromium with `FileSystemFileHandle.prototype.move` deleted before the app booted: a
-      dismissible bar, both folder entries still open).
-      What is left needs a person rather than a machine, and none of it decides anything today: **five
-      checks, in one list** — `docs/fsa-checklist.md` **§0**, added there on 2026-10-04 at the user's
-      request, because owed items scattered through an answered document are owed items that get
-      forgotten. The five are a cancelled picker, a private window, a folder that has moved, two tabs on
-      one folder, and a save whose grant has gone; four of them are ordinary situations, and **the last
-      one is the only item in this file whose answer could change a design decision** (whether asking for
-      the permission at the click still gets a prompt once the click is a moment old).
-      **The download fallback is no longer owed**: the user replaced it with the permission ask on
-      2026-10-03 — `local-files.md` §6 says why, and the reason is the one that made the old plan weak,
-      that a record without its pictures is not worth handing over.
-
-Then §8 of the design, which is not part of this: a service worker and a manifest, so the tool opens
-without a network and can be installed.
-
-## Decided 2026-10-03, so stage 2 has something to be written to
-
-Two questions the design had left open, answered here and recorded in `docs/local-files.md`.
-
-**The import door keeps existing, as a second folder picker, and what it finds is copied in.** Today's
-Door B types a path on the server's machine and uploads what it finds there. Under FSA the same intent
-is "pick the folder your renders are in", and the images are read through that handle and **written
-into the project's `assets/`** rather than linked — because a linked asset's `path` is absolute, and an
-absolute path is exactly what FSA cannot reach (§5.3). So the import door stops producing links, and
-`collect` becomes what importing *is* rather than a separate verb. Only old records still have linked
-assets, and those read as `missing` with a note.
-
-**`root` becomes documentation.** It is required by the format and `parseRecord` still insists it is a
-string, but the base for every relative path is now the picked folder, always — so the app writes the
-folder's **name** there and overwrites whatever a file said, on the same rule the server applied to its
-token: *the thing the user pointed at decides where this lives, never the record*. Nothing resolves
-against it any more, and `assets[].path` is unaffected: those are relative, and `resolve`/walk against
-the picked handle is what reads them.
-
-## Closed, and kept because each is a measurement someone would otherwise repeat
-
-**Nothing here is open.** The section that sat above this list held one item — the four `svelte-check`
-accessibility warnings on `NodeDetails` and `CompareWindow` — and it was **deleted 2026-10-04, at the
-user's instruction**: nobody has ever met it, and an item nobody has met is not a plan, it is a list.
-Two things make that safe rather than forgetful: the warnings are not silent — they print on every
-`bun run check` — and turning them into a failure is still one line in `app/package.json` on the day
-they annoy somebody. `persistence.md` §12's import threshold went the same way, for the same reason.
-
-- **The `elysia` alias pointed into another package's `node_modules`.** Closed 2026-10-03 by stage 3
-  rather than stage 4: the path existed to keep one Elysia in the app's program, and Eden is what put an
-  Elysia there at all. With Eden out of `package.json` it had nothing left to point at, and the app has
-  no second TypeScript behind it any more either. The finding stays worth reading
-  (`docs/api-wiring.md` trap 3) because it is about composing apps and servers, which the toolbox will
-  do again.
-- **The error surface was not exhaustive.** Closed 2026-10-03, stage 4 — not fixed but *gone*: Eden
-  typed the statuses a route declared, and an undeclared 500 fell back to
-  `EdenFetchError<number, unknown>`. What replaced it is the shape the item predicted and smaller: the
-  refusal codes come from this app's own code, so `FailureCode` is a closed union and a code without a
-  sentence does not compile.
-- **A property that keeps a foreign page out of the API was accidental.** Nothing answered a CORS
-  preflight and a non-JSON body was refused before any handler ran, held in place by two assertions in
-  `server/tests/upload.test.ts`. *Closed 2026-10-03, stage 4*: both files went with the server, and a
-  tool with no server has no API to keep anyone out of — the biggest single simplification of this
-  whole change.
-- **Bun globals sat in the app's program, so the compiler enforced nothing.** Closed 2026-10-02 with
-  `app/tsconfig.guard.json` (the app's config minus the one module allowed to import the server) and a
-  canary that makes it fail rather than disarm in silence. *Closed 2026-10-03*: the config and the
-  canary went in stage 3, when the app stopped importing the server, and the server itself is deleted
-  as of stage 4.
-- **The server's idle timeout was the wrong number.** Elysia's Bun adapter defaults to 30 s and the
-  design's worst case was ~53 s; measured, a 45 s handler was cut off at 32.7 s and the caller saw a
-  **503** — indistinguishable from a refused connection, so the app would have said "the backend is not
-  running" about a server that was running fine. *Closed 2026-10-03, stage 4*: there is no runtime to
-  have a default and no composer to take a maximum. The measurement stays because the next tool with a
-  backend inherits the question.
-- **The client had no deadline and no way to stop.** `app/src/lib/deadline.ts` holds the budgets.
-  *Survives*, and it is the only thing keeping a long open or a long save honest now: with no wire there
-  is no fetch to abort, and the loop over a project's assets is the work the budget bounds. **Corrected
-  2026-10-03**: stage 3 found that nothing read the signal at all, so a stop was ignored and a budget
-  bounded nothing — see "What stage 3 found on the way through".
-- **The route prefix showed up in the client chain.** Fixed by making the tool's routes prefix-free and
-  keeping `/api/atlas` in one constant. *Closed 2026-10-03, stage 4*: the constant went with
-  `lib/api/**` and the routes it prefixed are deleted. The reasoning stays, because it is a property of
-  composing two Elysias rather than of this tool.
-
-## Wanted later — nothing here is scheduled
-
-**Not a backlog, and not a defect list.** These are the things the tool deliberately does not do yet.
-They were listed as "deliberately not doing" until 2026-10-04, when the user said that several of them
-are in fact wanted — so they are kept here as wants rather than as refusals, which is also how they were
-meant: nothing in this section is worth starting unless it is wanted *and* somebody has time.
-
-- **Undo/redo.** The canvas is a graph edited in place — a delete, a drag, a note — and nothing keeps a
-  history. The hard part is not the stack but what an undo of "delete this node" means when its object
-  URLs have been released.
-- **Reconnecting an edge's endpoints.** `EdgeReconnectAnchor` is off, so changing a connection means
-  deleting the edge and drawing it again. Turning it on is a prop plus the same guard the delete path has.
-- **Merging nodes, or adding more images to an existing node.** A node is a batch, and both of these
-  change what one *is* — which is a question about the journal's meaning before it is a question about
-  code.
-- **Search and filtering for large graphs.** Nothing today needs it; the skipped-files panel and the
-  inspector are how a single file is found.
-- **A sentence for a half-written save (the leftover).** `openProject` finds one by shape and the open
-  carries it; nothing shows it. One line in a notice would be enough — the listing exists, and the
-  question of "use it" is the larger half and can stay unanswered.
-- **The PWA step.** `local-files.md` §8, where it is already the design's own "later": offline is very
-  little for a tool whose data is local, and the open question is how FSA handles behave once installed.
-- **Two small items in the comparison window.** A focus trap, and true optical equality
-  (`comparison.md` §10); each is written up there with why it is not needed yet.
-- **Pinning from the cover's thumbnail.** A click on the thumbnail that pins without opening the panel
-  (`covers.md` §10).
-
-One decision that is not a feature stays where it was: `prompt-atlas/app/tsconfig.node.json` is not
-being aligned with the strictness the other configs run. It typechecks `vite.config.ts` and nothing else.
+- **A test that presses buttons finds what a unit test cannot.** The inspector's heavy sections
+  never loaded (`bind:open` writes after `ontoggle`), a node with two missing files took the sidebar
+  down (`each_key_duplicate`), and the Stop button did nothing (the signal was never read). The new
+  UI needs the same browser lane.
+- **A handle is an identity, and a `$state` proxy is a different object.** The FSA save failed when
+  a folder handle was deep-proxied. The server work no longer stores handles, but the Svelte lesson
+  applies to any identity value (files, controllers, clients): `$state.raw`.
+- **A fixture must be able to disagree with the code.** The fake FS learned to lie (drop writes,
+  fail part-way, refuse permission, hold a write). The fake `ProjectApi` must do the same.
+- **Parameters are never stored; opening re-reads them.** That is still the price in the client-side
+  parse design: opening an Atlas project fetches and parses its assets. See `docs/central-storage.md` §7.
+- **The five FSA manual checks are historical.** A cancelled picker, a private window, a moved
+  folder, two tabs, and a save whose grant has gone described the FSA storage. The server replaces
+  them; two tabs become the 409 conflict, and the import/export path gets its own shorter checklist.
+- **The old server's traps are current again.** Read `../docs/api-wiring.md` before wiring: two
+  TypeScript compilers mean two Elysias, and importing the server's runtime type brings Bun globals
+  into the app. One compiler, one Elysia, `import type` only.
+- **A folder was the unit because a file handle has no parent.** The server removes that constraint;
+  `collections` are now the hierarchy, and a project is identified by id, not by a path.
 
 ## Things to remember
 
-- **`bind:open` is a write, and it happens after `ontoggle` runs.** A handler on a `<details>` that
-  reads the bound state sees what it was *before* the click — which is how the inspector's two heavy
-  sections came to never load anything. Read the element's own `open`.
-- **A list keyed by an issue code collides.** Two files of one batch can be gone, so two
-  `asset-missing` issues under one key throw `each_key_duplicate` and take the whole surface with them
-  — the card learned this first and the sidebar had not.
-- **A file picker cannot open a project.** FSA hands out no parent for a file handle, so a project
-  opened from `foo.atlas.json` would have the record and no way to reach the `assets/` beside it. The
-  **folder** is the unit, and one `showDirectoryPicker` is the only picker (`local-files.md` §5.3).
-- **`DataTransferItem.kind` says `"file"` for folders too**, so "is this a folder" can only be answered
-  by the handle, and a dropped item is readable **only during the drop event**.
-- **`move()` is detected, not assumed.** The reference says it is flag-gated outside the OPFS; measured
-  on the user's Chromium, it renamed a real file. The app asks
-  `typeof handle.move === 'function'` and has a second path for the answer being no.
-- **A temporary is `<target>.<token>.tmp`, and recovery is by shape.** A constant name would be two
-  writers colliding in one file — the server's own `atomic.ts` used a random suffix for that reason —
-  and `temporaryNames` finds a half-finished save in a folder listing, which is what "the next open
-  offers it" needs.
-- **A fixture must be able to disagree with the code.** Learned four times: a shared `pendingUploads`
-  fixture, two tests sharing a registry entry, cover fixtures, and `NodeDetails` mounted on a host with
-  no flex row. The browser fake cannot be made to lie without a control that says so, and the same rule
-  is why `fake-fs` has `truncateWrites`.
-- **Never scan for orphans outside `<project>/assets/`.** That subfolder is the only reason offering to
-  delete unreferenced images is safe at all.
-- **Parameters are never stored**, so opening a project re-reads and re-parses every asset (~1.1 s per
-  100 images, measured). That is the price of parameters that can never drift from the files.
-- **Covers use the full-size image.** If a large atlas ever opens slowly, the next move is thumbnails,
-  which costs an image-codec dependency — not a different hash.
-- **A flex column squeezes its items, and an `aspect-ratio` box has no minimum.** Every other item stops
-  shrinking at the height of its own text; a box whose height comes from its width can be squashed to
-  nothing. It has happened twice: the comparison window's thumbnail column, and the node panel's
-  picture, which came out **2px** high on a node with a real Forge parameter set and full size on a node
-  with none — which is why it was reported as a picture that appears only when a file cannot be read.
-  The fix in both places is `flex: 0 0 auto`.
-- **`params.sampling` can be absent, whatever this project's type says.** `@enslo/sd-metadata` declares
-  it optional and its ComfyUI parser returns `undefined` for a workflow it cannot name a sampler in,
-  while our `GenerationParams` requires it. `parse.ts` fills it in on the way in from a file and
-  `light-metadata.ts` at the digest door, and `flattenParams` dereferences it optionally — because the
-  throw lands inside a component's *render*, which takes the whole panel with it.
-- **Web Crypto needs a secure context.** `crypto.subtle` exists on https and localhost and nowhere
-  else, so serving the app over plain http to another machine would break ingest outright — and it is
-  now load-bearing for FSA as well, which has the same requirement for a different reason.
+- **`bind:open` is a write, and it happens after `ontoggle` runs.** Read the element's own `open`.
+- **A list keyed by an issue code collides.** Key by position or a unique id.
+- **`DataTransferItem.kind` says `"file"` for folders**, and a dropped item is readable only during
+  the drop event. This still matters for the import path.
+- **The document is the client's value.** The server rebuilds it by `kind` (`parseAtlasDocument` / `parseMangaDocument`) and replaces the relational graph rows; a document field
+  the parser does not name survives zero saves.
+- **Assets are immutable.** The hash is the bytes; there is no `changed`, and there is no reason to
+  re-hash on every open. A missing blob is a `missing` badge, not a silent re-upload.
+- **Save is a revision, not a timestamp.** `projects.revision` makes two tabs a 409; the client
+  offers overwrite/reload.
+- **Deleting a node detaches its annotation.** Do not cascade-delete the note on a canvas save; the
+  canvas has no undo.
+- **The annotation's tags are curated metadata, not the prompt.** Offer the prompt's comma-separated
+  fragments as suggestions; never add weights or LoRA syntax as tag names.
+- **`paint` must find `oil_painting`.** Tag matching is token/prefix, not exact-only; exactness is
+  the clicked chip.
+- **One user means no auth, not no security.** Bind `127.0.0.1`, require same-origin/custom-header
+  mutations, cap uploads, never accept a path, verify hashes.
+- **The vocabulary's source is part of the data.** `docs/vocabulary.md` records the repo, file, date,
+  license (Unlicense), cadence and the import row; a future snapshot must be able to say which one
+  it replaced.
+- **A flex column squeezes its items, and an `aspect-ratio` box has no minimum.** The inspector's
+  picture and the comparison column both needed `flex: 0 0 auto`.
+- **`params.sampling` can be absent**, whatever the type says; fill it at the parser and dereference
+  optionally.
+- **The DB has no JSON document.** Atlas graph rows are the source; `.atlas.json` is assembled on
+  export. Do not add `json_each`/`json_extract` queries; use tables and `LIKE`.
+- **Manga is not Svelte Flow.** The two editors share the platform, projects and assets, not a
+  canvas. M1 used SVG; M2 uses Fabric.js, with panel-internal paint layers and the Forge proxy in
+  `docs/manga/rebuild.md` and `docs/manga/forge-paint.md`.
+- **Tailwind preflight can fight Svelte Flow.** The spike comes before the shell is styled; import
+  order and `@layer` placement are part of it.
+- **Elysia plugins compose, they do not isolate data.** `platform` first, then `atlas`/`manga`; one
+  DB and one migration history; features never import each other.
+- **Web Crypto needs a secure context.** `localhost` works; plain `http://` to another machine does
+  not.
+
+## Wanted later — nothing here is scheduled
+
+- **Atlas undo/redo.** Still a graph-editing problem; the hard part is what undoing a node delete
+  means for its object URLs and now for a detached annotation. Manga history is M2, not this.
+- **Reconnecting an edge's endpoints.** `EdgeReconnectAnchor` is still off; turning it on is a prop
+  plus the same guard the delete path has.
+- **Merging nodes, or adding images to an existing node.** Still a question about what a node means
+  before it is a code question.
+- **Search and filtering for large graphs.** The style search is a separate surface; filtering the
+  canvas itself (by tag, note, project, annotation) is still open.
+- **Annotation history.** Timestamps only today; an audit trail is a new table, not a v1 need.
+- **Per-subject tags.** If one node's two artists need different tag sets, the current node-wide
+  tags are too coarse; add `subject_tags` or multiple annotations after the feature is used.
+- **An artist/style count view.** The primary count is nodes; a "how many artists match" view is a
+  facet on the same data, if it turns out to be wanted.
+- **Server-side metadata cache.** Only if client-side parsing makes large projects slow to open.
+- **Asset GC and a storage panel.** The save path never deletes blobs; a maintenance script and a
+  "how much space" view can come later.
+- **A detached-annotation view.** The data is kept; the UI to restore/delete detached notes is not
+  built.
+- **Two small comparison-window items.** A focus trap and true optical equality (`docs/comparison.md`
+  §10).
+- **Pinning from the cover's thumbnail** (`docs/covers.md` §10).
+- **PWA/offline.** The server is required now, for both tools; offline editing is a different
+  project, not a service-worker step.
+- **Manga annotation targets.** v1 searches Atlas annotations from Manga; annotating pages/panels is
+  a later `target_type`/`target_id` generalization.
+- **Multi-user.** Explicitly not now. If it arrives, it is a migration with users, access checks and
+  author columns, not a reserved interface in the current schema.
+
+## Open, and deliberately not decided here
+
+- Orphan asset GC timing and policy (`docs/central-storage.md` §12).
+- Project-name collisions in one collection: warn now, unique index only if a rename UI arrives.
+- Whether detached annotations need a maintenance view.
+- Whether a server-side metadata cache is worth it after the performance pass.
+- Whether FTS5 is worth adding for English notes, or the vocabulary should move to a separate
+  `vocabulary.sqlite`.
+- The Manga document schema and canvas engine (M1 design, not the platform phase).
+- Whether Tailwind preflight needs to be disabled or scoped for Svelte Flow.

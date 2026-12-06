@@ -1,0 +1,234 @@
+import { Elysia, t } from 'elysia'
+import { hashBytes } from '@sdtoolbox/shared'
+import { AssetStore } from '../storage/assets'
+import {
+  RepoError,
+  createCollection,
+  createProject,
+  deleteCollection,
+  getAsset,
+  getProjectSummary,
+  linkProjectAsset,
+  listCollections,
+  listProjects,
+  searchStyles,
+  searchTags,
+  softDeleteProject,
+  styleProjectCounts,
+  updateCollection,
+  updateProject,
+  upsertAsset,
+} from '../db/repository'
+import { snapshotProject } from '../backup/snapshot'
+import { withProjectLock } from '../backup/lock'
+
+const kind = t.Union([t.Literal('atlas'), t.Literal('manga')])
+const idOrNull = t.Optional(t.Union([t.String({ minLength: 1 }), t.Null()]))
+const store = new AssetStore()
+
+function isImageMime(mime: string): boolean {
+  return mime === 'image/png' || mime === 'image/jpeg' || mime === 'image/webp'
+}
+
+function hasImageExtension(name: string): boolean {
+  return /\.(png|jpe?g|webp)$/i.test(name)
+}
+
+export const platform = new Elysia({ name: 'platform' })
+  .onError(({ error, set }) => {
+    if (error instanceof RepoError) {
+      const status: Record<RepoError['code'], number> = {
+        NOT_FOUND: 404,
+        NODE_NOT_FOUND: 404,
+        ANNOTATION_EMPTY: 422,
+        VALIDATION_FAILED: 422,
+        PROJECT_CHANGED: 409,
+        COLLECTION_NOT_EMPTY: 409,
+        NAME_TAKEN: 409,
+        UNSUPPORTED_ASSET: 415,
+        ASSET_TOO_LARGE: 413,
+        SNAPSHOT_FAILED: 503,
+      }
+      set.status = status[error.code]
+      return { error: error.code, message: error.message }
+    }
+  })
+  .get('/health', () => ({ ok: true }))
+  .get('/collections', () => listCollections())
+  .post(
+    '/collections',
+    ({ body }) => createCollection({ name: body.name, parentId: body.parentId ?? null }),
+    { body: t.Object({ name: t.String({ minLength: 1 }), parentId: idOrNull }) },
+  )
+  .patch(
+    '/collections/:id',
+    ({ body, params }) =>
+      updateCollection(params.id, {
+        ...(body.name === undefined ? {} : { name: body.name }),
+        ...(body.parentId === undefined ? {} : { parentId: body.parentId }),
+        ...(body.position === undefined ? {} : { position: body.position }),
+      }),
+    {
+      body: t.Object({
+        name: t.Optional(t.String({ minLength: 1 })),
+        parentId: idOrNull,
+        position: t.Optional(t.Integer({ minimum: 0 })),
+      }),
+    },
+  )
+  .delete('/collections/:id', ({ params }) => {
+    deleteCollection(params.id)
+    return { ok: true }
+  })
+  .get(
+    '/projects',
+    ({ query }) =>
+      listProjects({
+        ...(query.kind === undefined ? {} : { kind: query.kind }),
+        ...(query.collectionId === undefined ? {} : { collectionId: query.collectionId }),
+      }),
+    {
+      query: t.Object({
+        kind: t.Optional(kind),
+        collectionId: t.Optional(t.String({ minLength: 1 })),
+      }),
+    },
+  )
+  .get('/projects/:id', ({ params }) => getProjectSummary(params.id))
+  .post(
+    '/projects',
+    ({ body }) =>
+      createProject({
+        kind: body.kind,
+        name: body.name,
+        collectionId: body.collectionId ?? null,
+      }),
+    {
+      body: t.Object({
+        kind,
+        name: t.String({ minLength: 1 }),
+        collectionId: idOrNull,
+      }),
+    },
+  )
+  .patch(
+    '/projects/:id',
+    ({ body, params }) =>
+      updateProject(params.id, {
+        ...(body.name === undefined ? {} : { name: body.name }),
+        ...(body.collectionId === undefined ? {} : { collectionId: body.collectionId }),
+      }),
+    {
+      body: t.Object({
+        name: t.Optional(t.String({ minLength: 1 })),
+        collectionId: idOrNull,
+      }),
+    },
+  )
+  .delete('/projects/:id', async ({ params }) =>
+    withProjectLock(params.id, () => {
+      // The snapshot is the recovery story for a delete, so a failed snapshot blocks the delete.
+      try {
+        snapshotProject(params.id)
+      } catch (error) {
+        throw new RepoError('SNAPSHOT_FAILED', `could not snapshot before delete: ${String(error)}`)
+      }
+      softDeleteProject(params.id)
+      return { ok: true }
+    }),
+  )
+  .post(
+    '/projects/:id/assets',
+    async ({ body, params, set }) => {
+      getProjectSummary(params.id)
+      const file = body.file
+      const name = file.name
+      if (!isImageMime(file.type) && !hasImageExtension(name)) {
+        throw new RepoError('UNSUPPORTED_ASSET', 'only PNG, JPEG and WebP images are accepted')
+      }
+      if (file.size > 50 * 1024 * 1024) {
+        throw new RepoError('ASSET_TOO_LARGE', 'asset exceeds 50 MB')
+      }
+
+      const bytes = new Uint8Array(await file.arrayBuffer())
+      const hash = await hashBytes(bytes)
+      const storageKey = store.write(hash, bytes)
+      const mime = file.type || 'image/png'
+      upsertAsset({ hash, mime, size: bytes.byteLength, storageKey })
+      const mtime = Number.isFinite(file.lastModified) ? file.lastModified : Date.now()
+      linkProjectAsset({
+        projectId: params.id,
+        hash,
+        name,
+        size: bytes.byteLength,
+        mtime,
+      })
+
+      set.status = 201
+      return { asset: { hash, name, size: bytes.byteLength, mtime, mime } }
+    },
+    {
+      body: t.Object({ file: t.File({ maxSize: '50m' }) }),
+    },
+  )
+  .get(
+    '/tags',
+    ({ query }) =>
+      searchTags({
+        ...(query.q === undefined ? {} : { q: query.q }),
+        ...(query.source === undefined ? {} : { source: query.source }),
+        ...(query.category === undefined || Number.isNaN(Number(query.category))
+          ? {}
+          : { category: Number(query.category) }),
+        ...(query.limit === undefined || Number.isNaN(Number(query.limit))
+          ? {}
+          : { limit: Number(query.limit) }),
+      }),
+    {
+      query: t.Object({
+        q: t.Optional(t.String()),
+        source: t.Optional(t.Union([t.Literal('danbooru'), t.Literal('e621')])),
+        category: t.Optional(t.String()),
+        limit: t.Optional(t.String()),
+      }),
+    },
+  )
+  .get(
+    '/styles/search',
+    ({ query }) =>
+      searchStyles({
+        ...(query.q === undefined ? {} : { q: query.q }),
+        ...(query.tags === undefined
+          ? {}
+          : { tags: query.tags.split(',').map((tag) => tag.trim()).filter(Boolean) }),
+        ...(query.projectId === undefined ? {} : { projectId: query.projectId }),
+        ...(query.collectionId === undefined ? {} : { collectionId: query.collectionId }),
+        ...(query.limit === undefined || Number.isNaN(Number(query.limit))
+          ? {}
+          : { limit: Number(query.limit) }),
+        ...(query.offset === undefined || Number.isNaN(Number(query.offset))
+          ? {}
+          : { offset: Number(query.offset) }),
+      }),
+    {
+      query: t.Object({
+        q: t.Optional(t.String()),
+        tags: t.Optional(t.String()),
+        projectId: t.Optional(t.String()),
+        collectionId: t.Optional(t.String()),
+        limit: t.Optional(t.String()),
+        offset: t.Optional(t.String()),
+      }),
+    },
+  )
+  .get('/styles/projects', () => styleProjectCounts())
+  .get('/assets/:hash', ({ params, set }) => {
+    const row = getAsset(params.hash)
+    if (!row) {
+      set.status = 404
+      return { error: 'NOT_FOUND', message: 'asset does not exist' }
+    }
+    set.headers['content-type'] = row.mime
+    set.headers['cache-control'] = 'public, max-age=31536000, immutable'
+    return store.file(row.hash)
+  })

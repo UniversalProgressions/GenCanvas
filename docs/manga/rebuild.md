@@ -1,0 +1,153 @@
+# Manga: the document, M1 editor, and the road to M2
+
+**Status: M1 and the M2 Fabric page layout + Panel Studio core implemented 2026-12-06, including inline CJK text and a browser smoke test; advanced typography remains M3.** M0 (project kind + placeholder) shipped with Phase 1b.
+This document records the Manga document model and the M1 editor so the next step does not have to
+reverse-engineer either.
+
+## 1. Scope
+
+M1 is deliberately small:
+
+- pages and rectangular panels;
+- one image per panel, cover-fitted, with pan/zoom inside the panel;
+- save/reopen with `revision` optimistic concurrency;
+- PNG export of one page.
+
+M2 adds layers, text/speech bubbles, undo/redo and panel editing beyond rectangles. Brushes, tones,
+effects, references, AI providers, PWA and multi-page export stay M3.
+
+## 2. Document format
+
+```jsonc
+{
+  "format": "sdtoolbox-manga",
+  "version": 1,
+  "pages": [
+    {
+      "id": "page-…",
+      "width": 1200,
+      "height": 1800,
+      "background": "#ffffff",
+      "panels": [
+        {
+          "id": "panel-…",
+          "x": 80, "y": 90, "width": 1040, "height": 620,
+          "imageHash": "sha256…",     // null = empty panel
+          "imageX": 0, "imageY": 0,   // panel-centre offsets, page pixels
+          "imageScale": 1             // relative to a cover fit
+        }
+      ]
+    }
+  ]
+}
+```
+
+- Page and panel ids are application-generated, globally unique; array order is page/panel order.
+- Panel geometry is in page pixels. The image is always cover-fitted to the panel, then translated
+  by `imageX`/`imageY` and scaled by `imageScale` around the panel centre. This means resizing a panel
+  never needs to rewrite the image transform.
+- `imageHash` is an asset hash, not a path. Missing blobs render as empty panels.
+- Unknown keys are dropped by the parser; a newer `version` is refused, not guessed.
+- `root`, `savedAt` and the project name live on `projects`, not in the Manga document. The backup
+  envelope adds them.
+
+Parser: `packages/shared/src/manga.ts` — `parseMangaDocument`, `MANGA_FORMAT`, `MANGA_VERSION`.
+
+## 3. Storage
+
+Relational, like Atlas; no document JSON column:
+
+```text
+manga_pages
+  id text pk
+  project_id text references projects(id) on delete cascade
+  position integer
+  width real, height real
+  background text
+  created_at/updated_at integer
+  unique(project_id, position)
+
+manga_panels
+  id text pk
+  page_id text references manga_pages(id) on delete cascade
+  position integer
+  x/y/width/height real
+  image_hash text null
+  image_x/image_y real default 0
+  image_scale real default 1
+  created_at/updated_at integer
+  unique(page_id, position)
+```
+
+A save is a full replacement of the project's pages and panels inside one transaction, followed by
+`revision + 1`. This mirrors Atlas and is small enough that diff logic is not worth it yet. The
+`project_assets` link is written by the shared upload endpoint; a panel image hash has no FK so a
+missing asset is representable.
+
+The server assembles the Manga document from rows on open and parses it on save. `snapshotProjectData`
+dispatches on `projects.kind`; Manga snaps need no annotations, but links are included like Atlas.
+`project:restore` parses `parseMangaDocument` and restores pages/panels.
+
+## 4. API
+
+```text
+GET  /api/manga/projects/:id            { document, revision }
+PUT  /api/manga/projects/:id            { document, revision } -> 409 on stale revision
+POST /api/projects/:id/assets           shared upload
+GET  /api/assets/:hash                  shared bytes
+```
+
+Project metadata, collection placement and delete remain platform routes. There is no Manga
+annotation endpoint. `GET /api/atlas/projects/:id/export` is Atlas-only; M1 exports PNG in the
+client, not a Manga zip.
+
+## 5. M1 editor
+
+`apps/manga` is Svelte 5 + Vite 8 + Tailwind 4.3.5. It uses the Eden client from `web-common`.
+
+- **Canvas (M1):** SVG, one `<svg>` per page with a viewBox of the page size. M1 needed rectangles
+  and images, so SVG was the smallest correct renderer. **M2 replaces it with Fabric.js**: object
+  model, groups, Textbox, selection/transform, brush and image layers are all needed once paint and
+  text land.
+- **Panels:** drag the purple top-left handle to move; drag the bottom-right handle to resize; drag
+  the image itself to pan; the scale slider changes `imageScale`.
+- **Images:** the hidden file input uploads through the shared asset endpoint, then sets the panel's
+  `imageHash`.
+- **Pages:** add page; page list; one page is rendered at a time.
+- **Save:** full document PUT with the current revision; a conflict is shown as an error.
+- **PNG export:** canvas 2D, one page, cover fit + offsets/scale + panel strokes. Download is
+  client-side, so no server export route is needed.
+
+## 6. M1 files
+
+- `packages/shared/src/manga.ts` — types and parser.
+- `apps/server/src/db/schema.ts` — `manga_pages`, `manga_panels`.
+- `apps/server/src/manga/index.ts` — open/save + snapshot-before-save.
+- `apps/server/src/db/repository.ts` — `getMangaDocument`, `saveMangaDocument`.
+- `apps/manga/src/App.svelte` — project list, SVG editor, image upload, save, PNG export.
+- `apps/server/tests/server.test.ts` — Manga round-trip and snapshot restore.
+
+## 7. M2 design decisions
+
+- **Canvas engine: Fabric.js.** It is the upstream choice, and it covers the combination M2 needs:
+  Textbox/groups/selection/transform, image objects, PencilBrush/Eraser and `toDataURL` export.
+  Both the **page layout** and the **Panel Studio** are Fabric now.
+- **Panel Studio is modal, one panel at a time.** Clicking a panel opens a dark Krita-like floating
+  editor over the dimmed page: brush toolbar left, panel canvas center, layer stack right. Only one
+  Studio is open; the page is inert behind it. Full UX in [`panel-studio.md`](panel-studio.md).
+- **Paint is panel-level, results are new layers.** Each panel has a base image and an ordered
+  stack of panel layers; a model result is a new asset/layer, not an overwrite. The exact Forge
+  Classic contract and table delta are in [`forge-paint.md`](forge-paint.md).
+- **Layers are panel-internal.** Paint/model raster layers and text/bubble vector layers live in
+  the panel, move/resize with it, and share one z-order. Text/bubbles are visible on the page but
+  excluded from the model source by default (`includeInModel` opt-in). There are no page-level text
+  layers.
+- **Undo/redo:** document-level command history. Vector edits and new paint layers are cheap to undo;
+  brush strokes need either stroke commands or a raster snapshot policy (M2 decides with the
+  Fabric brush implementation).
+- **Text:** font embedding, line breaking, CJK shaping, bubble tails; Fabric Textbox is the base,
+  with an HTML overlay for IME if its hidden textarea is insufficient.
+- **Assets:** page thumbnails and large image caching; server-side heavy fetch if pages get large.
+- **Export:** multi-page PNG/CBZ/PDF; per-page DPI and bleed.
+- **Links to Atlas:** `project_links` routes/UI; “used in” from Atlas, “open style exploration” from
+  Manga.

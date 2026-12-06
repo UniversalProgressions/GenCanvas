@@ -1,5 +1,11 @@
 # The File System Access checklist
 
+> **Historical since 2026-12-05.** Storage moved to the SD Toolbox platform (`central-storage.md`,
+> `../../docs/platform/structure.md`), so the five owed checks in §0 and the FSA drop/picker checks
+> no longer gate the app. FSA remains for importing legacy Atlas projects (read-only) and for
+> export; that path will get its own shorter checklist when phase 1b lands. The measurements below are kept because they are still the record of what this
+> browser did, and because the import picker inherits the same native-dialog constraints.
+
 What cannot be tested, and how it is checked instead.
 
 `local-files.md` §6 says it plainly: Chromium's pickers and drops are native, so no driver can reach

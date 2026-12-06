@@ -1,0 +1,531 @@
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import type { AtlasProjectRecord, MangaDocument } from '@sdtoolbox/shared'
+import { unzipSync } from 'fflate'
+
+let app: { handle: (request: Request) => Promise<Response> }
+let backupDir: string
+let work: string
+let projectId: string
+let assetHash: string
+let assetSize: number
+
+const json = (body: unknown, method = 'POST'): RequestInit => ({
+  method,
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify(body),
+})
+
+beforeAll(async () => {
+  work = mkdtempSync(join(tmpdir(), 'sdtoolbox-server-'))
+  process.env.DATABASE_PATH = join(work, 'test.sqlite')
+  process.env.ASSET_DIR = join(work, 'assets')
+  process.env.BACKUP_DIR = join(work, 'backups')
+  backupDir = process.env.BACKUP_DIR
+
+  await import('../src/db/migrate')
+  const module = await import('../src/app')
+  app = module.app
+})
+
+afterAll(() => {
+  rmSync(work, { recursive: true, force: true })
+})
+
+async function call(path: string, init?: RequestInit): Promise<Response> {
+  return app.handle(new Request(`http://localhost${path}`, init))
+}
+
+describe('platform + atlas', () => {
+  test('health', async () => {
+    const response = await call('/api/health')
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ ok: true })
+  })
+
+  test('creates a collection and project, uploads an asset, and round-trips a document', async () => {
+    const collectionResponse = await call(
+      '/api/collections',
+      json({ name: 'Studies' }),
+    )
+    expect(collectionResponse.status).toBe(200)
+    const collection = (await collectionResponse.json()) as { id: string }
+
+    const projectResponse = await call(
+      '/api/projects',
+      json({ kind: 'atlas', name: 'Oil study', collectionId: collection.id }),
+    )
+    expect(projectResponse.status).toBe(200)
+    const project = (await projectResponse.json()) as { id: string }
+    projectId = project.id
+
+    const bytes = new Uint8Array(
+      readFileSync(resolve(import.meta.dir, '../../atlas/test-fixtures/heavy/1.png')),
+    )
+    const form = new FormData()
+    form.append('file', new File([bytes], 'one.png', { type: 'image/png' }))
+    const uploadResponse = await call(`/api/projects/${projectId}/assets`, {
+      method: 'POST',
+      body: form,
+    })
+    expect(uploadResponse.status).toBe(201)
+    const uploaded = (await uploadResponse.json()) as {
+      asset: { hash: string; size: number }
+    }
+    assetHash = uploaded.asset.hash
+    assetSize = uploaded.asset.size
+
+    const assetResponse = await call(`/api/assets/${assetHash}`)
+    expect(assetResponse.status).toBe(200)
+    expect(assetResponse.headers.get('cache-control')).toContain('immutable')
+    expect((await assetResponse.arrayBuffer()).byteLength).toBe(assetSize)
+
+    const document: AtlasProjectRecord = {
+      format: 'prompt-atlas',
+      version: 1,
+      root: 'Oil study',
+      name: 'Oil study',
+      savedAt: '',
+      assets: [{ hash: assetHash, name: 'one.png', size: assetSize }],
+      nodes: [
+        {
+          id: 'node-1',
+          x: 120,
+          y: 80,
+          note: 'oil, plump',
+          pivot: true,
+          cover: assetHash,
+          images: [assetHash],
+        },
+      ],
+      edges: [],
+      viewport: { x: 12, y: 24, zoom: 1.25 },
+    }
+
+    const saveResponse = await call(
+      `/api/atlas/projects/${projectId}`,
+      json({ document, revision: 1 }, 'PUT'),
+    )
+    expect(saveResponse.status).toBe(200)
+    const saved = (await saveResponse.json()) as {
+      revision: number
+      document: AtlasProjectRecord
+    }
+    expect(saved.revision).toBe(2)
+    expect(saved.document.nodes[0]?.note).toBe('oil, plump')
+    expect(saved.document.nodes[0]?.cover).toBe(assetHash)
+    expect(saved.document.assets[0]?.hash).toBe(assetHash)
+    expect(saved.document.viewport).toEqual({ x: 12, y: 24, zoom: 1.25 })
+
+    const stale = await call(
+      `/api/atlas/projects/${projectId}`,
+      json({ document, revision: 1 }, 'PUT'),
+    )
+    expect(stale.status).toBe(409)
+
+    const opened = await call(`/api/atlas/projects/${projectId}`)
+    expect(opened.status).toBe(200)
+    const openedBody = (await opened.json()) as {
+      revision: number
+      document: AtlasProjectRecord
+    }
+    expect(openedBody.revision).toBe(2)
+    expect(openedBody.document.nodes[0]?.images).toEqual([assetHash])
+
+    const backups = join(backupDir, projectId)
+    expect(existsSync(backups)).toBe(true)
+    const files = readFileSync(
+      join(backups, (await import('node:fs')).readdirSync(backups)[0]!),
+      'utf8',
+    )
+    expect(files).toContain('sdtoolbox-project-backup')
+  })
+
+  test('saves an annotation and searches Styles', async () => {
+    const response = await call(
+      `/api/atlas/projects/${projectId}/nodes/node-1/annotation`,
+      json(
+        {
+          note: '欧美画师，人体写实，油画质感',
+          promptExcerpt: 'oil painting, realistic',
+          tags: ['oil_painting', 'plump', 'not_in_vocab'],
+          subjects: [
+            { kind: 'artist', name: 'Some Artist', artistTag: 'some_artist', note: '' },
+          ],
+        },
+        'PUT',
+      ),
+    )
+    expect(response.status).toBe(200)
+    const annotation = (await response.json()) as {
+      id: string
+      tags: string[]
+      subjects: { name: string }[]
+    }
+    expect([...annotation.tags].sort()).toEqual(
+      ['not_in_vocab', 'oil_painting', 'plump'].sort(),
+    )
+    expect(annotation.subjects[0]?.name).toBe('Some Artist')
+
+    const project = await call(`/api/atlas/projects/${projectId}`)
+    const projectBody = (await project.json()) as {
+      annotations: { nodeId: string; tagsCount: number }[]
+    }
+    expect(projectBody.annotations[0]?.nodeId).toBe('node-1')
+    expect(projectBody.annotations[0]?.tagsCount).toBe(3)
+
+    const annotations = await call(`/api/atlas/projects/${projectId}/annotations`)
+    expect(annotations.status).toBe(200)
+    expect(((await annotations.json()) as unknown[]).length).toBe(1)
+
+    const search = await call('/api/styles/search?q=paint')
+    expect(search.status).toBe(200)
+    const found = (await search.json()) as {
+      counts: { nodes: number; projects: number }
+      projects: { id: string; count: number }[]
+      facets: { tags: { tag: string; count: number }[] }
+      nodes: { nodeId: string; tags: string[] }[]
+    }
+    expect(found.counts).toEqual({ nodes: 1, projects: 1 })
+    expect(found.projects[0]?.id).toBe(projectId)
+    expect(found.facets.tags.some((tag) => tag.tag === 'oil_painting')).toBe(true)
+    expect(found.nodes[0]?.nodeId).toBe('node-1')
+
+    const exact = await call('/api/styles/search?tags=oil_painting,plump')
+    expect(((await exact.json()) as { counts: { nodes: number } }).counts.nodes).toBe(1)
+
+    const projects = await call('/api/styles/projects')
+    const counts = (await projects.json()) as {
+      id: string
+      annotated: number
+      total: number
+    }[]
+    expect(counts.find((row) => row.id === projectId)).toMatchObject({
+      annotated: 1,
+      total: 1,
+    })
+
+    const missing = await call(
+      `/api/atlas/projects/${projectId}/nodes/nope/annotation`,
+      json({ note: 'x' }, 'PUT'),
+    )
+    expect(missing.status).toBe(404)
+
+    const empty = await call(
+      `/api/atlas/projects/${projectId}/nodes/node-1/annotation`,
+      json({}, 'PUT'),
+    )
+    expect(empty.status).toBe(422)
+  })
+
+  test('imports vocabulary and canonicalizes annotations', async () => {
+    const { importVocabulary } = await import('../src/import/vocabulary')
+    const fixture = join(work, 'vocabulary.csv')
+    writeFileSync(
+      fixture,
+      [
+        'oil_painting,5,100,"oil,oily"',
+        'artist_name,1,50,"artist_alias"',
+        'canine,12,80,"dog"',
+      ].join('\n'),
+    )
+    const summary = importVocabulary(fixture, { license: 'test' })
+    expect(summary.tags).toBe(3)
+    expect(summary.aliases).toBe(4)
+    expect(summary.danbooru).toBe(2)
+    expect(summary.e621).toBe(1)
+
+    const update = await call(
+      `/api/atlas/projects/${projectId}/nodes/node-1/annotation`,
+      json(
+        {
+          note: 'oil study',
+          tags: ['oil'],
+          subjects: [
+            { kind: 'artist', name: 'Some Artist', artistTag: 'artist_alias', note: '' },
+          ],
+        },
+        'PUT',
+      ),
+    )
+    expect(update.status).toBe(200)
+    const annotation = (await update.json()) as {
+      tags: string[]
+      subjects: { artistTag: string }[]
+    }
+    expect(annotation.tags).toEqual(['oil_painting'])
+    expect(annotation.subjects[0]?.artistTag).toBe('artist_name')
+
+    const tags = await call('/api/tags?q=oil')
+    const suggestions = (await tags.json()) as { name: string; source: string }[]
+    expect(suggestions.some((tag) => tag.name === 'oil_painting' && tag.source === 'danbooru')).toBe(true)
+
+    const e621 = await call('/api/tags?source=e621&q=can')
+    expect(((await e621.json()) as { name: string }[])[0]?.name).toBe('canine')
+
+    const search = await call('/api/styles/search?q=oil')
+    expect(((await search.json()) as { counts: { nodes: number } }).counts.nodes).toBe(1)
+  })
+
+  test('detaches and reattaches an annotation with its node', async () => {
+    const current = (await (await call(`/api/atlas/projects/${projectId}`)).json()) as {
+      document: AtlasProjectRecord
+      revision: number
+    }
+    const withoutNode: AtlasProjectRecord = {
+      ...current.document,
+      nodes: [],
+      edges: [],
+    }
+    expect(
+      (
+        await call(
+          `/api/atlas/projects/${projectId}`,
+          json({ document: withoutNode, revision: current.revision }, 'PUT'),
+        )
+      ).status,
+    ).toBe(200)
+
+    const detached = await call(`/api/atlas/projects/${projectId}/annotations`)
+    expect(((await detached.json()) as unknown[]).length).toBe(0)
+    const detachedSearch = await call('/api/styles/search?q=oil')
+    expect(((await detachedSearch.json()) as { counts: { nodes: number } }).counts.nodes).toBe(0)
+
+    const afterDetach = (await (await call(`/api/atlas/projects/${projectId}`)).json()) as {
+      document: AtlasProjectRecord
+      revision: number
+    }
+    const restoredDoc: AtlasProjectRecord = {
+      ...afterDetach.document,
+      nodes: current.document.nodes,
+      edges: current.document.edges,
+    }
+    expect(
+      (
+        await call(
+          `/api/atlas/projects/${projectId}`,
+          json({ document: restoredDoc, revision: afterDetach.revision }, 'PUT'),
+        )
+      ).status,
+    ).toBe(200)
+    const reattached = await call(`/api/atlas/projects/${projectId}/annotations`)
+    expect(((await reattached.json()) as unknown[]).length).toBe(1)
+  })
+
+  test('exports a usable zip', async () => {
+    const response = await call(`/api/atlas/projects/${projectId}/export`)
+    expect(response.status).toBe(200)
+    expect(response.headers.get('content-type')).toBe('application/zip')
+    const zip = unzipSync(new Uint8Array(await response.arrayBuffer()))
+    const names = Object.keys(zip)
+    expect(names).toContain('Oil study/Oil study.atlas.json')
+    expect(names).toContain('Oil study/annotations.json')
+    expect(names.some((name) => name.startsWith('Oil study/assets/'))).toBe(true)
+  })
+
+  test('round-trips a Manga page and restores its snapshot', async () => {
+    const created = await call(
+      '/api/projects',
+      json({ kind: 'manga', name: 'Manga smoke' }),
+    )
+    expect(created.status).toBe(200)
+    const project = (await created.json()) as { id: string; revision: number }
+
+    const document: MangaDocument = {
+      format: 'sdtoolbox-manga',
+      version: 2,
+      pages: [
+        {
+          id: 'page-1',
+          width: 1200,
+          height: 1800,
+          background: '#ffffff',
+          panels: [
+            {
+              id: 'panel-1',
+              x: 80,
+              y: 100,
+              width: 500,
+              height: 400,
+              imageHash: assetHash,
+              imageX: 0,
+              imageY: 0,
+              imageScale: 1,
+              layers: [
+                {
+                  id: 'layer-paint-1',
+                  kind: 'paint',
+                  name: 'Paint 1',
+                  visible: true,
+                  locked: false,
+                  includeInModel: true,
+                  opacity: 1,
+                  assetHash,
+                  x: 0,
+                  y: 0,
+                  width: 500,
+                  height: 400,
+                },
+                {
+                  id: 'layer-text-1',
+                  kind: 'text',
+                  name: 'Caption',
+                  visible: true,
+                  locked: false,
+                  includeInModel: false,
+                  opacity: 1,
+                  x: 24,
+                  y: 24,
+                  width: 300,
+                  height: 100,
+                  text: 'Hello panel',
+                  fontFamily: 'sans-serif',
+                  fontSize: 32,
+                  color: '#111111',
+                  align: 'left',
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    }
+
+    const saved = await call(
+      `/api/manga/projects/${project.id}`,
+      json({ document, revision: 1 }, 'PUT'),
+    )
+    expect(saved.status).toBe(200)
+    const savedBody = (await saved.json()) as {
+      revision: number
+      document: MangaDocument
+    }
+    expect(savedBody.revision).toBe(2)
+    expect(savedBody.document.pages[0]?.panels[0]?.imageHash).toBe(assetHash)
+    expect(savedBody.document.pages[0]?.panels[0]?.layers).toHaveLength(2)
+    expect(savedBody.document.pages[0]?.panels[0]?.layers?.[1]?.includeInModel).toBe(false)
+
+    const opened = await call(`/api/manga/projects/${project.id}`)
+    expect(opened.status).toBe(200)
+    expect(((await opened.json()) as { document: MangaDocument }).document.pages).toHaveLength(1)
+
+    const changed: MangaDocument = {
+      ...document,
+      pages: [{ ...document.pages[0]!, background: '#f0f0f0' }],
+    }
+    expect(
+      (
+        await call(
+          `/api/manga/projects/${project.id}`,
+          json({ document: changed, revision: 2 }, 'PUT'),
+        )
+      ).status,
+    ).toBe(200)
+
+    const { listBackups } = await import('../src/backup/snapshot')
+    const { restoreEnvelope } = await import('../src/backup/restore')
+    const latest = listBackups(project.id)[0]
+    expect(latest).toBeDefined()
+    restoreEnvelope(join(backupDir, project.id, latest!), { force: true })
+    const restored = (await (await call(`/api/manga/projects/${project.id}`)).json()) as {
+      document: MangaDocument
+    }
+    expect(restored.document.pages[0]?.background).toBe('#ffffff')
+
+    const received: { auth: string | null; body: Record<string, unknown> }[] = []
+    const mock = Bun.serve({
+      port: 0,
+      fetch: async (request) => {
+        received.push({
+          auth: request.headers.get('authorization'),
+          body: (await request.json()) as Record<string, unknown>,
+        })
+        const png = readFileSync(resolve(import.meta.dir, '../../atlas/test-fixtures/heavy/1.png'))
+        return Response.json({ images: [png.toString('base64')] })
+      },
+    })
+    const oldUrl = process.env.FORGE_API_URL
+    const oldAuth = process.env.FORGE_API_AUTH
+    process.env.FORGE_API_URL = `http://127.0.0.1:${mock.port}`
+    process.env.FORGE_API_AUTH = 'user:pass'
+    try {
+      const bytes = readFileSync(resolve(import.meta.dir, '../../atlas/test-fixtures/heavy/1.png'))
+      const image = bytes.toString('base64')
+      const painted = await call(
+        `/api/manga/projects/${project.id}/panels/panel-1/paint`,
+        json({
+          image,
+          mask: image,
+          prompt: 'repaint the sky',
+          negativePrompt: 'text',
+          width: 500,
+          height: 400,
+          denoisingStrength: 0.55,
+          steps: 20,
+          cfgScale: 6,
+          samplerName: 'Euler',
+        }),
+      )
+      expect(painted.status).toBe(201)
+      const paintResult = (await painted.json()) as {
+        asset: { hash: string; mime: string; size: number }
+      }
+      expect(paintResult.asset.mime).toBe('image/png')
+      expect(paintResult.asset.size).toBe(bytes.byteLength)
+      expect(received).toHaveLength(1)
+      expect(received[0]?.auth).toBe('Basic dXNlcjpwYXNz')
+      expect(received[0]?.body.init_images).toEqual([image])
+      expect(received[0]?.body.mask).toBe(image)
+      expect(received[0]?.body.inpainting_mask_invert).toBe(0)
+      expect(received[0]?.body.inpaint_full_res).toBe(true)
+      expect(received[0]?.body.include_init_images).toBe(false)
+
+      const stored = await call(`/api/assets/${paintResult.asset.hash}`)
+      expect(stored.status).toBe(200)
+      expect((await stored.arrayBuffer()).byteLength).toBe(bytes.byteLength)
+      const unchanged = (await (await call(`/api/manga/projects/${project.id}`)).json()) as {
+        document: MangaDocument
+      }
+      expect(unchanged.document.pages[0]?.panels[0]?.layers).toHaveLength(2)
+    } finally {
+      mock.stop(true)
+      if (oldUrl === undefined) delete process.env.FORGE_API_URL
+      else process.env.FORGE_API_URL = oldUrl
+      if (oldAuth === undefined) delete process.env.FORGE_API_AUTH
+      else process.env.FORGE_API_AUTH = oldAuth
+    }
+  })
+
+  test('restores the pre-save snapshot', async () => {
+    const list = await call(`/api/atlas/projects/${projectId}`)
+    const current = (await list.json()) as {
+      document: AtlasProjectRecord
+      revision: number
+    }
+    const changed: AtlasProjectRecord = { ...current.document, name: 'Changed' }
+    const save = await call(
+      `/api/atlas/projects/${projectId}`,
+      json({ document: changed, revision: current.revision }, 'PUT'),
+    )
+    expect(save.status).toBe(200)
+
+    const { listBackups } = await import('../src/backup/snapshot')
+    const { restoreEnvelope } = await import('../src/backup/restore')
+    const latest = listBackups(projectId)[0]
+    expect(latest).toBeDefined()
+    const result = restoreEnvelope(join(backupDir, projectId, latest!), {
+      force: true,
+    })
+    expect(result.projectId).toBe(projectId)
+
+    const restored = await call(`/api/atlas/projects/${projectId}`)
+    const body = (await restored.json()) as { document: AtlasProjectRecord }
+    expect(body.document.name).toBe('Oil study')
+    const restoredAnnotations = await call(
+      `/api/atlas/projects/${projectId}/annotations`,
+    )
+    expect(((await restoredAnnotations.json()) as unknown[]).length).toBe(1)
+  })
+})

@@ -10,6 +10,10 @@ export default defineConfig({
       enabled: true,
       provider: playwright(),
       instances: [{ browser: 'chromium' }],
+      // Same reason as `prompt-atlas/app/vitest.browser.config.ts`: the root gate has to
+      // pass on a machine with no display. Omitting this launched a headed Chromium, which
+      // fails with "Missing X server or $DISPLAY" on CI and on a headless dev box.
+      headless: true,
     },
   },
 })

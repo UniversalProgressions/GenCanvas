@@ -1,0 +1,33 @@
+{
+  "name": "@sdtoolbox/server",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/app.ts"
+  },
+  "scripts": {
+    "dev": "bun run --watch src/index.ts",
+    "start": "bun run src/index.ts",
+    "test": "bun test",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "bun run src/db/migrate.ts",
+    "db:check": "drizzle-kit check",
+    "project:restore": "bun run src/backup/restore-cli.ts",
+    "project:export-all": "bun run src/backup/export-cli.ts",
+    "check": "tsc --noEmit -p tsconfig.json",
+    "vocab:import": "bun run src/import/vocabulary-cli.ts",
+    "forge:check": "bun run src/forge/check.ts"
+  },
+  "dependencies": {
+    "@sdtoolbox/shared": "workspace:*",
+    "drizzle-orm": "0.45.4",
+    "elysia": "^1.4.30",
+    "fflate": "^0.8.3"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "drizzle-kit": "^0.31.4",
+    "typescript": "~6.0.2"
+  }
+}

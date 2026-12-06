@@ -2,52 +2,89 @@
 
 ## Project
 
-`sdtoolbox` — a personal AI image-generation toolbox built on Bun. Tools live
-side by side as Bun workspace packages at the repository root.
+`sdtoolbox` — a personal AI image-generation toolbox built on Bun.
 
-### Workspace layout
+On 2026-12-05 the user merged Prompt Atlas and Manga Editor into **one product**, **SD Toolbox**,
+but kept **two frontends**: the editors are both image-heavy and must not share a browser document.
+One backend and one shared platform sit underneath. The decision and target repository layout are
+`docs/platform/structure.md`; the storage design is `prompt-atlas/docs/central-storage.md`; the
+project-data recovery model is `docs/platform/backups.md`; the style feature is
+`prompt-atlas/docs/style-annotations.md`; the merged Danbooru+e621 vocabulary is
+`prompt-atlas/docs/vocabulary.md`.
 
-| Path | Package | Stack |
+**Phase 1b, Manga M1 and the M2 Fabric page + Panel Studio core are in place (2026-12-06):** `apps/atlas` has node style annotations, Styles search and
+legacy import/export; `apps/server` has annotation/search/vocabulary routes and snapshots that
+include annotations; `apps/manga` has the Fabric page layout, the M2 Panel Studio (panel layers, text/bubbles, brush, dirty exit) and the Forge Classic paint proxy; see `docs/manga/rebuild.md`, `docs/manga/panel-studio.md` and `docs/manga/forge-paint.md`. The old FSA app
+under `prompt-atlas/app` is retired from the workspaces and kept only as a historical reference; the
+new apps keep FSA solely for reading a legacy project folder on import. Design docs still live under
+`prompt-atlas/docs/`.
+
+| Target path | Package | Stack |
 | --- | --- | --- |
-| `prompt-atlas/app` | `prompt-atlas-app` | Svelte 5 + Vite 8 + Svelte Flow |
-| `sd-manga-editor/app` | `sd-manga-editor-app` | Svelte 5 + Vite 8; currently an FSA prototype |
+| `apps/atlas` | `@sdtoolbox/atlas` | Svelte 5 + Vite 8 + Svelte Flow; existing CSS, Tailwind incrementally |
+| `apps/manga` | `@sdtoolbox/manga` | Svelte 5 + Vite 8 + Tailwind 4.3.x; Fabric.js page layout + Panel Studio |
+| `apps/server` | `@sdtoolbox/server` | Bun + Elysia 1.x + SQLite (`bun:sqlite`); one process, `platform`/`atlas`/`manga` plugins |
+| `packages/shared` | `@sdtoolbox/shared` | pure TypeScript: Atlas document, Manga document, DTOs, tag normalization |
+| `packages/web-common` | `@sdtoolbox/web-common` | Eden API client and shared DTO boundary |
 
-`prompt-atlas` is a graph-based exploration journal for prompt and
-Stable Diffusion parameter tuning: dropped images become nodes, and the
-parameter changes between them are recorded along the edges. It is a pure front end — it reads and
-writes projects through the browser's File System Access API, and **has no server**; the one it used
-to have was deleted on 2026-10-03 (`prompt-atlas/docs/local-files.md` is the design that replaced it).
+One product, two project kinds:
+
+- **Atlas** — the graph journal: nodes, edges, parameter diffs, notes, covers, style annotations;
+- **Manga** — pages, panels, layers, text; a separate canvas engine, not Svelte Flow.
+
+A project has `kind = 'atlas' | 'manga'` and kind-specific data: the Atlas graph is relational rows,
+and the API assembles the `.atlas.json` document on read/export. A Manga project can link Atlas
+projects. The Styles view is implemented in `apps/atlas` in Phase 1b; it searches Atlas node
+annotations across projects and will move into the shared package when the Manga panel lands. A
+Manga project does not create annotations in v1.
 
 ## Toolchain
 
-- **Two TypeScript compilers, and only one of them runs anything.** `tsc` 7 (the native compiler) is
-  hoisted at the root; **the app stays on 6.x**, because `svelte-check` refuses 7 and prints the
-  arrangement it supports, and `sd-manga-editor/app` uses the same line. Aligning the app on 7 has been
-  tried once already and reverted. Since the fold, **nothing typechecks with 7** — the two packages
-  that did were `shared` and `server`, and both are gone — so what is left of that half of the
-  arrangement is the root's `typescript: ^7` peer and its `tsconfig.json`. They are kept for the next
-  tool that wants a Bun-side TypeScript; an install of a compiler nobody runs is what would bring the
-  decision forward.
-- That split had two consequences while the app imported the *server's* types (Eden did) —
-  **Elysia installing once per TypeScript version**, and **Bun's globals entering the app's
-  program** so `Bun.*` typechecked in app code and failed in the browser. Both went with the
-  server and the `elysia` path that worked around them. They are traps 2 and 3 in
-  `docs/api-wiring.md`, which is still the reference to read before wiring a new tool's app to its
-  server — read them there, not here, because they are about composing an app with a server rather
-  than about this repo.
+- **One TypeScript version for the two apps, server and packages: 6.x.** `svelte-check` refuses 7,
+  and the old apps already use 6. The root keeps `typescript: ^7` as a peer for Bun-side tooling
+  that nobody runs today; it must stay out of the build. Two compilers mean two Elysias and Bun
+  globals in an app's program — traps 2 and 3 in `docs/api-wiring.md`.
+- **Elysia composition.** The server is one Bun process:
+  `new Elysia().use(platform).use(atlas).use(manga)`. Each feature is an Elysia plugin; platform
+  owns projects/collections/assets/styles, the features own their rows. One SQLite file, one
+  migration history. The Atlas app uses the Eden composed-`App` client through
+  `packages/web-common`; `@types/bun` is pinned and the app/web-common tsconfigs alias `elysia` to the
+  server's copy, so Eden and the server share one Elysia type. `apps/atlas/tsconfig.guard.json` checks
+  that Bun globals do not leak into components outside the client boundary.
+- **Elysia 1.x is pinned; do not add `drizzle-typebox`.** Elysia 2 declares `typebox >= 1.3.0` as
+  a peer, while the legacy `drizzle-typebox` generator uses `@sinclair/typebox` 0.x; mixing them
+  causes symbol conflicts and the “Type instantiation is possibly infinite” error. Our API payloads
+  are documents/commands, not table rows, so we use Elysia `t` for request validation and Drizzle
+  types only inside repositories. The full note is in `docs/api-wiring.md` (moving to
+  `docs/platform/api-wiring.md` in phase 1b).
+- **SQLite, not PostgreSQL.** `bun:sqlite` + Drizzle `bun-sqlite`; one file (`data/sdtoolbox.sqlite`),
+  WAL, `foreign_keys=ON`, `busy_timeout`, `STRICT` tables. The Atlas graph is relational
+  (`atlas_nodes`/`atlas_node_images`/`atlas_edges`); `.atlas.json` is assembled for export and parsed
+  on import. Tags are an `annotation_tags` join table; notes use `LIKE`; no JSON queries. No Docker
+  Postgres and no `pg_dump`; the recovery model is project JSON snapshots (`docs/platform/backups.md`).
+- **Two frontends, two CSS worlds.** `apps/atlas` keeps the existing CSS and introduces Tailwind
+  incrementally; `apps/manga` uses Tailwind 4.3.x via `@tailwindcss/vite` from day one. This isolates
+  preflight (the Manga app can keep the full reset; the Atlas app can omit or scope it if it fights
+  Svelte Flow). `packages/web-common` is the API-client boundary; shared Tailwind UI moves there
+  when the Manga Styles panel lands. No DaisyUI unless a later decision adds it.
 - All the packages run the same strictness, including `exactOptionalPropertyTypes`. The
   convention that follows: types a **parser** builds declare `?: T | undefined` (see the
   comment in `prompt-atlas/app/src/domain/metadata/types.ts`), while **options** objects stay
   strict and the call site is what changes.
-- Commands: `bun run test` and `bun run check` from the root run all three test lanes, both
-  typechecks and the app's build. The `run` matters — bare `bun test` is Bun's runner and
-  the app's lanes need Vitest; the two `bunfig.toml` files scope it. `prompt-atlas/TODO.md` holds what is left to build, `docs/api-wiring.md` how an app and a server are
-  joined, and the design documents in `prompt-atlas/docs/` hold the reasoning: `persistence.md` for
-  what is on disk (superseded in part by `local-files.md`, as its own note says), `comparison.md` for
-  looking at the images, and `covers.md` for which image stands for a node.
-  `prompt-atlas/docs/local-files.md` is the design of the tool as it now is — where the bytes live and
-  who may write them, with no backend — and its companion `fsa-checklist.md` holds the checks that
-  only a real browser can run, including the measurements still owed.
+- Commands today: `bun run test` runs the `apps/atlas` logic lane and the server tests;
+  `bun run check` runs the Atlas, server and Manga checks. The retired FSA app is no longer in the
+  root lanes. The `run` matters — bare `bun test` is Bun's runner and the app lanes need Vitest;
+  the `bunfig.toml` files scope it. Entry points: `bun run dev:server`, `bun run dev:atlas`, `bun run dev:manga`,
+  `bun run db:generate`, `bun run db:migrate`, `bun run server:test`, `bun run atlas:check`,
+  `bun run manga:check`, `bun run manga:test`, `bun run forge:check`, `bun run vocab:import`, `bun run project:export-all`,
+  `bun run project:restore`. Development needs no database service;
+  `.env` sets `DATABASE_PATH`, `ASSET_DIR` and `BACKUP_DIR`.
+- Current design docs are still under `prompt-atlas/docs/`; moving them to `docs/platform`,
+  `docs/atlas`, `docs/manga` and `docs/vocabulary.md` is a cleanup. The new
+  `docs/platform/structure.md` and `docs/platform/backups.md` are already in the target location.
+  `prompt-atlas/TODO.md` still holds the phases.
+  `prompt-atlas/docs/local-files.md` and `fsa-checklist.md` are historical, except for the
+  import/export path, which still uses FSA.
 
 ## Dependencies with a pattern file
 
@@ -65,8 +102,9 @@ dependency.
 ## Agent skills
 
 `.agents/skills/` holds installed agent skills — the reference material for the
-libraries they cover, currently Elysia, which is kept for a tool that has a
-server (Prompt Atlas no longer does). `skills-lock.json` pins
+libraries they cover, currently Elysia. SD Toolbox has a server as of the 2026-12-05 merge and
+central-storage decision, so the Elysia skill is current.
+`skills-lock.json` pins
 the source repository and the hash each one was installed from. Both are
 committed on purpose; treat the contents as reference rather than editable
 source, the same way as `repos/`.
@@ -99,6 +137,19 @@ this is research material, not a project workspace or package.
 Open reimplementation discussions are tracked separately in
 `research/manga-editor-rebuild-discussion.md`; do not treat undecided options
 there as settled architecture.
+
+### `repos/sd-webui-forge-classic`
+
+Vendored Forge Classic — the A1111-compatible WebUI we integrate with for model paint. The default
+branch is `neo`; the initial subtree is a read-only reference (about 92 MB).
+
+- API entry: `modules/api/api.py` — `POST /sdapi/v1/img2img`; mask is base64, generated from the
+  same `StableDiffusionProcessingImg2Img` fields as the UI.
+- Paint/mask semantics: `modules/processing.py` (`create_binary_mask`, `inpaint_full_res`,
+  `inpainting_mask_invert`, `mask_blur`, `inpainting_fill`).
+- Auth/CORS flags: `modules/cmd_args.py` (`--api`, `--api-auth`, `--cors-allow-origins`).
+- Treat it as reference only: do not edit it and do not import from it. Our integration talks to its
+  HTTP API; the contract is recorded in `docs/manga/forge-paint.md`.
 
 ### `repos/sd-metadata`
 
