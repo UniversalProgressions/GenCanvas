@@ -23,6 +23,7 @@
         type MangaLayerKind,
     } from '@sdtoolbox/shared'
     import { filterImageSource, renderPanelToCanvas, verticalText } from './render-panel'
+    import { drawSpeedLines, drawTonePattern } from './patterns'
     import {
         deleteStudioDraft,
         loadStudioDraft,
@@ -57,6 +58,15 @@
     let brushColor = $state('#111111')
     let brushOpacity = $state(1)
     let brushHardness = $state(0.8)
+    let effectPanelOpen = $state(false)
+    let toneSpacing = $state(16)
+    let toneDotSize = $state(2.4)
+    let toneAngle = $state(0)
+    let speedCount = $state(36)
+    let speedInner = $state(40)
+    let speedAngle = $state(0)
+    let speedSpread = $state(360)
+    let speedWidth = $state(2)
     let eraser = $state(false)
     let maskMode = $state(false)
     let maskPaths = $state<Path[]>([])
@@ -1172,28 +1182,24 @@
         const context = canvas.getContext('2d')
         if (context) {
             context.clearRect(0, 0, canvas.width, canvas.height)
-            context.fillStyle = '#111111'
-            context.strokeStyle = '#111111'
             if (kind === 'tone') {
-                for (let y = 10; y < canvas.height; y += 16) {
-                    for (let x = 10; x < canvas.width; x += 16) {
-                        context.beginPath()
-                        context.arc(x, y, 2.4, 0, Math.PI * 2)
-                        context.fill()
-                    }
-                }
+                drawTonePattern(context, canvas.width, canvas.height, {
+                    spacing: toneSpacing,
+                    dotSize: toneDotSize,
+                    angle: toneAngle,
+                    color: brushColor,
+                    opacity: 1,
+                })
             } else {
-                const cx = canvas.width / 2
-                const cy = canvas.height / 2
-                const radius = Math.hypot(canvas.width, canvas.height)
-                context.lineWidth = 2
-                for (let index = 0; index < 36; index += 1) {
-                    const angle = (index / 36) * Math.PI * 2
-                    context.beginPath()
-                    context.moveTo(cx + Math.cos(angle) * 40, cy + Math.sin(angle) * 40)
-                    context.lineTo(cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius)
-                    context.stroke()
-                }
+                drawSpeedLines(context, canvas.width, canvas.height, {
+                    count: speedCount,
+                    innerRadius: speedInner,
+                    angle: speedAngle,
+                    spread: speedSpread,
+                    lineWidth: speedWidth,
+                    color: brushColor,
+                    opacity: 1,
+                })
             }
         }
         dirtyPaint.add(layer.id)
@@ -1861,7 +1867,31 @@
                     <button class="mini" onclick={() => referenceInput?.click()}>参考</button>
                     <button class="mini" onclick={() => void addPattern('tone')}>网点</button>
                     <button class="mini" onclick={() => void addPattern('speed')}>速度线</button>
+                    <button class="mini" onclick={() => (effectPanelOpen = !effectPanelOpen)}>效果</button>
                 </div>
+                {#if effectPanelOpen}
+                    <div class="grid grid-cols-2 gap-x-2 gap-y-1 border-b border-white/10 p-2 text-[10px] text-white/60">
+                        <div class="col-span-2 flex items-center justify-between">
+                            <span class="text-[11px] font-semibold text-white/80">网点</span>
+                            <button class="mini" onclick={() => void addPattern('tone')}>生成</button>
+                        </div>
+                        <label>间距<input class="w-full rounded border border-white/15 bg-white/5 px-1 py-0.5 text-[11px] text-white" type="number" min="2" max="64" bind:value={toneSpacing} /></label>
+                        <label>点径<input class="w-full rounded border border-white/15 bg-white/5 px-1 py-0.5 text-[11px] text-white" type="number" min="0.25" max="12" step="0.25" bind:value={toneDotSize} /></label>
+                        <label>角度<input class="w-full rounded border border-white/15 bg-white/5 px-1 py-0.5 text-[11px] text-white" type="number" min="-180" max="180" bind:value={toneAngle} /></label>
+                        <div class="flex items-end justify-end">
+                            <span class="text-white/35">颜色取笔刷色</span>
+                        </div>
+                        <div class="col-span-2 mt-1 flex items-center justify-between border-t border-white/10 pt-1">
+                            <span class="text-[11px] font-semibold text-white/80">速度线</span>
+                            <button class="mini" onclick={() => void addPattern('speed')}>生成</button>
+                        </div>
+                        <label>数量<input class="w-full rounded border border-white/15 bg-white/5 px-1 py-0.5 text-[11px] text-white" type="number" min="2" max="240" bind:value={speedCount} /></label>
+                        <label>内径<input class="w-full rounded border border-white/15 bg-white/5 px-1 py-0.5 text-[11px] text-white" type="number" min="0" max="1200" bind:value={speedInner} /></label>
+                        <label>角度<input class="w-full rounded border border-white/15 bg-white/5 px-1 py-0.5 text-[11px] text-white" type="number" min="-180" max="180" bind:value={speedAngle} /></label>
+                        <label>扩散<input class="w-full rounded border border-white/15 bg-white/5 px-1 py-0.5 text-[11px] text-white" type="number" min="1" max="360" bind:value={speedSpread} /></label>
+                        <label>线宽<input class="w-full rounded border border-white/15 bg-white/5 px-1 py-0.5 text-[11px] text-white" type="number" min="0.25" max="24" step="0.25" bind:value={speedWidth} /></label>
+                    </div>
+                {/if}
                 {#if draggingId}
                     <div class="drag-hint">{dragHint || '拖动中…'}</div>
                 {/if}

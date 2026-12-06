@@ -1657,3 +1657,94 @@ test('CJK-aware text layout keeps words, kinsoku punctuation and letter spacing'
     expect(result.newlines).toEqual(['one', '', 'two'])
     expect(result.long).toEqual(['ab', 'cd', 'ef', 'gh'])
 }, 30_000)
+
+test('screentone and speed-line patterns respond to their settings', async () => {
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'networkidle' })
+    const result = await page.evaluate(async () => {
+        const { drawSpeedLines, drawTonePattern } = await import('/src/lib/patterns.ts')
+        const count = (
+            draw: (context: CanvasRenderingContext2D, width: number, height: number) => void,
+        ): number => {
+            const canvas = document.createElement('canvas')
+            canvas.width = 120
+            canvas.height = 120
+            const context = canvas.getContext('2d')
+            if (!context) throw new Error('pattern context missing')
+            draw(context, canvas.width, canvas.height)
+            const data = context.getImageData(0, 0, canvas.width, canvas.height).data
+            let visible = 0
+            for (let index = 3; index < data.length; index += 4) {
+                if (data[index]! > 0) visible += 1
+            }
+            return visible
+        }
+        const tone = (spacing: number, dotSize: number, angle = 0): number =>
+            count((context, width, height) =>
+                drawTonePattern(context, width, height, {
+                    spacing,
+                    dotSize,
+                    angle,
+                    color: '#000000',
+                    opacity: 1,
+                }),
+            )
+        const speed = (lineCount: number, spread: number): number =>
+            count((context, width, height) =>
+                drawSpeedLines(context, width, height, {
+                    count: lineCount,
+                    innerRadius: 10,
+                    angle: 0,
+                    spread,
+                    lineWidth: 2,
+                    color: '#000000',
+                    opacity: 1,
+                }),
+            )
+        return {
+            toneSparse: tone(24, 2),
+            toneDense: tone(12, 2),
+            toneBig: tone(24, 4),
+            toneRotated: tone(16, 2, 30),
+            speedFew: speed(8, 360),
+            speedMany: speed(32, 360),
+            speedNarrow: speed(32, 90),
+        }
+    })
+    expect(result.toneDense).toBeGreaterThan(result.toneSparse)
+    expect(result.toneBig).toBeGreaterThan(result.toneSparse)
+    expect(result.toneRotated).toBeGreaterThan(0)
+    expect(result.speedMany).toBeGreaterThan(result.speedFew)
+    expect(result.speedNarrow).toBeLessThan(result.speedMany)
+}, 30_000)
+
+test('Panel Studio creates a screentone paint layer', async () => {
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'networkidle' })
+    const project = await createMangaProject('Pattern test', vertexTestDocument())
+    await openMangaProject(project.id)
+    await openStudio()
+    const studio = page.locator('[aria-label="Panel Studio"]')
+    await studio.getByRole('button', { name: '网点', exact: true }).click()
+    await studio.getByText('Tone', { exact: true }).first().waitFor()
+    await studio.getByRole('button', { name: '应用' }).click()
+    await page.waitForTimeout(800)
+    await studio.getByRole('button', { name: '关闭' }).click()
+    await page.waitForTimeout(400)
+
+    const raw = (await page.evaluate(async (id) => {
+        const response = await fetch(`/api/manga/projects/${id}`)
+        return response.json()
+    }, project.id)) as {
+        document: {
+            pages: {
+                panels: {
+                    layers: { name: string; kind: string; assetHash?: string }[]
+                }[]
+            }[]
+        }
+    }
+    const created = raw.document.pages[0]?.panels[0]?.layers.find(
+        (layer) => layer.name === 'Tone' && layer.kind === 'paint',
+    )
+    expect(created).toBeTruthy()
+    expect(created?.assetHash).toBeTruthy()
+}, 60_000)

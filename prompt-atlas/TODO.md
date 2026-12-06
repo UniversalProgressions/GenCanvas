@@ -184,14 +184,17 @@ asset-URL/direct-heavy-fetch are follow-ups. These are cleanup items, not blocke
       presets, page layout templates, keyboard shortcuts, and a 100%-preview/export pixel regression test.
       Cold PDF optimization is frozen at ~3.3 s/20 pages; revisit only on 50+ pages, reported pain,
       or a changed print/DPI requirement. Text now supports vertical writing and six bubble shapes. Rendering engine decision: Canvas 2D + Fabric, WebGL deferred (see
-      `../docs/manga/rendering-engine.md`). Remaining M3: richer brushes/effects, the rest of
-      advanced typography (font embedding, shadows, auto-fit, vertical punctuation), PWA/offline.
+      `../docs/manga/rendering-engine.md`). Remaining M3: the richer brush engine
+      (pressure/texture/stabilizer, smudge), more effects, the rest of advanced typography
+      (font embedding, shadows, auto-fit, vertical punctuation), PWA/offline.
 - [x] `project_links` API + both UIs: a Manga project links Atlas experiments; Manga opens Atlas;
       Atlas shows “Used in” and opens Manga; Manga Styles searches Atlas annotations.
 - [x] Cross-tool capture: the Manga link panel can create a new Atlas exploration, link it, and
       open it. (The Atlas exploration starts empty; importing page content is still M3.)
 - [x] Panel geometry upgrade (2026-12-06): polygon outlines, vertex editor and straight-line knife
       split, with parser/storage/render/browser tests; see `docs/manga/panel-geometry-upgrade.md`.
+- [x] M3 effects first slice (2026-12-06): parameterized screentone and speed-line paint layers
+      with a Studio effects panel; see `docs/manga/patterns.md`.
 - [x] M3 typography first slice (2026-12-06): CJK kinsoku wrapping, Latin word grouping, explicit
       newlines and letter-spacing-aware page/export text; Fabric `charSpacing` units corrected. See
       `docs/manga/typography.md`.

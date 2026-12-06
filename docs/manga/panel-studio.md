@@ -134,7 +134,8 @@ Krita-like, but M2-small:
 
 - brush / eraser (raster paint layer; eraser uses `destination-out`);
 - size, color, opacity, hardness (soft shadow edge);
-- one-click tone dots and speed-line raster layers;
+- one-click tone dots and speed-line raster layers, plus an **效果** panel for dot spacing/size/angle
+  and line count/inner radius/spread/width (see [patterns.md](patterns.md));
 - reference layers (upload, opacity, shown in the editor, excluded from export/model input);
 - layer groups (visibility/opacity inherited; a group moves with all descendants) and optional image
   masks for paint/model/reference layers (add, replace or remove);
