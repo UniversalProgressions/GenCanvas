@@ -357,15 +357,33 @@ export async function renderPanelToCanvas(
     if (panel.imageHash) {
         const image = await loadImage(options.assetUrl(panel.imageHash))
         if (image) {
+            const cropX = Math.max(0, Math.min(1, panel.imageCropX ?? 0))
+            const cropY = Math.max(0, Math.min(1, panel.imageCropY ?? 0))
+            const cropWidth = Math.max(0.01, Math.min(1 - cropX, panel.imageCropWidth ?? 1))
+            const cropHeight = Math.max(0.01, Math.min(1 - cropY, panel.imageCropHeight ?? 1))
+            const sourceX = image.width * cropX
+            const sourceY = image.height * cropY
+            const sourceWidth = image.width * cropWidth
+            const sourceHeight = image.height * cropHeight
             const scale =
-                Math.max(panel.width / image.width, panel.height / image.height) * panel.imageScale
-            const width = image.width * scale
-            const height = image.height * scale
+                Math.max(panel.width / sourceWidth, panel.height / sourceHeight) * panel.imageScale
+            const width = sourceWidth * scale
+            const height = sourceHeight * scale
             context.save()
             context.translate(panel.width / 2 + panel.imageX, panel.height / 2 + panel.imageY)
             context.rotate(((panel.imageRotation ?? 0) * Math.PI) / 180)
             context.scale(panel.imageFlipX ? -1 : 1, panel.imageFlipY ? -1 : 1)
-            context.drawImage(image, -width / 2, -height / 2, width, height)
+            context.drawImage(
+                image,
+                sourceX,
+                sourceY,
+                sourceWidth,
+                sourceHeight,
+                -width / 2,
+                -height / 2,
+                width,
+                height,
+            )
             context.restore()
         }
     }

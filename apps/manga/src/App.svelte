@@ -296,6 +296,28 @@
         markPageDirty()
     }
 
+    function updateCrop(
+        patch: Partial<Pick<MangaPanel, 'imageCropX' | 'imageCropY' | 'imageCropWidth' | 'imageCropHeight'>>,
+    ): void {
+        if (!selected) return
+        const x = Math.max(0, Math.min(0.99, patch.imageCropX ?? selected.imageCropX ?? 0))
+        const y = Math.max(0, Math.min(0.99, patch.imageCropY ?? selected.imageCropY ?? 0))
+        const width = Math.max(
+            0.01,
+            Math.min(1 - x, patch.imageCropWidth ?? selected.imageCropWidth ?? 1),
+        )
+        const height = Math.max(
+            0.01,
+            Math.min(1 - y, patch.imageCropHeight ?? selected.imageCropHeight ?? 1),
+        )
+        updatePanel(selected.id, {
+            imageCropX: x,
+            imageCropY: y,
+            imageCropWidth: width,
+            imageCropHeight: height,
+        })
+    }
+
     function updatePageSize(width: number, height: number): void {
         if (!page) return
         patchPage(pageIndex, (current) => ({
@@ -1004,6 +1026,45 @@
                                 updatePanel(selected.id, { imageFlipY: !(selected.imageFlipY ?? false) })}
                         >垂直翻转</button>
                     </div>
+                    <div class="mb-1 text-[10px] text-[#6b6375]">裁剪（%）</div>
+                    <div class="grid grid-cols-4 gap-1">
+                        <label class="field">X
+                            <input
+                                type="number"
+                                min="0"
+                                max="99"
+                                value={Math.round((selected.imageCropX ?? 0) * 100)}
+                                onchange={(event) => updateCrop({ imageCropX: Number((event.target as HTMLInputElement).value) / 100 })}
+                            />
+                        </label>
+                        <label class="field">Y
+                            <input
+                                type="number"
+                                min="0"
+                                max="99"
+                                value={Math.round((selected.imageCropY ?? 0) * 100)}
+                                onchange={(event) => updateCrop({ imageCropY: Number((event.target as HTMLInputElement).value) / 100 })}
+                            />
+                        </label>
+                        <label class="field">宽
+                            <input
+                                type="number"
+                                min="1"
+                                max="100"
+                                value={Math.round((selected.imageCropWidth ?? 1) * 100)}
+                                onchange={(event) => updateCrop({ imageCropWidth: Number((event.target as HTMLInputElement).value) / 100 })}
+                            />
+                        </label>
+                        <label class="field">高
+                            <input
+                                type="number"
+                                min="1"
+                                max="100"
+                                value={Math.round((selected.imageCropHeight ?? 1) * 100)}
+                                onchange={(event) => updateCrop({ imageCropHeight: Number((event.target as HTMLInputElement).value) / 100 })}
+                            />
+                        </label>
+                    </div>
                     <div class="grid grid-cols-2 gap-2">
                         <label class="field">X<input type="number" value={selected.x} onchange={(event) => updatePanel(selected.id, { x: Number((event.target as HTMLInputElement).value) })} /></label>
                         <label class="field">Y<input type="number" value={selected.y} onchange={(event) => updatePanel(selected.id, { y: Number((event.target as HTMLInputElement).value) })} /></label>
@@ -1011,7 +1072,7 @@
                         <label class="field">高<input type="number" value={selected.height} onchange={(event) => updatePanel(selected.id, { height: Math.max(40, Number((event.target as HTMLInputElement).value)) })} /></label>
                     </div>
                     <div class="mt-3 grid grid-cols-2 gap-2">
-                        <button class="toolbar" onclick={() => updatePanel(selected.id, { imageX: 0, imageY: 0, imageScale: 1, imageRotation: 0, imageFlipX: false, imageFlipY: false })}>重置图片</button>
+                        <button class="toolbar" onclick={() => updatePanel(selected.id, { imageX: 0, imageY: 0, imageScale: 1, imageRotation: 0, imageFlipX: false, imageFlipY: false, imageCropX: 0, imageCropY: 0, imageCropWidth: 1, imageCropHeight: 1 })}>重置图片</button>
                         <button class="toolbar text-red-700" onclick={() => removePanel(selected.id)}>删除分格</button>
                         <button class="toolbar" onclick={duplicatePanel}>复制分格</button>
                         <button class="toolbar" onclick={() => (selectedId = undefined)}>取消选择</button>

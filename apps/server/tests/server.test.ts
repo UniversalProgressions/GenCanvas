@@ -367,6 +367,10 @@ describe('platform + atlas', () => {
               imageRotation: 15,
               imageFlipX: true,
               imageFlipY: false,
+              imageCropX: 0.1,
+              imageCropY: 0.2,
+              imageCropWidth: 0.7,
+              imageCropHeight: 0.6,
               layers: [
                 {
                   id: 'layer-group-1',
@@ -458,6 +462,8 @@ describe('platform + atlas', () => {
     expect(savedBody.document.pages[0]?.panels[0]?.imageHash).toBe(assetHash)
     expect(savedBody.document.pages[0]?.panels[0]?.imageRotation).toBe(15)
     expect(savedBody.document.pages[0]?.panels[0]?.imageFlipX).toBe(true)
+    expect(savedBody.document.pages[0]?.panels[0]?.imageCropX).toBe(0.1)
+    expect(savedBody.document.pages[0]?.panels[0]?.imageCropWidth).toBe(0.7)
     expect(savedBody.document.pages[0]?.panels[0]?.layers).toHaveLength(4)
     expect(savedBody.document.pages[0]?.panels[0]?.layers?.[2]?.includeInModel).toBe(false)
     expect(savedBody.document.pages[0]?.panels[0]?.layers?.[2]?.fontWeight).toBe(700)

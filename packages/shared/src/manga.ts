@@ -89,6 +89,11 @@ export interface MangaPanel {
   imageRotation?: number | undefined
   imageFlipX?: boolean | undefined
   imageFlipY?: boolean | undefined
+  /** Normalized source-image crop rectangle, 0..1. */
+  imageCropX?: number | undefined
+  imageCropY?: number | undefined
+  imageCropWidth?: number | undefined
+  imageCropHeight?: number | undefined
   /** Panel-internal layers above the base image; absent in v1 documents. */
   layers?: MangaPanelLayer[]
 }
@@ -371,6 +376,22 @@ export function parseMangaDocument(value: unknown): MangaRead {
               panel.imageFlipY,
               `pages[${pageIndex}].panels[${panelIndex}].imageFlipY`,
               false,
+            ),
+            imageCropX: Math.max(
+              0,
+              Math.min(1, finite(panel.imageCropX ?? 0, `pages[${pageIndex}].panels[${panelIndex}].imageCropX`)),
+            ),
+            imageCropY: Math.max(
+              0,
+              Math.min(1, finite(panel.imageCropY ?? 0, `pages[${pageIndex}].panels[${panelIndex}].imageCropY`)),
+            ),
+            imageCropWidth: Math.max(
+              0.01,
+              Math.min(1, finite(panel.imageCropWidth ?? 1, `pages[${pageIndex}].panels[${panelIndex}].imageCropWidth`)),
+            ),
+            imageCropHeight: Math.max(
+              0.01,
+              Math.min(1, finite(panel.imageCropHeight ?? 1, `pages[${pageIndex}].panels[${panelIndex}].imageCropHeight`)),
             ),
             layers,
           } satisfies MangaPanel

@@ -110,8 +110,7 @@ client, not a Manga zip.
   model, groups, Textbox, selection/transform, brush and image layers are all needed once paint and
   text land.
 - **Panels:** drag the purple top-left handle to move; drag the bottom-right handle to resize; drag
-  the image itself to pan; the scale slider changes `imageScale`; rotation and X/Y flip are panel
-  image transforms.
+  the image itself to pan; the scale slider changes `imageScale`; rotation, X/Y flip and a normalized source crop are panel image transforms.
 - **Images:** the hidden file input uploads through the shared asset endpoint, then sets the panel's
   `imageHash`.
 - **Pages:** add page; page list; one page is rendered at a time.
