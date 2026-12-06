@@ -15,19 +15,20 @@ Chromium, a temporary SQLite DB, and the Manga Vite dev server.
 
 | Operation | Result |
 | --- | ---: |
-| Open project and render page 1 | 702 ms |
-| Switch to page 20 | 355 ms |
-| Open Panel Studio for the 100-layer panel | 594 ms |
+| Open project and render page 1 | 661 ms |
+| Switch to page 20 | 341 ms |
+| Open Panel Studio for the 100-layer panel | 568 ms |
 | Save whole project | 571 ms |
-| Export all pages to CBZ | 539 ms |
-| Export all pages to PDF (150 DPI) | 3,136 ms |
+| Export all pages to CBZ | 755 ms |
+| Export all pages to PDF (150 DPI) | 3,149 ms |
 
 ## Interpretation
 
-- Fabric page rendering is acceptable at this size; opening the project is under 1 s.
+- Fabric page rendering is acceptable at this size; opening the project is under 1 s. The page preview
+now rasterizes panels through the shared canvas renderer; the numbers above are after that change.
 - Page switching is ~350 ms, which is noticeable but not blocking.
 - Panel Studio with 100 layers opens under 600 ms.
-- PDF is the clear outlier: **3.1 s for 20 pages**, roughly 6× CBZ. It renders each page to PNG and
+- PDF remains the clear outlier: **3.1 s for 20 pages**, roughly 4× CBZ. It renders each page to PNG and
   then embeds it in `pdf-lib`; this is CPU/encode work, not server work.
 - The current fixture has **no image decoding**. A 500-image Atlas or panels with large raster layers
   will be dominated by asset download/decode, so the next benchmark must include real images.

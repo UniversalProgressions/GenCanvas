@@ -246,3 +246,79 @@ test('Panel Studio edits, saves, rejects unsaved changes, and preserves the page
     if (!pdfPath) throw new Error('PDF download has no path')
     expect(readFileSync(pdfPath).subarray(0, 5).toString()).toBe('%PDF-')
 }, 120_000)
+
+test('shared renderer applies group masks with alpha cutoff', async () => {
+    const result = await page.evaluate(async () => {
+        const { renderPanelToCanvas } = await import('/src/lib/render-panel.ts')
+        const makeImage = (draw: (context: CanvasRenderingContext2D) => void): string => {
+            const canvas = document.createElement('canvas')
+            canvas.width = 100
+            canvas.height = 100
+            const context = canvas.getContext('2d')
+            if (context) draw(context)
+            return canvas.toDataURL('image/png')
+        }
+        const red = makeImage((context) => {
+            context.fillStyle = '#ff0000'
+            context.fillRect(0, 0, 100, 100)
+        })
+        const leftMask = makeImage((context) => {
+            context.fillStyle = '#ffffff'
+            context.fillRect(0, 0, 50, 100)
+        })
+        const panel = {
+            id: 'render-panel',
+            x: 0,
+            y: 0,
+            width: 100,
+            height: 100,
+            imageHash: null,
+            imageX: 0,
+            imageY: 0,
+            imageScale: 1,
+            layers: [
+                {
+                    id: 'group',
+                    kind: 'group',
+                    name: 'Group',
+                    visible: true,
+                    locked: false,
+                    includeInModel: false,
+                    opacity: 1,
+                    blendMode: 'source-over',
+                    maskHash: leftMask,
+                    x: 0,
+                    y: 0,
+                    width: 100,
+                    height: 100,
+                },
+                {
+                    id: 'paint',
+                    kind: 'paint',
+                    name: 'Paint',
+                    visible: true,
+                    locked: false,
+                    includeInModel: true,
+                    opacity: 1,
+                    blendMode: 'source-over',
+                    groupId: 'group',
+                    assetHash: red,
+                    x: 0,
+                    y: 0,
+                    width: 100,
+                    height: 100,
+                },
+            ],
+        }
+        const canvas = await renderPanelToCanvas(panel, { assetUrl: (hash: string) => hash })
+        const context = canvas.getContext('2d')
+        if (!context) throw new Error('no render context')
+        const inside = context.getImageData(20, 20, 1, 1).data
+        const outside = context.getImageData(80, 20, 1, 1).data
+        return { width: canvas.width, inside: [...inside], outside: [...outside] }
+    })
+    expect(result.width).toBe(100)
+    expect(result.inside[0]).toBe(255)
+    expect(result.inside[3]).toBeGreaterThan(0)
+    expect(result.outside[3]).toBe(0)
+}, 30_000)
