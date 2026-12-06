@@ -98,6 +98,8 @@
     let dragOverId = $state<string>()
     let dragPosition = $state<'before' | 'after' | 'inside'>()
     let rootDragOver = $state(false)
+    let groupPreview = $state(true)
+    let nestedRendering = false
     const groups = $derived(layers.filter((layer) => layer.kind === 'group'))
     const displayLayers = $derived.by(() => {
         const visiting = new Set<string>()
@@ -367,9 +369,9 @@
                     ? { stroke: layer.strokeColor ?? '#111111', strokeWidth: layer.strokeWidth as number }
                     : {}),
                 textAlign: layer.align ?? 'left',
-                opacity: effectiveLayerOpacity(layers, layer),
+                opacity: nestedRendering ? layer.opacity : effectiveLayerOpacity(layers, layer),
                 globalCompositeOperation: layer.blendMode ?? 'source-over',
-                visible: layerVisible(layers, layer),
+                visible: nestedRendering ? layer.visible : layerVisible(layers, layer),
                 selectable: !layer.locked,
             }
         }
@@ -377,18 +379,18 @@
             return {
                 left: layer.x,
                 top: layer.y,
-                opacity: effectiveLayerOpacity(layers, layer),
+                opacity: nestedRendering ? layer.opacity : effectiveLayerOpacity(layers, layer),
                 globalCompositeOperation: layer.blendMode ?? 'source-over',
-                visible: layerVisible(layers, layer),
+                visible: nestedRendering ? layer.visible : layerVisible(layers, layer),
                 selectable: !layer.locked,
             }
         }
         return {
             left: layer.x,
             top: layer.y,
-            opacity: effectiveLayerOpacity(layers, layer),
+            opacity: nestedRendering ? layer.opacity : effectiveLayerOpacity(layers, layer),
             globalCompositeOperation: layer.blendMode ?? 'source-over',
-            visible: layerVisible(layers, layer),
+            visible: nestedRendering ? layer.visible : layerVisible(layers, layer),
             selectable: !layer.locked,
         }
     }
@@ -553,22 +555,61 @@
         return undefined
     }
 
+    async function makeLayerTree(
+        entries: MangaPanelLayer[],
+        parentId: string | null,
+    ): Promise<FabricObject[]> {
+        const objects: FabricObject[] = []
+        for (const layer of entries) {
+            if ((layer.groupId ?? null) !== parentId || !layer.visible) continue
+            if (layer.kind === 'group') {
+                const children = await makeLayerTree(entries, layer.id)
+                if (children.length === 0) continue
+                const group = new Group(children, {
+                    left: 0,
+                    top: 0,
+                    originX: 'left',
+                    originY: 'top',
+                    opacity: layer.opacity,
+                    globalCompositeOperation: layer.blendMode ?? 'source-over',
+                    selectable: false,
+                    evented: false,
+                })
+                group.set('layerId', layer.id)
+                layerObjects.set(layer.id, [group])
+                objects.push(group)
+            } else {
+                const object = await makeLayerObject(layer)
+                if (!object) continue
+                layerObjects.set(layer.id, [object])
+                objects.push(object)
+            }
+        }
+        return objects
+    }
+
     async function renderLayers(): Promise<void> {
         if (!fabric) return
-        for (const objects of layerObjects.values()) {
-            for (const object of objects) fabric.remove(object)
+        for (const object of [...fabric.getObjects()]) {
+            if (object.get('layerId')) fabric.remove(object)
         }
         layerObjects.clear()
         paintImages.clear()
-        for (const layer of [...layers].sort((a, b) => layers.indexOf(a) - layers.indexOf(b))) {
-            const object = await makeLayerObject(layer)
-            if (!object) continue
-            layerObjects.set(layer.id, [object])
-            fabric.add(object)
+        nestedRendering = groupPreview
+        if (groupPreview) {
+            const objects = await makeLayerTree(layers, null)
+            for (const object of objects) fabric.add(object)
+        } else {
+            for (const layer of [...layers].sort((a, b) => layers.indexOf(a) - layers.indexOf(b))) {
+                const object = await makeLayerObject(layer)
+                if (!object) continue
+                layerObjects.set(layer.id, [object])
+                fabric.add(object)
+            }
         }
+        nestedRendering = false
         fabric.requestRenderAll()
     }
-
     function syncSelection(): void {
         const selected = fabric?.getActiveObject() as FabricObject | undefined
         const id = selected?.get('layerId') as string | undefined
@@ -1281,6 +1322,14 @@
             </div>
             <button class="toolbar" onclick={undoHistory} disabled={historyIndex <= 0}>↶</button>
             <button class="toolbar" onclick={redoHistory} disabled={historyIndex >= history.length - 1}>↷</button>
+            <button
+                class={`toolbar ${groupPreview ? 'primary' : ''}`}
+                onclick={() => {
+                    groupPreview = !groupPreview
+                    void renderLayers()
+                }}
+                disabled={busy || modelBusy}
+            >组预览</button>
             <button
                 class={`toolbar ${maskMode ? 'primary' : ''}`}
                 onclick={toggleMask}
