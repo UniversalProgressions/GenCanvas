@@ -1,0 +1,1 @@
+ALTER TABLE `manga_panel_layers` ADD `mask_feather` real DEFAULT 0 NOT NULL;

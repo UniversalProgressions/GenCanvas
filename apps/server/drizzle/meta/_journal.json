@@ -43,6 +43,13 @@
       "when": 1796543955397,
       "tag": "0005_goofy_shotgun",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796545075887,
+      "tag": "0006_aberrant_grey_gargoyle",
+      "breakpoints": true
     }
   ]
 }

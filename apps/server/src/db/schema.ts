@@ -233,6 +233,7 @@ export const mangaPanelLayers = sqliteTable(
     groupId: text('group_id'),
     assetHash: text('asset_hash'),
     maskHash: text('mask_hash'),
+    maskFeather: real('mask_feather').notNull().default(0),
     x: real('x').notNull().default(0),
     y: real('y').notNull().default(0),
     width: real('width').notNull().default(1),

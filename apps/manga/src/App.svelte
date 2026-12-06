@@ -374,13 +374,16 @@
     async function applyCanvasMask(
         canvas: HTMLCanvasElement,
         maskHash: string,
+        feather = 0,
     ): Promise<void> {
         const context = canvas.getContext('2d')
         if (!context) return
         const mask = await loadImage(api.assetUrl(maskHash))
         if (!mask) return
         context.globalCompositeOperation = 'destination-in'
+        if (feather > 0) context.filter = `blur(${feather}px)`
         context.drawImage(mask, 0, 0, canvas.width, canvas.height)
+        context.filter = 'none'
         context.globalCompositeOperation = 'source-over'
     }
 
@@ -399,7 +402,9 @@
                 const groupContext = canvas.getContext('2d')
                 if (!groupContext) continue
                 await drawLayerTree(groupContext, layers, layer.id)
-                if (layer.maskHash) await applyCanvasMask(canvas, layer.maskHash)
+                if (layer.maskHash) {
+                    await applyCanvasMask(canvas, layer.maskHash, layer.maskFeather ?? 0)
+                }
                 context.save()
                 context.globalAlpha = layer.opacity
                 context.globalCompositeOperation = layer.blendMode ?? 'source-over'
@@ -585,7 +590,12 @@
             const mask = await loadImage(api.assetUrl(layer.maskHash))
             if (mask) {
                 local.globalCompositeOperation = 'destination-in'
+                if ((layer.maskFeather ?? 0) > 0) {
+                    local.filter = `blur(${layer.maskFeather}px)`
+                }
                 local.drawImage(mask, 0, 0, canvas.width, canvas.height)
+                local.filter = 'none'
+                local.globalCompositeOperation = 'source-over'
             }
         }
         context.drawImage(canvas, x, y)
@@ -605,7 +615,12 @@
         if (!context) return image
         context.drawImage(image, 0, 0, canvas.width, canvas.height)
         context.globalCompositeOperation = 'destination-in'
+        if ((layer.maskFeather ?? 0) > 0) {
+            context.filter = `blur(${layer.maskFeather}px)`
+        }
         context.drawImage(mask, 0, 0, canvas.width, canvas.height)
+        context.filter = 'none'
+        context.globalCompositeOperation = 'source-over'
         return canvas
     }
 

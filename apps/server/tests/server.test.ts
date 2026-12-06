@@ -389,6 +389,7 @@ describe('platform + atlas', () => {
                   groupId: 'layer-group-1',
                   assetHash,
                   maskHash: assetHash,
+                  maskFeather: 8,
                   x: 0,
                   y: 0,
                   width: 500,
@@ -458,6 +459,7 @@ describe('platform + atlas', () => {
     expect(savedBody.document.pages[0]?.panels[0]?.layers?.[2]?.blendMode).toBe('multiply')
     expect(savedBody.document.pages[0]?.panels[0]?.layers?.[2]?.groupId).toBe('layer-group-1')
     expect(savedBody.document.pages[0]?.panels[0]?.layers?.[1]?.maskHash).toBe(assetHash)
+    expect(savedBody.document.pages[0]?.panels[0]?.layers?.[1]?.maskFeather).toBe(8)
     expect(savedBody.document.pages[0]?.panels[0]?.layers?.[3]?.kind).toBe('reference')
 
     const opened = await call(`/api/manga/projects/${project.id}`)

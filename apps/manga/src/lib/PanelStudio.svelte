@@ -416,6 +416,7 @@
     async function maskedCanvas(
         source: HTMLCanvasElement,
         maskHash: string | null | undefined,
+        feather = 0,
     ): Promise<HTMLCanvasElement> {
         if (!maskHash) return source
         const canvas = document.createElement('canvas')
@@ -427,7 +428,9 @@
         try {
             const mask = await loadCanvasImage(api.assetUrl(maskHash))
             context.globalCompositeOperation = 'destination-in'
+            if (feather > 0) context.filter = `blur(${feather}px)`
             context.drawImage(mask, 0, 0, canvas.width, canvas.height)
+            context.filter = 'none'
             context.globalCompositeOperation = 'source-over'
         } catch {
             // A missing mask leaves the image unmasked.
@@ -443,20 +446,41 @@
     ): Promise<void> {
         if (!layer.maskHash) return
         try {
-            const mask = await FabricImage.fromURL(api.assetUrl(layer.maskHash), {
-                crossOrigin: 'anonymous',
-            })
-            mask.set({
-                left: layer.x + offsetX,
-                top: layer.y + offsetY,
-                originX: 'left',
-                originY: 'top',
-                scaleX: layer.width / Math.max(1, mask.width),
-                scaleY: layer.height / Math.max(1, mask.height),
-                absolutePositioned: true,
-                selectable: false,
-                evented: false,
-            })
+            let mask: FabricImage
+            if ((layer.maskFeather ?? 0) > 0) {
+                const source = await loadCanvasImage(api.assetUrl(layer.maskHash))
+                const canvas = document.createElement('canvas')
+                canvas.width = Math.max(1, Math.round(layer.width))
+                canvas.height = Math.max(1, Math.round(layer.height))
+                const context = canvas.getContext('2d')
+                if (context) {
+                    context.filter = `blur(${layer.maskFeather}px)`
+                    context.drawImage(source, 0, 0, canvas.width, canvas.height)
+                }
+                mask = new FabricImage(canvas, {
+                    originX: 'left',
+                    originY: 'top',
+                    absolutePositioned: true,
+                    selectable: false,
+                    evented: false,
+                })
+                mask.set({ left: layer.x + offsetX, top: layer.y + offsetY })
+            } else {
+                mask = await FabricImage.fromURL(api.assetUrl(layer.maskHash), {
+                    crossOrigin: 'anonymous',
+                })
+                mask.set({
+                    left: layer.x + offsetX,
+                    top: layer.y + offsetY,
+                    originX: 'left',
+                    originY: 'top',
+                    scaleX: layer.width / Math.max(1, mask.width),
+                    scaleY: layer.height / Math.max(1, mask.height),
+                    absolutePositioned: true,
+                    selectable: false,
+                    evented: false,
+                })
+            }
             object.clipPath = mask
         } catch {
             // A missing mask leaves the layer unmasked.
@@ -466,7 +490,7 @@
     async function makeLayerObject(layer: MangaPanelLayer): Promise<FabricObject | undefined> {
         if (layer.kind === 'group') return undefined
         if (layer.kind === 'paint' || layer.kind === 'model') {
-            const canvas = await maskedCanvas(await paintCanvasFor(layer), layer.maskHash)
+            const canvas = await maskedCanvas(await paintCanvasFor(layer), layer.maskHash, layer.maskFeather ?? 0)
             const image = new FabricImage(canvas, {
                 ...activeLayerStyle(layer),
                 originX: 'left',
@@ -487,7 +511,7 @@
                 canvas.width = Math.max(1, Math.round(layer.width))
                 canvas.height = Math.max(1, Math.round(layer.height))
                 canvas.getContext('2d')?.drawImage(source, 0, 0, canvas.width, canvas.height)
-                const image = new FabricImage(await maskedCanvas(canvas, layer.maskHash), {
+                const image = new FabricImage(await maskedCanvas(canvas, layer.maskHash, layer.maskFeather ?? 0), {
                     ...activeLayerStyle(layer),
                     originX: 'left',
                     originY: 'top',
@@ -1651,6 +1675,24 @@
                                     <button class="mini" onclick={() => patchActive({ maskHash: null })}>移除遮罩</button>
                                 {/if}
                             </div>
+                            {#if activeLayer.maskHash}
+                                <label class="field">
+                                    遮罩羽化 {Math.round(activeLayer.maskFeather ?? 0)} px
+                                    <input
+                                        type="range"
+                                        min="0"
+                                        max="40"
+                                        step="1"
+                                        value={activeLayer.maskFeather ?? 0}
+                                        oninput={(event) =>
+                                            patchActive({
+                                                maskFeather: Number(
+                                                    (event.target as HTMLInputElement).value,
+                                                ),
+                                            })}
+                                    />
+                                </label>
+                            {/if}
                         {/if}
                         {#if activeLayer.kind === 'text' || activeLayer.kind === 'bubble'}
                             <label class="field">

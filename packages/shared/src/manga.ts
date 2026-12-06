@@ -31,6 +31,8 @@ export interface MangaPanelLayer {
   assetHash?: string | null | undefined
   /** Optional alpha mask asset for image layers. */
   maskHash?: string | null | undefined
+  /** Blur radius for the mask edge, in panel pixels. */
+  maskFeather?: number | undefined
   x: number
   y: number
   width: number
@@ -210,6 +212,7 @@ function parseLayer(value: unknown, field: string): MangaPanelLayer {
     blendMode: blendMode(layer.blendMode, `${field}.blendMode`),
     assetHash: maybeImageHash(layer.assetHash, `${field}.assetHash`),
     maskHash: maybeImageHash(layer.maskHash, `${field}.maskHash`),
+    maskFeather: Math.max(0, Math.min(100, finite(layer.maskFeather, `${field}.maskFeather`, 0))),
     x: finite(layer.x, `${field}.x`, 0),
     y: finite(layer.y, `${field}.y`, 0),
     width: positive(layer.width, `${field}.width`, 1),

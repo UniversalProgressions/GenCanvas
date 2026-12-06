@@ -202,20 +202,43 @@
     ): Promise<void> {
         if (!layer.maskHash) return
         try {
-            const mask = await FabricImage.fromURL(api.assetUrl(layer.maskHash), {
-                crossOrigin: 'anonymous',
-            })
-            mask.set({
-                left: panel.x + layer.x,
-                top: panel.y + layer.y,
-                originX: 'left',
-                originY: 'top',
-                scaleX: layer.width / Math.max(1, mask.width),
-                scaleY: layer.height / Math.max(1, mask.height),
-                absolutePositioned: true,
-                selectable: false,
-                evented: false,
-            })
+            let mask: FabricImage
+            if ((layer.maskFeather ?? 0) > 0) {
+                const source = await FabricImage.fromURL(api.assetUrl(layer.maskHash), {
+                    crossOrigin: 'anonymous',
+                })
+                const canvas = document.createElement('canvas')
+                canvas.width = Math.max(1, Math.round(layer.width))
+                canvas.height = Math.max(1, Math.round(layer.height))
+                const context = canvas.getContext('2d')
+                if (context) {
+                    context.filter = `blur(${layer.maskFeather}px)`
+                    context.drawImage(source.getElement() as CanvasImageSource, 0, 0, canvas.width, canvas.height)
+                }
+                mask = new FabricImage(canvas, {
+                    originX: 'left',
+                    originY: 'top',
+                    absolutePositioned: true,
+                    selectable: false,
+                    evented: false,
+                })
+                mask.set({ left: panel.x + layer.x, top: panel.y + layer.y })
+            } else {
+                mask = await FabricImage.fromURL(api.assetUrl(layer.maskHash), {
+                    crossOrigin: 'anonymous',
+                })
+                mask.set({
+                    left: panel.x + layer.x,
+                    top: panel.y + layer.y,
+                    originX: 'left',
+                    originY: 'top',
+                    scaleX: layer.width / Math.max(1, mask.width),
+                    scaleY: layer.height / Math.max(1, mask.height),
+                    absolutePositioned: true,
+                    selectable: false,
+                    evented: false,
+                })
+            }
             object.clipPath = mask
         } catch {
             // A missing mask leaves the layer unmasked.
@@ -276,7 +299,12 @@
                     if (context) {
                         context.drawImage(source.getElement() as CanvasImageSource, 0, 0, canvas.width, canvas.height)
                         context.globalCompositeOperation = 'destination-in'
+                        if ((layer.maskFeather ?? 0) > 0) {
+                            context.filter = `blur(${layer.maskFeather}px)`
+                        }
                         context.drawImage(mask.getElement() as CanvasImageSource, 0, 0, canvas.width, canvas.height)
+                        context.filter = 'none'
+                        context.globalCompositeOperation = 'source-over'
                     }
                     const image = new FabricImage(canvas, {
                         left: layer.x,
