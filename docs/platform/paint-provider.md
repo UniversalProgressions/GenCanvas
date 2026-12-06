@@ -1,6 +1,7 @@
 # Paint providers
 
-**Status: interface introduced 2026-12-06; Forge Classic is the only implementation.**
+**Status: interface introduced 2026-12-06; Forge Classic is the only implementation. AI multi-backend and
+ComfyUI support are deferred (2026-12-06) — they are not planned work unless the user asks.**
 
 Manga model paint does not call Forge directly from the route or the browser. The server has a
 small provider boundary:
@@ -37,7 +38,11 @@ FORGE_TIMEOUT_MS=600000
 
 An unknown `PAINT_PROVIDER` fails with a typed provider error; it does not silently fall back.
 
-## Adding a provider
+## Adding a provider (deferred)
+
+Do not implement another provider just because the interface exists. The boundary is kept to
+isolate Forge, not as an invitation to expand the AI surface. Revisit only when the user explicitly
+asks for another backend.
 
 1. Implement `PaintProvider`.
 2. Map its request/response into `PaintRequest` / `PaintResult`.
