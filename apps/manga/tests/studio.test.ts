@@ -520,3 +520,19 @@ test('autosaves and restores an unsaved page draft', async () => {
     const after = await projectDocument('Manga Studio test')
     expect(after.document.pages[0]?.panels.length).toBe(panelCount + 1)
 }, 30_000)
+
+test('undoes a page edit from the page history', async () => {
+    await page.getByRole('button', { name: 'Manga Studio test' }).first().click()
+    await page.waitForTimeout(400)
+    const before = await projectDocument('Manga Studio test')
+    const count = before.document.pages[0]?.panels.length ?? 0
+    await page.getByRole('button', { name: '+ 分格' }).click()
+    await page.waitForTimeout(500)
+    await page.getByRole('button', { name: '↶ 页' }).click()
+    await page.waitForTimeout(300)
+    await page.getByRole('button', { name: '保存' }).click()
+    await page.waitForTimeout(700)
+
+    const after = await projectDocument('Manga Studio test')
+    expect(after.document.pages[0]?.panels.length).toBe(count)
+}, 30_000)

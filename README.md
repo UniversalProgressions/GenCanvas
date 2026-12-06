@@ -66,7 +66,7 @@ owns the SQLite file and assembles `.atlas.json`; there is no document JSON colu
   (DPI 72/150/300 and bleed mm options; assembly runs in a Web Worker).
 - Page sidebar: thumbnails, drag-and-drop reordering, duplicate/delete page, duplicate/delete panel,
   insert-after-current, page size presets (Manga/B5/A4/Webtoon), layout templates (single/2×2/3×3/4-koma/wide-bottom),
-  save/page/delete shortcuts, and a localStorage draft with recovery on reopen.
+  save/page/delete shortcuts, page-level undo/redo, and a localStorage draft with recovery on reopen.
 - Cross-tool: link Atlas projects from a Manga project; the shared `web-common` Styles panel
   searches Atlas annotations.
 - PWA shell: installable manifest + Workbox service worker caches the app shell; API requests stay

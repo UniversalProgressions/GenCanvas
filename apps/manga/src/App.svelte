@@ -65,6 +65,13 @@
     let pageDirty = $state(false)
     let pendingDraft = $state<MangaDraft>()
     let autosaveTimer: ReturnType<typeof setTimeout> | undefined
+    let pageHistory: MangaDocument[] = []
+    let pageHistoryIndex = $state(-1)
+    let lastHistoryDocument: MangaDocument | undefined
+    let lastHistoryAt = 0
+    let applyingHistory = false
+    const canUndoPage = $derived(pageHistoryIndex > 0)
+    const canRedoPage = $derived(pageHistoryIndex >= 0 && pageHistoryIndex < pageHistory.length - 1)
     let fileInput = $state<HTMLInputElement>()
     const page = $derived(manga?.pages[pageIndex])
     const selected = $derived(page?.panels.find((panel) => panel.id === selectedId))
@@ -192,6 +199,73 @@
             if (autosaveTimer) clearTimeout(autosaveTimer)
         }
     })
+
+    $effect(() => {
+        const document = manga
+        const dirty = pageDirty
+        if (!document) return
+        if (applyingHistory) {
+            applyingHistory = false
+            lastHistoryDocument = document
+            return
+        }
+        if (!dirty) {
+            lastHistoryDocument = document
+            return
+        }
+        if (!lastHistoryDocument || lastHistoryDocument === document) return
+        if (pageHistoryIndex >= 0 && pageHistoryIndex < pageHistory.length - 1) {
+            pageHistory = pageHistory.slice(0, pageHistoryIndex + 1)
+        }
+        if (pageHistory.length === 0 && lastHistoryDocument) {
+            pageHistory = [lastHistoryDocument]
+            pageHistoryIndex = 0
+        }
+        const now = Date.now()
+        if (now - lastHistoryAt < 450 && pageHistory.length > 0) {
+            pageHistory[pageHistory.length - 1] = document
+        } else {
+            pageHistory = [...pageHistory, document]
+            pageHistoryIndex = pageHistory.length - 1
+        }
+        lastHistoryDocument = document
+        lastHistoryAt = now
+        if (pageHistory.length > 50) {
+            pageHistory = pageHistory.slice(-50)
+            pageHistoryIndex = pageHistory.length - 1
+        }
+    })
+
+    function resetPageHistory(): void {
+        pageHistory = []
+        pageHistoryIndex = -1
+        lastHistoryDocument = undefined
+        lastHistoryAt = 0
+    }
+
+    function undoPage(): void {
+        if (pageHistoryIndex <= 0) return
+        applyingHistory = true
+        pageHistoryIndex -= 1
+        const document = pageHistory[pageHistoryIndex]
+        if (!document) return
+        manga = document
+        pageIndex = Math.max(0, Math.min(pageIndex, document.pages.length - 1))
+        selectedId = document.pages[pageIndex]?.panels[0]?.id
+        pageDirty = true
+    }
+
+    function redoPage(): void {
+        if (pageHistoryIndex < 0 || pageHistoryIndex >= pageHistory.length - 1) return
+        applyingHistory = true
+        pageHistoryIndex += 1
+        const document = pageHistory[pageHistoryIndex]
+        if (!document) return
+        manga = document
+        pageIndex = Math.max(0, Math.min(pageIndex, document.pages.length - 1))
+        selectedId = document.pages[pageIndex]?.panels[0]?.id
+        pageDirty = true
+    }
 
     function reorderPages(fromId: string, toId: string): void {
         if (!manga || fromId === toId) return
@@ -335,6 +409,7 @@
             const saved = await api.saveMangaProject(project.id, draft, project.revision)
             const updated = { ...project, revision: saved.revision }
             projects = [...projects, updated]
+            resetPageHistory()
             current = updated
             manga = saved.document
             revision = saved.revision
@@ -353,6 +428,7 @@
         error = ''
         try {
             const opened = await api.getMangaProject(project.id)
+            resetPageHistory()
             current = project
             manga = opened.document
             revision = opened.revision
@@ -476,7 +552,14 @@
         ) {
             return
         }
-        if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
+        if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
+            event.preventDefault()
+            if (event.shiftKey) redoPage()
+            else undoPage()
+        } else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'y') {
+            event.preventDefault()
+            redoPage()
+        } else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
             event.preventDefault()
             void save()
         } else if (event.key === 'Delete' || event.key === 'Backspace') {
@@ -1013,6 +1096,8 @@
             <button class="toolbar" onclick={addPanel} disabled={!manga}>+ 分格</button>
             <button class="toolbar" onclick={duplicatePage} disabled={!manga}>复制页</button>
             <button class="toolbar text-red-700" onclick={removePage} disabled={!manga}>删除页</button>
+            <button class="toolbar" onclick={undoPage} disabled={!canUndoPage}>↶ 页</button>
+            <button class="toolbar" onclick={redoPage} disabled={!canRedoPage}>↷ 页</button>
             <button class="toolbar" onclick={() => (linksOpen = true)} disabled={!current}>关联 Atlas</button>
             <button class="toolbar" onclick={() => (stylesOpen = true)}>Styles</button>
             <button class="toolbar" onclick={() => selected && openStudio(selected.id)} disabled={!selected || busy}>编辑分格</button>
