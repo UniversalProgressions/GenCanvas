@@ -1,4 +1,4 @@
-import type { MangaPanel, MangaPanelLayer } from '@sdtoolbox/shared'
+import type { MangaPanel, MangaPanelLayer } from '@gencanvas/shared'
 
 const loaded = new Map<string, Promise<void>>()
 const failed = new Set<string>()

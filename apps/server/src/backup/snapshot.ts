@@ -10,7 +10,7 @@ import {
 } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { snapshotProjectData } from '../db/repository'
-import type { StyleAnnotation } from '@sdtoolbox/shared'
+import type { StyleAnnotation } from '@gencanvas/shared'
 
 export interface BackupEnvelope {
   format: 'sdtoolbox-project-backup'

@@ -1,4 +1,4 @@
-import { PROJECT_SUFFIX } from '@sdtoolbox/shared'
+import { PROJECT_SUFFIX } from '@gencanvas/shared'
 
 export function locateIn(
   names: readonly string[],

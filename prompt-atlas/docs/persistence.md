@@ -27,7 +27,7 @@ wherever they live.
 >
 > **2026-12-05 — a server is back, the database is SQLite, and the format is now the import/export
 > and API shape.** The user reversed the no-backend decision, merged Prompt Atlas and Manga Editor
-> into SD Toolbox, and chose SQLite with a fully relational Atlas. The Atlas graph lives in
+> into GenCanvas, and chose SQLite with a fully relational Atlas. The Atlas graph lives in
 > `atlas_nodes`/`atlas_node_images`/`atlas_edges`; a project row carries the name, viewport,
 > revision and timestamps; images live in a content-addressed store (`central-storage.md`,
 > `../../docs/platform/structure.md`). The JSON described here is still what an Atlas project *is* —

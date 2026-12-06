@@ -192,7 +192,7 @@ The Studio keeps a working copy. Page and server are not mutated on every stroke
   bubbles are excluded by default; the layer checkbox controls this.
 - Mask = white where painted, black elsewhere; no “invert” UI in v1.
 - Prompt, negative prompt, denoising, steps and CFG live in the model-paint panel; defaults come
-  from the server config. The request goes through the SD Toolbox server to Forge Classic
+  from the server config. The request goes through the GenCanvas server to Forge Classic
   `/sdapi/v1/img2img`; the contract is [`forge-paint.md`](forge-paint.md).
 - On success, the returned PNG is stored as an asset and added as a new `model` layer above the
   active layer. It is selected, visible and included in future model inputs.

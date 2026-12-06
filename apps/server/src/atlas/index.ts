@@ -1,5 +1,5 @@
 import { Elysia, t } from 'elysia'
-import { parseRecord, storedName } from '@sdtoolbox/shared'
+import { parseRecord, storedName } from '@gencanvas/shared'
 import { zipSync } from 'fflate'
 import {
   RepoError,

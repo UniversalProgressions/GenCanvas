@@ -1,4 +1,4 @@
-import type { MangaPanelLayer } from '@sdtoolbox/shared'
+import type { MangaPanelLayer } from '@gencanvas/shared'
 
 export interface StudioDraft {
     id: string

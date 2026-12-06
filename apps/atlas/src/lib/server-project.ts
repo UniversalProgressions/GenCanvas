@@ -4,8 +4,8 @@ import {
   type AnnotationSummary,
   type AtlasAsset,
   type AtlasProjectRecord,
-} from '@sdtoolbox/shared'
-import type { ApiClient } from '@sdtoolbox/web-common'
+} from '@gencanvas/shared'
+import type { ApiClient } from '@gencanvas/web-common'
 import type { AssetReport } from './asset-report'
 import {
   graphFromProject,

@@ -2,8 +2,8 @@ import {
   parseRecord,
   type AtlasProjectRecord,
   type AnnotationSubject,
-} from '@sdtoolbox/shared'
-import type { ApiClient } from '@sdtoolbox/web-common'
+} from '@gencanvas/shared'
+import type { ApiClient } from '@gencanvas/web-common'
 import { locateIn } from './legacy-locate'
 
 export interface LegacyImportResult {

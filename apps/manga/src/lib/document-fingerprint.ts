@@ -1,4 +1,4 @@
-import { hashBytes, type MangaDocument } from '@sdtoolbox/shared'
+import { hashBytes, type MangaDocument } from '@gencanvas/shared'
 
 /**
  * Stable JSON for fingerprinting: object keys are sorted recursively, arrays keep their order.

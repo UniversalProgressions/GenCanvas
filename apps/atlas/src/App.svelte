@@ -6,8 +6,8 @@
         ProjectBacklink,
         ProjectSummary,
         SkippedFile,
-    } from '@sdtoolbox/shared'
-    import { createClient, ApiError } from '@sdtoolbox/web-common'
+    } from '@gencanvas/shared'
+    import { createClient, ApiError } from '@gencanvas/web-common'
     import AtlasCanvas from './lib/canvas/AtlasCanvas.svelte'
     import { releaseBatches } from './lib/canvas/assets'
     import { SKIPPED_REASON_KEYS } from './lib/canvas/issues'
@@ -22,7 +22,7 @@
     import { openAtlasProject, saveAtlasProject } from './lib/server-project'
     import { importLegacyProject } from './lib/legacy-import'
     import StyleAnnotationEditor from './lib/StyleAnnotationEditor.svelte'
-    import StylesView from '@sdtoolbox/web-common/styles'
+    import StylesView from '@gencanvas/web-common/styles'
 
     const api = createClient()
 
@@ -284,13 +284,13 @@
 </script>
 
 <svelte:head>
-    <title>{current ? `${current.name} — Atlas` : 'SD Toolbox — Atlas'}</title>
+    <title>{current ? `${current.name} — Atlas` : 'GenCanvas — Atlas'}</title>
 </svelte:head>
 
 <div class="shell">
     <header>
         <div class="brand">
-            <strong>SD Toolbox</strong>
+            <strong>GenCanvas</strong>
             <span class="sub">Atlas</span>
         </div>
 

@@ -1,4 +1,4 @@
-# @sdtoolbox/atlas
+# @gencanvas/atlas
 
 The Phase 1a Atlas front end. Svelte 5 + Vite + Svelte Flow, reusing the existing canvas,
 inspector and comparison components.

@@ -5,7 +5,7 @@ import {
   parseRecord,
   type AtlasProjectRecord,
   type MangaDocument,
-} from '@sdtoolbox/shared'
+} from '@gencanvas/shared'
 import {
   createProjectAtId,
   ensureCollectionPath,

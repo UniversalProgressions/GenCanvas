@@ -1,4 +1,4 @@
-import { hashBytes, type MangaDocument, type MangaPanelLayer } from '@sdtoolbox/shared'
+import { hashBytes, type MangaDocument, type MangaPanelLayer } from '@gencanvas/shared'
 import subsetFont from 'subset-font'
 import { getAsset, linkProjectAsset, upsertAsset } from '../db/repository'
 import { AssetStore } from '../storage/assets'

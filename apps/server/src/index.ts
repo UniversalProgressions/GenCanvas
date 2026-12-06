@@ -9,4 +9,4 @@ const server = Bun.serve({
   fetch: app.fetch,
 })
 
-console.log(`SD Toolbox server: http://${server.hostname}:${server.port}`)
+console.log(`GenCanvas server: http://${server.hostname}:${server.port}`)

@@ -11,14 +11,14 @@
         type FabricObject,
         type TPointerEvent,
     } from 'fabric'
-    import type { ApiClient } from '@sdtoolbox/web-common'
+    import type { ApiClient } from '@gencanvas/web-common'
     import {
         panelHasCustomOutline,
         panelOutline,
         type MangaPage,
         type MangaPanel,
         type MangaPanelPoint,
-    } from '@sdtoolbox/shared'
+    } from '@gencanvas/shared'
     import { renderPanelToCanvas } from './render-panel'
     import { clipLineToBounds, splitOutlineByLine } from './knife'
     import {

@@ -1,4 +1,4 @@
-# @sdtoolbox/manga
+# @gencanvas/manga
 
 The Manga frontend: Tailwind 4.3.x, Fabric.js page layout (pages, panels, images, layers), and
 a modal Panel Studio (panel-internal paint/model/text/bubble layers, raster brush/eraser,

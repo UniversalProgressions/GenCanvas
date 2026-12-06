@@ -4,9 +4,9 @@
         AnnotationSummary,
         StyleAnnotation,
         TagSuggestion,
-    } from '@sdtoolbox/shared'
-    import type { ApiClient } from '@sdtoolbox/web-common'
-    import { ApiError } from '@sdtoolbox/web-common'
+    } from '@gencanvas/shared'
+    import type { ApiClient } from '@gencanvas/web-common'
+    import { ApiError } from '@gencanvas/web-common'
 
     interface Props {
         api: ApiClient

@@ -24,7 +24,7 @@ import {
   type StyleProjectCount,
   type StyleSearchResponse,
   type TagSuggestion,
-} from '@sdtoolbox/shared'
+} from '@gencanvas/shared'
 import { db } from './client'
 import * as schema from './schema'
 

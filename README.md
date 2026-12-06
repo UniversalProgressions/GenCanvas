@@ -1,7 +1,9 @@
-# sdtoolbox
+# GenCanvas
+
+> Formerly **SD Toolbox**. The repository directory and on-disk `sdtoolbox-*` formats keep their old names for compatibility.
 
 A personal toolbox for AI image generation, built on [Bun](https://bun.com).
-**Prompt Atlas** and **Manga Editor** are one product — **SD Toolbox** — with two separate
+**Prompt Atlas** and **Manga Editor** are one product — **GenCanvas** — with two separate
 frontends and one shared backend. Both editors are image-heavy, so they do not share a browser
 document; they share the platform underneath.
 
@@ -23,11 +25,11 @@ document; they share the platform underneath.
 
 | Path | Package | Stack |
 | --- | --- | --- |
-| `apps/atlas` | `@sdtoolbox/atlas` | Svelte 5 + Vite 8 + Svelte Flow; project graph, annotations, Styles |
-| `apps/manga` | `@sdtoolbox/manga` | Svelte 5 + Vite 8 + Tailwind 4.3.x; Fabric.js page layout + Panel Studio |
-| `apps/server` | `@sdtoolbox/server` | Bun + Elysia 1.x + SQLite (`bun:sqlite`); one process, one migration history |
-| `packages/shared` | `@sdtoolbox/shared` | Atlas/Manga documents, DTOs, tag normalization |
-| `packages/web-common` | `@sdtoolbox/web-common` | Eden typed API client |
+| `apps/atlas` | `@gencanvas/atlas` | Svelte 5 + Vite 8 + Svelte Flow; project graph, annotations, Styles |
+| `apps/manga` | `@gencanvas/manga` | Svelte 5 + Vite 8 + Tailwind 4.3.x; Fabric.js page layout + Panel Studio |
+| `apps/server` | `@gencanvas/server` | Bun + Elysia 1.x + SQLite (`bun:sqlite`); one process, one migration history |
+| `packages/shared` | `@gencanvas/shared` | Atlas/Manga documents, DTOs, tag normalization |
+| `packages/web-common` | `@gencanvas/web-common` | Eden typed API client |
 
 A project has `kind = 'atlas' | 'manga'`. Atlas is the graph journal: nodes, edges, parameter
 diffs, notes, covers and style annotations. Manga is pages, panels, panel-internal layers and

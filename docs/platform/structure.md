@@ -1,7 +1,7 @@
 # One product, two frontends: the unified structure
 
 **Status: Phase 1b, Manga M1 and the M2 Panel Studio core implemented 2026-12-06; page-layout Fabric migration and M2 polish remain.** Prompt
-Atlas and Manga Editor are one product — **SD Toolbox** — but **two frontends** sharing one backend
+Atlas and Manga Editor are one product — **GenCanvas** — but **two frontends** sharing one backend
 and one set of packages. The
 storage design is in `central-storage.md`; the Atlas style feature is in
 `../atlas/style-annotations.md`; the tag vocabulary is in `../vocabulary.md`. The new apps are `apps/atlas`, `apps/server` and the `apps/manga` placeholder; the old FSA app is
@@ -148,8 +148,8 @@ Current state after Phase 1b: `apps/atlas`, `apps/server`, `apps/manga`, `packag
 retired from the workspaces and kept as source history; the design docs are still under
 `prompt-atlas/docs`.
 
-Package names: `@sdtoolbox/atlas`, `@sdtoolbox/manga`, `@sdtoolbox/server`,
-`@sdtoolbox/shared`, `@sdtoolbox/web-common`; root workspaces `apps/*` and `packages/*`. The old
+Package names: `@gencanvas/atlas`, `@gencanvas/manga`, `@gencanvas/server`,
+`@gencanvas/shared`, `@gencanvas/web-common`; root workspaces `apps/*` and `packages/*`. The old
 `prompt-atlas/*` and `sd-manga-editor/*` workspaces retire.
 
 **Why not one package with two HTML entries:** it would still share one dependency install, one

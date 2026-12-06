@@ -1,5 +1,5 @@
 import { treaty } from '@elysiajs/eden'
-import type { App } from '@sdtoolbox/server'
+import type { App } from '@gencanvas/server'
 import type {
   AnnotationSubject,
   ApiErrorBody,
@@ -19,7 +19,7 @@ import type {
   StyleSearchResponse,
   TagSuggestion,
   UploadAssetResponse,
-} from '@sdtoolbox/shared'
+} from '@gencanvas/shared'
 
 export class ApiError extends Error {
   constructor(

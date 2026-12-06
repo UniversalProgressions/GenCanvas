@@ -13,9 +13,9 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg'],
       manifest: {
-        name: 'SD Toolbox — Manga',
+        name: 'GenCanvas — Manga',
         short_name: 'SD Manga',
-        description: 'Comic layout and panel paint for SD Toolbox',
+        description: 'Comic layout and panel paint for GenCanvas',
         start_url: '/',
         scope: '/',
         display: 'standalone',

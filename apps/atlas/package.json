@@ -1,5 +1,5 @@
 {
-  "name": "@sdtoolbox/atlas",
+  "name": "@gencanvas/atlas",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -12,8 +12,8 @@
   },
   "dependencies": {
     "@enslo/sd-metadata": "^3.3.0",
-    "@sdtoolbox/shared": "workspace:*",
-    "@sdtoolbox/web-common": "workspace:*",
+    "@gencanvas/shared": "workspace:*",
+    "@gencanvas/web-common": "workspace:*",
     "@xyflow/svelte": "^1.7.0"
   },
   "devDependencies": {

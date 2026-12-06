@@ -1,6 +1,6 @@
 <script lang="ts">
-    import type { StyleSearchResponse } from '@sdtoolbox/shared'
-    import type { ApiClient } from '@sdtoolbox/web-common'
+    import type { StyleSearchResponse } from '@gencanvas/shared'
+    import type { ApiClient } from '@gencanvas/web-common'
 
     interface Props {
         api: ApiClient

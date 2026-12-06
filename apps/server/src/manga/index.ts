@@ -1,5 +1,5 @@
 import { Elysia, t } from 'elysia'
-import { hashBytes, parseMangaDocument } from '@sdtoolbox/shared'
+import { hashBytes, parseMangaDocument } from '@gencanvas/shared'
 import {
   RepoError,
   findMangaPanel,

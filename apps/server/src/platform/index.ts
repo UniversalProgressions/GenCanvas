@@ -1,5 +1,5 @@
 import { Elysia, t } from 'elysia'
-import { hashBytes } from '@sdtoolbox/shared'
+import { hashBytes } from '@gencanvas/shared'
 import { AssetStore } from '../storage/assets'
 import {
   RepoError,

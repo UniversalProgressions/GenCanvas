@@ -1,6 +1,6 @@
 # Style annotations on Atlas nodes
 
-**Status: Phase 1b core implemented 2026-12-05.** This is the style feature of the SD Toolbox product (`../platform/structure.md`): annotations live on **Atlas nodes**, and a shared
+**Status: Phase 1b core implemented 2026-12-05.** This is the style feature of the GenCanvas product (`../platform/structure.md`): annotations live on **Atlas nodes**, and a shared
 **Styles** view searches them across projects for both the Atlas and Manga frontends. The storage and
 server design is in `../platform/central-storage.md`; the tag vocabulary is in `../vocabulary.md`.
 
@@ -11,7 +11,7 @@ server design is in `../platform/central-storage.md`; the tag vocabulary is in `
 
 The user explores prompts until a style appears: a painter's handling, a brush texture, a medium.
 Weeks later the features are remembered and the name is not, and neither is the project that held
-the exploration. The SD Toolbox product needs to answer two questions:
+the exploration. The GenCanvas product needs to answer two questions:
 
 1. **How many annotated nodes does each project have?** (and which projects have any)
 2. **Which nodes' style descriptions match these keywords?**

@@ -1,5 +1,5 @@
 {
-  "name": "@sdtoolbox/manga",
+  "name": "@gencanvas/manga",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -11,8 +11,8 @@
     "test": "sh ./test.sh"
   },
   "dependencies": {
-    "@sdtoolbox/shared": "workspace:*",
-    "@sdtoolbox/web-common": "workspace:*",
+    "@gencanvas/shared": "workspace:*",
+    "@gencanvas/web-common": "workspace:*",
     "fabric": "^7.4.0",
     "fflate": "^0.8.3",
     "pdf-lib": "^1.17.1",

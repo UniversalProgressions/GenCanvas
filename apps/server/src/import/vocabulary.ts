@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { basename } from 'node:path'
-import { normalizeTag } from '@sdtoolbox/shared'
+import { normalizeTag } from '@gencanvas/shared'
 import { sqlite } from '../db/client'
 import { parseCsv } from './csv'
 

@@ -4,7 +4,7 @@ import {
     type MangaPage,
     type MangaPanel,
     type MangaPanelLayer,
-} from '@sdtoolbox/shared'
+} from '@gencanvas/shared'
 import { fitFontSize, fitVerticalFontSize, wrapTextLines } from './text-layout'
 import { ensurePanelFonts, fontFamilyForLayer } from './fonts'
 

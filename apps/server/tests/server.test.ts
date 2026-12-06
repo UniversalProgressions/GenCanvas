@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import type { AtlasProjectRecord, MangaDocument } from '@sdtoolbox/shared'
+import type { AtlasProjectRecord, MangaDocument } from '@gencanvas/shared'
 import { unzipSync } from 'fflate'
 
 let app: { handle: (request: Request) => Promise<Response> }

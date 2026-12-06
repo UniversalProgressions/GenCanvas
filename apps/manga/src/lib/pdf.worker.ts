@@ -26,7 +26,7 @@ self.onmessage = async (event: MessageEvent<RenderRequest>) => {
     try {
         const pdf = await PDFDocument.create()
         pdf.setTitle(title)
-        pdf.setCreator('SD Toolbox')
+        pdf.setCreator('GenCanvas')
         const total = pages.length
         for (const [index, input] of pages.entries()) {
             const image = await pdf.embedPng(new Uint8Array(input.bytes))

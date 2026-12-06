@@ -1,4 +1,4 @@
-import type { BytesDigest } from '@sdtoolbox/shared'
+import type { BytesDigest } from '@gencanvas/shared'
 
 /** What one project asset became when the client fetched it from the server. */
 export interface AssetReport {

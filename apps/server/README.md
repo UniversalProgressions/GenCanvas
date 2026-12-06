@@ -1,6 +1,6 @@
-# @sdtoolbox/server
+# @gencanvas/server
 
-One Bun + Elysia process for SD Toolbox.
+One Bun + Elysia process for GenCanvas.
 
 - **SQLite** (`bun:sqlite`) + Drizzle `bun-sqlite`; schema in `src/db/schema.ts`, migrations in
   `drizzle/`. The migration runner is `bun:sqlite`-based because Drizzle Kit's SQLite migrator

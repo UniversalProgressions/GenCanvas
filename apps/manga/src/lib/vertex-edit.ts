@@ -4,7 +4,7 @@ import {
     type MangaPage,
     type MangaPanel,
     type MangaPanelPoint,
-} from '@sdtoolbox/shared'
+} from '@gencanvas/shared'
 
 /** Screen-space snap radius for vertex dragging. */
 export const VERTEX_SNAP_SCREEN_PX = 6

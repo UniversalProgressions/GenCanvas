@@ -1,7 +1,7 @@
 # Local files: the tool without a backend
 
 > **Historical since 2026-12-05.** The user reversed this design: Prompt Atlas is merging into
-> **SD Toolbox**, two Svelte frontends with one Bun/Elysia + SQLite backend, so that node-level
+> **GenCanvas**, two Svelte frontends with one Bun/Elysia + SQLite backend, so that node-level
 > style annotations can be searched across projects and the Manga editor shares the platform. See `central-storage.md` and `../../docs/platform/structure.md` for the replacement,
 > `style-annotations.md` for the feature, and `vocabulary.md` for the tag list. This document remains
 > the record of the FSA-only regime and the reasoning that still applies to the import/export path

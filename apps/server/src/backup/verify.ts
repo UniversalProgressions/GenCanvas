@@ -6,7 +6,7 @@ import {
   parseRecord,
   type AtlasProjectRecord,
   type MangaDocument,
-} from '@sdtoolbox/shared'
+} from '@gencanvas/shared'
 import { AssetStore } from '../storage/assets'
 import type { BackupEnvelope } from './snapshot'
 

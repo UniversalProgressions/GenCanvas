@@ -1,6 +1,6 @@
 # Wiring an app to its server
 
-> **Current again, 2026-12-05.** SD Toolbox (the merged Prompt Atlas + Manga Editor) is moving to a
+> **Current again, 2026-12-05.** GenCanvas (the merged Prompt Atlas + Manga Editor) is moving to a
 > client/server design for central storage, node style annotations and the Manga editor
 > (`docs/platform/structure.md`, `prompt-atlas/docs/central-storage.md`). Two frontends
 > (`apps/atlas`, `apps/manga`), one `apps/server` composed from `platform`/`atlas`/`manga` Elysia
@@ -46,13 +46,13 @@ Reference: [Elysia — Drizzle integration](https://next.elysiajs.com/integratio
 ## Overview
 
 How a tool's front end reaches its back end, why it is done this way, and what will cost
-you an afternoon if you do not know it. Written for SD Toolbox (originally Prompt Atlas), kept
+you an afternoon if you do not know it. Written for GenCanvas (originally Prompt Atlas), kept
 general enough to copy: the next tool in this toolbox should get its front end and back end joined the same
 way, and three of the four traps are properties of the toolchain rather than of this
 tool.
 
 **Everything here describes Elysia 1.x** — `1.4.30`, with Eden `1.4.9`, under Bun `1.4.2`
-and the two-TypeScript arrangement the guide was written under. SD Toolbox now targets one
+and the two-TypeScript arrangement the guide was written under. GenCanvas now targets one
 TypeScript 6, but traps 2 and 3 are kept because a second compiler reintroduces them. The versions belong up front
 because a major bump can invalidate nearly every specific claim below, and because it is
 worth knowing whose claim each one is. The property chain is Eden's behaviour. The optional

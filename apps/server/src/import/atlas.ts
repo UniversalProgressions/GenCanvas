@@ -6,7 +6,7 @@ import {
   PROJECT_SUFFIX,
   type AnnotationSubject,
   type AtlasProjectRecord,
-} from '@sdtoolbox/shared'
+} from '@gencanvas/shared'
 import {
   createProject,
   ensureCollectionPath,

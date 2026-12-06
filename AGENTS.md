@@ -2,9 +2,9 @@
 
 ## Project
 
-`sdtoolbox` — a personal AI image-generation toolbox built on Bun.
+`GenCanvas` (formerly SD Toolbox; repository directory `sdtoolbox`) — a personal AI image-generation toolbox built on Bun.
 
-On 2026-12-05 the user merged Prompt Atlas and Manga Editor into **one product**, **SD Toolbox**,
+On 2026-12-05 the user merged Prompt Atlas and Manga Editor into **one product**, **GenCanvas**,
 but kept **two frontends**: the editors are both image-heavy and must not share a browser document.
 One backend and one shared platform sit underneath. The decision and target repository layout are
 `docs/platform/structure.md`; the storage design is `prompt-atlas/docs/central-storage.md`; the
@@ -22,11 +22,11 @@ new apps keep FSA solely for reading a legacy project folder on import. Design d
 
 | Target path | Package | Stack |
 | --- | --- | --- |
-| `apps/atlas` | `@sdtoolbox/atlas` | Svelte 5 + Vite 8 + Svelte Flow; existing CSS, Tailwind incrementally |
-| `apps/manga` | `@sdtoolbox/manga` | Svelte 5 + Vite 8 + Tailwind 4.3.x; Fabric.js page layout + Panel Studio |
-| `apps/server` | `@sdtoolbox/server` | Bun + Elysia 1.x + SQLite (`bun:sqlite`); one process, `platform`/`atlas`/`manga` plugins |
-| `packages/shared` | `@sdtoolbox/shared` | pure TypeScript: Atlas document, Manga document, DTOs, tag normalization |
-| `packages/web-common` | `@sdtoolbox/web-common` | Eden API client and shared DTO boundary |
+| `apps/atlas` | `@gencanvas/atlas` | Svelte 5 + Vite 8 + Svelte Flow; existing CSS, Tailwind incrementally |
+| `apps/manga` | `@gencanvas/manga` | Svelte 5 + Vite 8 + Tailwind 4.3.x; Fabric.js page layout + Panel Studio |
+| `apps/server` | `@gencanvas/server` | Bun + Elysia 1.x + SQLite (`bun:sqlite`); one process, `platform`/`atlas`/`manga` plugins |
+| `packages/shared` | `@gencanvas/shared` | pure TypeScript: Atlas document, Manga document, DTOs, tag normalization |
+| `packages/web-common` | `@gencanvas/web-common` | Eden API client and shared DTO boundary |
 
 One product, two project kinds:
 
@@ -106,7 +106,7 @@ dependency.
 ## Agent skills
 
 `.agents/skills/` holds installed agent skills — the reference material for the
-libraries they cover, currently Elysia. SD Toolbox has a server as of the 2026-12-05 merge and
+libraries they cover, currently Elysia. GenCanvas has a server as of the 2026-12-05 merge and
 central-storage decision, so the Elysia skill is current.
 `skills-lock.json` pins
 the source repository and the hash each one was installed from. Both are

@@ -1,4 +1,4 @@
-import { polygonArea, type MangaPanelPoint } from '@sdtoolbox/shared'
+import { polygonArea, type MangaPanelPoint } from '@gencanvas/shared'
 import { isValidOutline } from './vertex-edit'
 
 export interface KnifeLine {

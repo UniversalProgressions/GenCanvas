@@ -1,7 +1,7 @@
 <script lang="ts">
     import { onMount } from 'svelte'
-    import type { ApiClient } from '@sdtoolbox/web-common'
-    import type { ProjectLinkSummary, ProjectSummary } from '@sdtoolbox/shared'
+    import type { ApiClient } from '@gencanvas/web-common'
+    import type { ProjectLinkSummary, ProjectSummary } from '@gencanvas/shared'
 
     let {
         project,

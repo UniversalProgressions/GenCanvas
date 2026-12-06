@@ -1,5 +1,5 @@
 {
-  "name": "@sdtoolbox/server",
+  "name": "@gencanvas/server",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -22,7 +22,7 @@
     "project:verify": "bun run src/backup/verify-cli.ts"
   },
   "dependencies": {
-    "@sdtoolbox/shared": "workspace:*",
+    "@gencanvas/shared": "workspace:*",
     "drizzle-orm": "0.45.4",
     "elysia": "^1.4.30",
     "fflate": "^0.8.3",

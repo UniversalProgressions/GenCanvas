@@ -3,7 +3,7 @@
 What is left, written to be picked up cold.
 
 **2026-12-05: the direction changed twice, in one day.** Prompt Atlas and Manga Editor are being
-merged into one product, **SD Toolbox**; the backend is Bun + Elysia + **SQLite**; the front ends are
+merged into one product, **GenCanvas**; the backend is Bun + Elysia + **SQLite**; the front ends are
 two separate Svelte 5 + Vite apps (`apps/atlas`, `apps/manga`) sharing one platform. The target layout and the project-kind model are in
 `../docs/platform/structure.md`. The storage design is `docs/central-storage.md` (already generalized
 to the platform), the style feature is `docs/style-annotations.md`, and the tag list is

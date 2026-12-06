@@ -16,14 +16,14 @@
         Textbox,
         type FabricObject,
     } from 'fabric'
-    import type { ApiClient } from '@sdtoolbox/web-common'
+    import type { ApiClient } from '@gencanvas/web-common'
     import {
         effectiveLayerOpacity,
         layerVisible,
         type MangaPanel,
         type MangaPanelLayer,
         type MangaLayerKind,
-    } from '@sdtoolbox/shared'
+    } from '@gencanvas/shared'
     import { filterImageSource, renderPanelToCanvas, verticalText } from './render-panel'
     import { drawSpeedLines, drawTonePattern } from './patterns'
     import { stabilizePoint } from './brush'

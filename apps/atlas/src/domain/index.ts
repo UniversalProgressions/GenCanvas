@@ -1,1 +1,1 @@
-export * from "@sdtoolbox/shared";
+export * from "@gencanvas/shared";

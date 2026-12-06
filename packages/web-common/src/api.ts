@@ -1,5 +1,5 @@
 import { treaty } from '@elysiajs/eden'
-import type { App } from '@sdtoolbox/server'
+import type { App } from '@gencanvas/server'
 
 /**
  * The Eden client is the typed contract with the composed Elysia app. It lives in web-common so

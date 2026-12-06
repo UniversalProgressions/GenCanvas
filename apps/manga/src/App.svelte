@@ -11,13 +11,13 @@
         type MangaPanelPoint,
         type ProjectSummary,
         parseMangaDocument,
-    } from '@sdtoolbox/shared'
-    import { createClient, ApiError } from '@sdtoolbox/web-common'
+    } from '@gencanvas/shared'
+    import { createClient, ApiError } from '@gencanvas/web-common'
     import PanelStudio from './lib/PanelStudio.svelte'
     import { zipSync } from 'fflate'
     import PageCanvas from './lib/PageCanvas.svelte'
     import ProjectLinksPanel from './lib/ProjectLinksPanel.svelte'
-    import StylesView from '@sdtoolbox/web-common/styles'
+    import StylesView from '@gencanvas/web-common/styles'
     import { renderPageToCanvas } from './lib/render-panel'
     import { sameOutline } from './lib/vertex-edit'
     import { fingerprintDocument } from './lib/document-fingerprint'
@@ -1440,14 +1440,14 @@
 </script>
 
 <svelte:head>
-    <title>{current ? `${current.name} — Manga` : 'SD Toolbox — Manga'}</title>
+    <title>{current ? `${current.name} — Manga` : 'GenCanvas — Manga'}</title>
 </svelte:head>
 
 <div class="flex h-full min-h-0 bg-[#f6f6f8] text-[#1c1b22]">
     <aside class="flex w-64 shrink-0 flex-col border-r border-[#e2e2e8] bg-white">
         <div class="flex items-center justify-between border-b border-[#e2e2e8] p-3">
             <div>
-                <div class="text-sm font-semibold">SD Toolbox</div>
+                <div class="text-sm font-semibold">GenCanvas</div>
                 <div class="text-[11px] text-[#6b6375]">Manga · M2 Studio</div>
             </div>
             <button

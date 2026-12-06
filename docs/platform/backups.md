@@ -1,7 +1,7 @@
 # Project JSON snapshots: the recovery model
 
 **Status: Phase 1b + Manga M1 implemented 2026-12-06; M2 panel layers and project asset links are
-included. Snapshot restore was drilled against the imported Atlas projects.** This is the recovery design for the project data in SD Toolbox. It replaces the heavier PostgreSQL "daily dump + PITR" sketch that
+included. Snapshot restore was drilled against the imported Atlas projects.** This is the recovery design for the project data in GenCanvas. It replaces the heavier PostgreSQL "daily dump + PITR" sketch that
 earlier versions of `central-storage.md` carried. The user's instruction was explicit: keep it simple; the
 project metadata as JSON is enough to recover from a development mistake.
 

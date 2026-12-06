@@ -1,6 +1,6 @@
 # Central storage: SQLite, the relational Atlas, and the folder it replaces
 
-**Status: Phase 1b core and Manga M1 implemented 2026-12-06.** SD Toolbox keeps its project data in a single
+**Status: Phase 1b core and Manga M1 implemented 2026-12-06.** GenCanvas keeps its project data in a single
 **SQLite** database file, read and written by one Bun/Elysia process. The Atlas graph is
 **fully relational**; `.atlas.json` is the import/export format, not a database column. The Manga
 editor is a placeholder in phase 1 and gets its own tables with its editor design. The server/new Atlas app are in `apps/server` and `apps/atlas`; the old FSA app is retired from the
@@ -26,7 +26,7 @@ Read with:
 
 | | |
 | --- | --- |
-| Application | one product, SD Toolbox; two frontends, `apps/atlas` and `apps/manga` |
+| Application | one product, GenCanvas; two frontends, `apps/atlas` and `apps/manga` |
 | Projects | one `projects` table with `kind = 'atlas' \| 'manga'`; metadata only, no document column |
 | Runtime | Bun; one server process serves the API and the built apps |
 | API | Elysia; one `App` composed from `platform`, `atlas` and `manga` plugins; Eden typed client |
@@ -160,8 +160,8 @@ Current state after M1: `apps/atlas`, `apps/server`, `apps/manga`, `packages/sha
 `packages/web-common` are the product; the old FSA apps are retired from the workspaces and kept as
 source history. Design docs still live under `prompt-atlas/docs`.
 
-Package names: `@sdtoolbox/atlas`, `@sdtoolbox/manga`, `@sdtoolbox/server`,
-`@sdtoolbox/shared`, `@sdtoolbox/web-common`; root workspaces `apps/*` and `packages/*`.
+Package names: `@gencanvas/atlas`, `@gencanvas/manga`, `@gencanvas/server`,
+`@gencanvas/shared`, `@gencanvas/web-common`; root workspaces `apps/*` and `packages/*`.
 
 **One TypeScript version** (6.x) across the two apps, server and packages. The root's TypeScript 7
 peer stays for tooling only. `drizzle-orm/bun-sqlite` is server-only; the web apps and

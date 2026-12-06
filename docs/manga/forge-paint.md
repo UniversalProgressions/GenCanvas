@@ -28,7 +28,7 @@ The API must be enabled on the Forge side:
 - `--api` is required (`modules/cmd_args.py`).
 - `--api-auth` enables HTTP Basic auth; support it in our server config, not in the browser.
 - `--cors-allow-origins` is only needed if the browser calls Forge directly. We will **not** do
-  that; the SD Toolbox server proxies the request, so CORS stays out of the browser and the API
+  that; the GenCanvas server proxies the request, so CORS stays out of the browser and the API
   password stays server-side.
 - `--nowebui --api` also works if Forge is run headless.
 
@@ -91,7 +91,7 @@ Field notes, read from the source:
 
 ## 2.1 WSL2 + Windows Forge
 
-The SD Toolbox server can run in WSL2 while Forge runs on Windows. This workspace is WSL2 NAT,
+The GenCanvas server can run in WSL2 while Forge runs on Windows. This workspace is WSL2 NAT,
 so `127.0.0.1:7860` inside WSL is **not** Windows loopback.
 
 Forge must be reachable from WSL. **Do not use `--listen`** just for this: it binds
@@ -139,7 +139,7 @@ FORGE_API_URL=http://<windows-host-ip>:7860
 ```
 
 The real smoke test used `976×1296` panel + mask and returned `image/webp` in about 15.5 s through
-the SD Toolbox server proxy.
+the GenCanvas server proxy.
 
 ### Mirrored networking (alternative)
 
@@ -188,20 +188,20 @@ base64 or a `data:image/...;base64,` string defensively.
 
 ## 4. Bridge design
 
-Browser → SD Toolbox server → Forge. Do not call Forge from the browser.
+Browser → GenCanvas server → Forge. Do not call Forge from the browser.
 
 ```text
 Manga app (Fabric canvas)
   panel composite + brush mask + prompt/settings
         │  HTTPS/JSON (base64)
         ▼
-SD Toolbox server  POST /api/manga/projects/:id/panels/:panelId/paint
+GenCanvas server  POST /api/manga/projects/:id/panels/:panelId/paint
         │  Basic auth + long timeout
         ▼
 Forge Classic  POST /sdapi/v1/img2img
         │  images[0]
         ▼
-SD Toolbox asset store (content hash) → return { hash, mime, width, height }
+GenCanvas asset store (content hash) → return { hash, mime, width, height }
         ▼
 Manga app adds a new panel paint layer
 ```

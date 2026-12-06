@@ -1,7 +1,7 @@
 # The tag vocabulary: source, import and provenance
 
 **Status: source supplied and importer implemented 2026-12-05.** This is a platform-level
-document for SD Toolbox (`platform/structure.md`): the vocabulary is shared by the Atlas style
+document for GenCanvas (`platform/structure.md`): the vocabulary is shared by the Atlas style
 annotations and the Manga app's Styles search. It records where the vocabulary comes from, what its
 file contains, how it is imported, and what the app does with a tag that is not in it.
 
