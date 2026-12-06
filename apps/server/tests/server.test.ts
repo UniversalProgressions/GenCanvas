@@ -383,8 +383,13 @@ describe('platform + atlas', () => {
                   text: 'Hello panel',
                   fontFamily: 'sans-serif',
                   fontSize: 32,
+                  fontWeight: 700,
+                  lineHeight: 1.5,
+                  letterSpacing: 2,
                   color: '#111111',
                   align: 'left',
+                  strokeColor: '#ffffff',
+                  strokeWidth: 2,
                 },
               ],
             },
@@ -406,6 +411,8 @@ describe('platform + atlas', () => {
     expect(savedBody.document.pages[0]?.panels[0]?.imageHash).toBe(assetHash)
     expect(savedBody.document.pages[0]?.panels[0]?.layers).toHaveLength(2)
     expect(savedBody.document.pages[0]?.panels[0]?.layers?.[1]?.includeInModel).toBe(false)
+    expect(savedBody.document.pages[0]?.panels[0]?.layers?.[1]?.fontWeight).toBe(700)
+    expect(savedBody.document.pages[0]?.panels[0]?.layers?.[1]?.lineHeight).toBe(1.5)
 
     const opened = await call(`/api/manga/projects/${project.id}`)
     expect(opened.status).toBe(200)

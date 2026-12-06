@@ -53,6 +53,9 @@
         height: number
         fontSize: number
         fontFamily: string
+        fontWeight: number
+        lineHeight: number
+        letterSpacing: number
         color: string
         align: 'left' | 'center' | 'right'
         background: string
@@ -209,6 +212,9 @@
             height: Math.max(36, layer.height * scale),
             fontSize: Math.max(10, (layer.fontSize ?? 32) * scale),
             fontFamily: layer.fontFamily ?? 'sans-serif',
+            fontWeight: layer.fontWeight ?? 400,
+            lineHeight: layer.lineHeight ?? 1.2,
+            letterSpacing: layer.letterSpacing ?? 0,
             color: layer.color ?? '#111111',
             align: layer.align ?? 'left',
             background: layer.kind === 'bubble' ? (layer.background ?? '#ffffff') : 'transparent',
@@ -292,7 +298,13 @@
                 width: layer.width,
                 fontFamily: layer.fontFamily ?? 'sans-serif',
                 fontSize: layer.fontSize ?? 32,
+                fontWeight: layer.fontWeight ?? 400,
+                lineHeight: layer.lineHeight ?? 1.2,
+                charSpacing: layer.letterSpacing ?? 0,
                 fill: layer.color ?? '#111111',
+                ...((layer.strokeWidth ?? 0) > 0
+                    ? { stroke: layer.strokeColor ?? '#111111', strokeWidth: layer.strokeWidth as number }
+                    : {}),
                 textAlign: layer.align ?? 'left',
                 opacity: layer.opacity,
                 visible: layer.visible,
@@ -386,8 +398,10 @@
                 originX: 'left',
                 originY: 'top',
             })
+            const tailX = layer.width * 0.3 + (layer.tailX ?? 0)
+            const tailY = layer.height + (layer.tailY ?? 28)
             const tail = new Path(
-                `M ${layer.width * 0.3} ${layer.height} L ${layer.width * 0.38} ${layer.height + 28} L ${layer.width * 0.48} ${layer.height} Z`,
+                `M ${tailX} ${layer.height} L ${tailX + layer.width * 0.08} ${tailY} L ${tailX + layer.width * 0.18} ${layer.height} Z`,
                 {
                     fill: layer.background ?? '#ffffff',
                     stroke: layer.borderColor ?? '#111111',
@@ -1075,6 +1089,113 @@
                                 class="mini mb-2"
                                 onclick={() => void startTextEdit(activeLayer.id)}
                             >在画布上编辑文字</button>
+                            <div class="grid grid-cols-2 gap-2">
+                                <label class="field">
+                                    字重
+                                    <select
+                                        value={String(activeLayer.fontWeight ?? 400)}
+                                        onchange={(event) =>
+                                            patchActive({
+                                                fontWeight: Number(
+                                                    (event.target as HTMLSelectElement).value,
+                                                ),
+                                            })}
+                                    >
+                                        {#each [400, 500, 600, 700, 800, 900] as weight (weight)}
+                                            <option value={String(weight)}>{weight}</option>
+                                        {/each}
+                                    </select>
+                                </label>
+                                <label class="field">
+                                    行高
+                                    <input
+                                        type="number"
+                                        min="0.8"
+                                        max="2.5"
+                                        step="0.05"
+                                        value={activeLayer.lineHeight ?? 1.2}
+                                        onchange={(event) =>
+                                            patchActive({
+                                                lineHeight: Math.max(
+                                                    0.8,
+                                                    Number((event.target as HTMLInputElement).value),
+                                                ),
+                                            })}
+                                    />
+                                </label>
+                                <label class="field">
+                                    字距
+                                    <input
+                                        type="number"
+                                        min="-10"
+                                        max="50"
+                                        value={activeLayer.letterSpacing ?? 0}
+                                        onchange={(event) =>
+                                            patchActive({
+                                                letterSpacing: Number(
+                                                    (event.target as HTMLInputElement).value,
+                                                ),
+                                            })}
+                                    />
+                                </label>
+                                <label class="field">
+                                    描边
+                                    <input
+                                        type="number"
+                                        min="0"
+                                        max="20"
+                                        value={activeLayer.strokeWidth ?? 0}
+                                        onchange={(event) =>
+                                            patchActive({
+                                                strokeWidth: Math.max(
+                                                    0,
+                                                    Number((event.target as HTMLInputElement).value),
+                                                ),
+                                            })}
+                                    />
+                                </label>
+                            </div>
+                            <label class="field">
+                                描边颜色
+                                <input
+                                    type="color"
+                                    value={activeLayer.strokeColor ?? '#111111'}
+                                    oninput={(event) =>
+                                        patchActive({
+                                            strokeColor: (event.target as HTMLInputElement).value,
+                                        })}
+                                />
+                            </label>
+                            {#if activeLayer.kind === 'bubble'}
+                                <div class="grid grid-cols-2 gap-2">
+                                    <label class="field">
+                                        尾巴 X
+                                        <input
+                                            type="number"
+                                            value={activeLayer.tailX ?? 0}
+                                            onchange={(event) =>
+                                                patchActive({
+                                                    tailX: Number(
+                                                        (event.target as HTMLInputElement).value,
+                                                    ),
+                                                })}
+                                        />
+                                    </label>
+                                    <label class="field">
+                                        尾巴 Y
+                                        <input
+                                            type="number"
+                                            value={activeLayer.tailY ?? 28}
+                                            onchange={(event) =>
+                                                patchActive({
+                                                    tailY: Number(
+                                                        (event.target as HTMLInputElement).value,
+                                                    ),
+                                                })}
+                                        />
+                                    </label>
+                                </div>
+                            {/if}
                             <div class="mb-2 flex gap-1">
                                 {#each aligns as align (align)}
                                     <button
@@ -1113,7 +1234,7 @@
     <textarea
         bind:this={editorEl}
         class="fixed z-[70] resize-none rounded border-2 border-[#a78bfa] p-1 shadow-2xl outline-none"
-        style={`left:${textEditor.left}px;top:${textEditor.top}px;width:${textEditor.width}px;height:${textEditor.height}px;font-size:${textEditor.fontSize}px;font-family:${textEditor.fontFamily};color:${textEditor.color};text-align:${textEditor.align};background:${textEditor.background};`}
+        style={`left:${textEditor.left}px;top:${textEditor.top}px;width:${textEditor.width}px;height:${textEditor.height}px;font-size:${textEditor.fontSize}px;font-family:${textEditor.fontFamily};font-weight:${textEditor.fontWeight};line-height:${textEditor.lineHeight};letter-spacing:${textEditor.letterSpacing}px;color:${textEditor.color};text-align:${textEditor.align};background:${textEditor.background};`}
         value={textEditor.value}
         oninput={(event) => {
             if (textEditor) textEditor.value = (event.target as HTMLTextAreaElement).value
@@ -1301,5 +1422,14 @@
 
     .field input[type='range'] {
         accent-color: #a78bfa;
+    }
+
+    .field select {
+        width: 100%;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 5px;
+        padding: 3px 5px;
+        background: rgba(255, 255, 255, 0.05);
+        color: #ececf2;
     }
 </style>

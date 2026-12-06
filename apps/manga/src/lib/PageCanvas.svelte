@@ -223,7 +223,13 @@
                 width: layer.width,
                 fontFamily: layer.fontFamily ?? 'sans-serif',
                 fontSize: layer.fontSize ?? 32,
+                fontWeight: layer.fontWeight ?? 400,
+                lineHeight: layer.lineHeight ?? 1.2,
+                charSpacing: layer.letterSpacing ?? 0,
                 fill: layer.color ?? '#111111',
+                ...((layer.strokeWidth ?? 0) > 0
+                    ? { stroke: layer.strokeColor ?? '#111111', strokeWidth: layer.strokeWidth as number }
+                    : {}),
                 textAlign: layer.align ?? 'left',
                 opacity: layer.opacity,
                 selectable: false,
@@ -249,11 +255,19 @@
                 width: Math.max(1, layer.width - 28),
                 fontFamily: layer.fontFamily ?? 'sans-serif',
                 fontSize: layer.fontSize ?? 28,
+                fontWeight: layer.fontWeight ?? 400,
+                lineHeight: layer.lineHeight ?? 1.2,
+                charSpacing: layer.letterSpacing ?? 0,
                 fill: layer.color ?? '#111111',
+                ...((layer.strokeWidth ?? 0) > 0
+                    ? { stroke: layer.strokeColor ?? '#111111', strokeWidth: layer.strokeWidth as number }
+                    : {}),
                 textAlign: 'center',
             })
+            const tailX = layer.width * 0.3 + (layer.tailX ?? 0)
+            const tailY = layer.height + (layer.tailY ?? 28)
             const tail = new Path(
-                `M ${layer.width * 0.3} ${layer.height} L ${layer.width * 0.38} ${layer.height + 28} L ${layer.width * 0.48} ${layer.height} Z`,
+                `M ${tailX} ${layer.height} L ${tailX + layer.width * 0.08} ${tailY} L ${tailX + layer.width * 0.18} ${layer.height} Z`,
                 {
                     fill: layer.background ?? '#ffffff',
                     stroke: layer.borderColor ?? '#111111',

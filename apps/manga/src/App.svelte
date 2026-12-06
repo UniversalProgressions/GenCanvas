@@ -348,9 +348,11 @@
                         context.fill()
                         context.stroke()
                         context.beginPath()
-                        context.moveTo(layerX + layer.width * 0.3, layerY + layer.height)
-                        context.lineTo(layerX + layer.width * 0.38, layerY + layer.height + 28)
-                        context.lineTo(layerX + layer.width * 0.48, layerY + layer.height)
+                        const tailX = layerX + layer.width * 0.3 + (layer.tailX ?? 0)
+                        const tailY = layerY + layer.height + (layer.tailY ?? 28)
+                        context.moveTo(tailX, layerY + layer.height)
+                        context.lineTo(tailX + layer.width * 0.08, tailY)
+                        context.lineTo(tailX + layer.width * 0.18, layerY + layer.height)
                         context.closePath()
                         context.fill()
                         context.stroke()
@@ -386,7 +388,7 @@
         const size = layer.fontSize ?? 32
         const padding = 12
         context.fillStyle = layer.color ?? '#111111'
-        context.font = `${size}px ${layer.fontFamily ?? 'sans-serif'}`
+        context.font = `${layer.fontWeight ?? 400} ${size}px ${layer.fontFamily ?? 'sans-serif'}`
         context.textBaseline = 'top'
         context.textAlign = layer.align ?? 'left'
         const maxWidth = Math.max(1, layer.width - padding * 2)
@@ -410,8 +412,15 @@
                 : layer.align === 'right'
                   ? x + layer.width - padding
                   : x + padding
+        const lineHeight = size * (layer.lineHeight ?? 1.2)
         lines.forEach((line, index) => {
-            context.fillText(line, alignX, y + padding + index * size * 1.25)
+            const lineY = y + padding + index * lineHeight
+            if ((layer.strokeWidth ?? 0) > 0) {
+                context.strokeStyle = layer.strokeColor ?? '#111111'
+                context.lineWidth = layer.strokeWidth ?? 0
+                context.strokeText(line, alignX, lineY)
+            }
+            context.fillText(line, alignX, lineY)
         })
     }
 

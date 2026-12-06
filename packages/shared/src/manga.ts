@@ -23,12 +23,17 @@ export interface MangaPanelLayer {
   text?: string | undefined
   fontFamily?: string | undefined
   fontSize?: number | undefined
+  fontWeight?: number | undefined
+  lineHeight?: number | undefined
+  letterSpacing?: number | undefined
   color?: string | undefined
   align?: 'left' | 'center' | 'right' | undefined
   background?: string | undefined
   borderColor?: string | undefined
   borderWidth?: number | undefined
   cornerRadius?: number | undefined
+  strokeColor?: string | undefined
+  strokeWidth?: number | undefined
   tailX?: number | undefined
   tailY?: number | undefined
 }
@@ -155,14 +160,27 @@ function parseLayer(value: unknown, field: string): MangaPanelLayer {
     text: isText ? optionalText(layer.text, `${field}.text`, '') : undefined,
     fontFamily: isText ? optionalText(layer.fontFamily, `${field}.fontFamily`, 'sans-serif') : undefined,
     fontSize: isText ? positive(layer.fontSize, `${field}.fontSize`, 32) : undefined,
+    fontWeight: isText
+        ? Math.max(100, Math.min(900, Math.round(finite(layer.fontWeight, `${field}.fontWeight`, 400))))
+        : undefined,
+    lineHeight: isText
+        ? Math.max(0.5, Math.min(3, finite(layer.lineHeight, `${field}.lineHeight`, 1.2)))
+        : undefined,
+    letterSpacing: isText
+        ? Math.max(-20, Math.min(100, finite(layer.letterSpacing, `${field}.letterSpacing`, 0)))
+        : undefined,
     color: isText ? optionalText(layer.color, `${field}.color`, '#111111') : undefined,
     align: isText ? alignment(layer.align, `${field}.align`) : undefined,
     background: kind === 'bubble' ? optionalText(layer.background, `${field}.background`, '#ffffff') : undefined,
     borderColor: kind === 'bubble' ? optionalText(layer.borderColor, `${field}.borderColor`, '#111111') : undefined,
     borderWidth: kind === 'bubble' ? Math.max(0, finite(layer.borderWidth, `${field}.borderWidth`, 2)) : undefined,
+    strokeColor: isText
+        ? optionalText(layer.strokeColor, `${field}.strokeColor`, '#111111')
+        : undefined,
+    strokeWidth: isText ? Math.max(0, finite(layer.strokeWidth, `${field}.strokeWidth`, 0)) : undefined,
     cornerRadius: kind === 'bubble' ? Math.max(0, finite(layer.cornerRadius, `${field}.cornerRadius`, 24)) : undefined,
     tailX: kind === 'bubble' ? finite(layer.tailX, `${field}.tailX`, 0) : undefined,
-    tailY: kind === 'bubble' ? finite(layer.tailY, `${field}.tailY`, 0) : undefined,
+    tailY: kind === 'bubble' ? finite(layer.tailY, `${field}.tailY`, 28) : undefined,
   }
 }
 
