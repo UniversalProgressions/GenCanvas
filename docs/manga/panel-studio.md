@@ -125,6 +125,7 @@ Krita-like, but M2-small:
 
 - brush / eraser (raster paint layer; eraser uses `destination-out`);
 - size, color, opacity, hardness (soft shadow edge);
+- one-click tone dots and speed-line raster layers;
 - pan/zoom;
 - undo/redo;
 - mask mode (for model repaint).

@@ -531,6 +531,58 @@
         void renderLayers()
     }
 
+    async function addPattern(kind: 'tone' | 'speed'): Promise<void> {
+        if (!fabric) return
+        const layer: MangaPanelLayer = {
+            id: crypto.randomUUID(),
+            kind: 'paint',
+            name: kind === 'tone' ? 'Tone' : 'Speed lines',
+            visible: true,
+            locked: false,
+            includeInModel: true,
+            opacity: 1,
+            blendMode: 'source-over',
+            x: 0,
+            y: 0,
+            width: panel.width,
+            height: panel.height,
+        }
+        layers = [...layers, layer]
+        remember()
+        activeLayerId = layer.id
+        const canvas = await paintCanvasFor(layer)
+        const context = canvas.getContext('2d')
+        if (context) {
+            context.clearRect(0, 0, canvas.width, canvas.height)
+            context.fillStyle = '#111111'
+            context.strokeStyle = '#111111'
+            if (kind === 'tone') {
+                for (let y = 10; y < canvas.height; y += 16) {
+                    for (let x = 10; x < canvas.width; x += 16) {
+                        context.beginPath()
+                        context.arc(x, y, 2.4, 0, Math.PI * 2)
+                        context.fill()
+                    }
+                }
+            } else {
+                const cx = canvas.width / 2
+                const cy = canvas.height / 2
+                const radius = Math.hypot(canvas.width, canvas.height)
+                context.lineWidth = 2
+                for (let index = 0; index < 36; index += 1) {
+                    const angle = (index / 36) * Math.PI * 2
+                    context.beginPath()
+                    context.moveTo(cx + Math.cos(angle) * 40, cy + Math.sin(angle) * 40)
+                    context.lineTo(cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius)
+                    context.stroke()
+                }
+            }
+        }
+        dirtyPaint.add(layer.id)
+        dirty = true
+        await renderLayers()
+    }
+
     function removeLayer(id: string): void {
         layers = layers.filter((layer) => layer.id !== id)
         remember()
@@ -970,6 +1022,8 @@
                     <button class="mini" onclick={() => addLayer('paint')}>+ 绘</button>
                     <button class="mini" onclick={() => addLayer('text')}>+ 字</button>
                     <button class="mini" onclick={() => addLayer('bubble')}>+ 泡</button>
+                    <button class="mini" onclick={() => void addPattern('tone')}>网点</button>
+                    <button class="mini" onclick={() => void addPattern('speed')}>速度线</button>
                 </div>
                 <div class="min-h-0 flex-1 overflow-auto p-1">
                     <div class="layer-row locked">
