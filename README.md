@@ -6,10 +6,12 @@ frontends and one shared backend. Both editors are image-heavy, so they do not s
 document; they share the platform underneath.
 
 > **Status, 2026-12-06.** Phase 1b is in place (annotations, Styles, vocabulary, legacy import/export,
-> FSA retirement, Manga M1). Manga M2 is also in place: a Fabric.js page layout plus a modal
+> FSA retirement, Manga M1). Manga M2/M3 is in place: a Fabric.js page layout plus a modal
 > per-panel editor with panel-internal paint/model/text/bubble layers, raster brush/eraser,
-> dirty-exit prompt, inline CJK text editing, multi-page CBZ export, automated browser coverage,
-> and a Forge Classic img2img proxy. PDF and advanced typography remain M3.
+> dirty-exit prompt, inline CJK text editing, polygon panels with a vertex editor and straight-line
+> knife split, two-layer autosave, PNG/CBZ/PDF export, automated browser coverage including full
+> lifecycle E2E, and a Forge Classic img2img proxy. Richer brushes/effects, advanced typography and
+> PWA/offline remain.
 >
 > Design: [`structure.md`](docs/platform/structure.md) · [`central-storage.md`](prompt-atlas/docs/central-storage.md) ·
 > [`backups.md`](docs/platform/backups.md) · [`style-annotations.md`](prompt-atlas/docs/style-annotations.md) ·
@@ -28,7 +30,7 @@ document; they share the platform underneath.
 
 A project has `kind = 'atlas' | 'manga'`. Atlas is the graph journal: nodes, edges, parameter
 diffs, notes, covers and style annotations. Manga is pages, panels, panel-internal layers and
-text/bubbles. Manga can later link the Atlas explorations it used.
+text/bubbles. Manga can link the Atlas explorations it used.
 
 ## Atlas
 
@@ -50,8 +52,9 @@ owns the SQLite file and assembles `.atlas.json`; there is no document JSON colu
 
 `apps/manga` is a separate Tailwind frontend:
 
-- Fabric.js page layout: pages, rectangular panels, images, panel layers and text/bubbles;
-  drag/resize a panel, double-click or use **编辑分格** to open the Studio.
+- Fabric.js page layout: pages, polygon panels (rectangle by default), images, panel layers and
+  text/bubbles; drag/resize a panel, double-click or use **编辑分格** to open the Studio. **顶点编辑**
+  moves/adds/deletes vertices with snapping; **刀具切分** cuts a selected panel with a straight line.
 - Panel Studio: dark modal per-panel editor (flat editing + shared read-only composited preview); page
   预览支持适应/100%，并 rasterizes through the same renderer with panel-internal layers:
   - base image with pan/zoom, rotation, horizontal/vertical flip, source crop and monochrome/filter presets (warm/cool/contrast/soft/threshold/posterize/invert/duotone);
@@ -67,7 +70,9 @@ owns the SQLite file and assembles `.atlas.json`; there is no document JSON colu
   (DPI 72/150/300 and bleed mm options; assembly runs in a Web Worker).
 - Page sidebar: thumbnails, drag-and-drop reordering, duplicate/delete page, duplicate/delete/split panel (adjustable ratio),
   insert-after-current, page size presets (Manga/B5/A4/Webtoon), layout templates (single/2×2/3×3/4-koma/wide-bottom),
-  save/page/delete shortcuts, page-level undo/redo, and localStorage page drafts plus IndexedDB Panel Studio drafts with recovery on reopen.
+  save/page/delete shortcuts, page-level undo/redo, two-layer autosave (700 ms local draft plus a
+  10 s-idle / 30 s-max content-deduplicated server save), and IndexedDB Panel Studio drafts with
+  recovery on reopen.
 - Cross-tool: link Atlas projects from a Manga project; the shared `web-common` Styles panel
   searches Atlas annotations.
 - PWA shell: installable manifest + Workbox service worker caches the app shell; API requests stay

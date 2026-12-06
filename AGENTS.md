@@ -85,8 +85,9 @@ Manga project does not create annotations in v1.
   `docs/atlas`, `docs/manga` and `docs/vocabulary.md` is a cleanup. The new
   `docs/platform/structure.md` and `docs/platform/backups.md` are already in the target location.
   `prompt-atlas/TODO.md` still holds the phases.
-  `prompt-atlas/docs/local-files.md` and `fsa-checklist.md` are historical, except for the
-  import/export path, which still uses FSA.
+  `prompt-atlas/docs/local-files.md` and `fsa-checklist.md` are historical records of the FSA era;
+  no storage path writes through FSA today. FSA survives only in the read-only legacy Atlas import
+  (`apps/atlas/src/lib/legacy-import.ts`) and the browser-side export download.
 
 ## Dependencies with a pattern file
 

@@ -213,8 +213,12 @@ asset-URL/direct-heavy-fetch are follow-ups. These are cleanup items, not blocke
       180 panels / 816 layers, project open 702 ms, page switch 355 ms, studio 594 ms, PDF 3.1 s.
       Asset-heavy decode benchmark is deferred until real usage/reported lag; see
       `../docs/platform/performance-browser.md`. This is not an active main workstream.
-- [ ] Remove or archive the remaining FSA storage code/docs; update README/AGENTS one last time.
-- [ ] Exit: no storage path depends on FSA; backup/restore tested; the two apps are the only
+- [x] FSA retirement closed (2026-12-06): no storage path writes through FSA; only the read-only
+      legacy Atlas import (`apps/atlas/src/lib/legacy-import.ts`) and the browser export download use
+      it. The historical `local-files.md` / `fsa-checklist.md` remain intentionally marked as history;
+      README/AGENTS now describe the actual boundary and the full lifecycle E2E covers a fake folder
+      picker.
+- [x] Exit: no storage path depends on FSA; backup/restore tested; the two apps are the only
       frontends.
 
 ## What the FSA era established (history, keep)
