@@ -213,4 +213,12 @@ test('Panel Studio edits, saves, rejects unsaved changes, and preserves the page
     expect(entries).toContain('ComicInfo.xml')
     expect(entries).toContain('page-001.png')
     expect(entries).toContain('page-002.png')
+
+    const pdfPromise = page.waitForEvent('download')
+    await page.getByRole('button', { name: '导出 PDF' }).click()
+    const pdf = await pdfPromise
+    expect(pdf.suggestedFilename()).toEndWith('.pdf')
+    const pdfPath = await pdf.path()
+    if (!pdfPath) throw new Error('PDF download has no path')
+    expect(readFileSync(pdfPath).subarray(0, 5).toString()).toBe('%PDF-')
 }, 120_000)

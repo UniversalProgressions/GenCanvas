@@ -161,8 +161,8 @@ asset-URL/direct-heavy-fetch are follow-ups. These are cleanup items, not blocke
       `/sdapi/v1/img2img` proxy for panel-level model paint as a new layer.
 - [x] M2 polish: inline CJK text; automated Panel Studio browser test; real base image + broad mask
       visual pass. Advanced typography remains M3.
-- [x] M3B first slice: current-page PNG and multi-page CBZ export (`ComicInfo.xml` + page PNGs),
-      verified in the browser smoke test. PDF/DPI/bleed remain.
+- [x] M3B first slice: current-page PNG, multi-page CBZ (`ComicInfo.xml` + page PNGs), and PDF at
+      150 DPI, verified in the browser smoke test. Per-page DPI/bleed remain.
 - [ ] M3: brushes/tones/effects, references, AI providers, PWA/offline.
 - [x] `project_links` API + both UIs: a Manga project links Atlas experiments; Manga opens Atlas;
       Atlas shows “Used in” and opens Manga; Manga Styles searches Atlas annotations.

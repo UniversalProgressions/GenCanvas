@@ -149,7 +149,7 @@ client, not a Manga zip.
   with an HTML overlay for IME if its hidden textarea is insufficient.
 - **Assets:** page thumbnails and large image caching; server-side heavy fetch if pages get large.
 - **Export:** current-page PNG + all-pages CBZ (`ComicInfo.xml` and page PNGs) are in place;
-  PDF, per-page DPI and bleed remain.
+  PDF is now rendered at a fixed 150 DPI; per-page DPI and bleed remain.
 - **Links to Atlas:** Manga project-link API/UI and a Styles panel are in place; clicking a link or
   result opens the Atlas app with `?project=…&node=…`; Atlas shows “Used in” and opens the Manga
   project via `?project=…`.

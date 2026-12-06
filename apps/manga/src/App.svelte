@@ -10,6 +10,7 @@
     import { createClient, ApiError } from '@sdtoolbox/web-common'
     import PanelStudio from './lib/PanelStudio.svelte'
     import { zipSync } from 'fflate'
+    import { PDFDocument } from 'pdf-lib'
     import PageCanvas from './lib/PageCanvas.svelte'
     import ProjectLinksPanel from './lib/ProjectLinksPanel.svelte'
     import StylesPanel from './lib/StylesPanel.svelte'
@@ -436,6 +437,36 @@
         }
     }
 
+    async function exportPdf(): Promise<void> {
+        if (!manga || exporting) return
+        exporting = true
+        try {
+            const pdf = await PDFDocument.create()
+            pdf.setTitle(current?.name ?? 'Manga')
+            pdf.setCreator('SD Toolbox')
+            const scale = 72 / 150
+            let pages = 0
+            for (const target of manga.pages) {
+                const blob = await renderPage(target)
+                if (!blob) continue
+                const image = await pdf.embedPng(new Uint8Array(await blob.arrayBuffer()))
+                const width = target.width * scale
+                const height = target.height * scale
+                const page = pdf.addPage([width, height])
+                page.drawImage(image, { x: 0, y: 0, width, height })
+                pages += 1
+            }
+            if (pages === 0) return
+            const bytes = await pdf.save()
+            downloadBlob(
+                new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'application/pdf' }),
+                `${current?.name ?? 'manga'}.pdf`,
+            )
+        } finally {
+            exporting = false
+        }
+    }
+
     function escapeXml(value: string): string {
         return value
             .replaceAll('&', '&amp;')
@@ -584,6 +615,7 @@
             <button class="toolbar" onclick={chooseImage} disabled={!selected}>上传图片</button>
             <button class="toolbar" onclick={exportPng} disabled={!manga || exporting}>导出 PNG</button>
             <button class="toolbar" onclick={exportCbz} disabled={!manga || exporting}>{exporting ? '导出中…' : '导出 CBZ'}</button>
+            <button class="toolbar" onclick={exportPdf} disabled={!manga || exporting}>导出 PDF</button>
             <button
                 class="rounded-md bg-[#7c3aed] px-3 py-1.5 text-xs text-white disabled:opacity-50"
                 onclick={save}
