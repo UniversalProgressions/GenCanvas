@@ -664,6 +664,7 @@
                     <div class="mt-3 grid grid-cols-2 gap-2">
                         <button class="toolbar" onclick={() => updatePanel(selected.id, { imageX: 0, imageY: 0, imageScale: 1 })}>重置图片</button>
                         <button class="toolbar text-red-700" onclick={() => removePanel(selected.id)}>删除分格</button>
+                        <button class="toolbar" onclick={() => (selectedId = undefined)}>取消选择</button>
                     </div>
                     <p class="mt-4 leading-relaxed text-[#6b6375]">
                         拖动分格移动；拖动紫色手柄改大小；拖动图片平移；上传图片后可用滑块缩放。

@@ -330,3 +330,59 @@ test('shared renderer applies group masks with alpha cutoff', async () => {
     expect(result.inside[3]).toBeGreaterThan(0)
     expect(result.outside[3]).toBe(0)
 }, 30_000)
+
+test('100% page preview is close to the exported PNG', async () => {
+    await page.getByRole('button', { name: 'Manga Studio test' }).first().click()
+    await page.getByRole('button', { name: '100%', exact: true }).click()
+    await page.getByRole('button', { name: '取消选择' }).click()
+    await page.waitForTimeout(500)
+
+    const preview = await page
+        .locator('canvas')
+        .first()
+        .evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL('image/png'))
+    const downloadPromise = page.waitForEvent('download')
+    await page.getByRole('button', { name: '导出 PNG' }).click()
+    const download = await downloadPromise
+    const path = await download.path()
+    if (!path) throw new Error('PNG download has no path')
+    const exported = readFileSync(path).toString('base64')
+
+    const diff = await page.evaluate(async ({ a, b }) => {
+        const load = (src: string): Promise<HTMLImageElement> =>
+            new Promise((resolve, reject) => {
+                const image = new Image()
+                image.onload = () => resolve(image)
+                image.onerror = reject
+                image.src = src
+            })
+        const [left, right] = await Promise.all([load(a), load(b)])
+        if (left.width !== right.width || left.height !== right.height) {
+            return { ratio: 1, left: [left.width, left.height], right: [right.width, right.height] }
+        }
+        const read = (image: HTMLImageElement): Uint8ClampedArray => {
+            const canvas = document.createElement('canvas')
+            canvas.width = image.width
+            canvas.height = image.height
+            const context = canvas.getContext('2d')
+            if (!context) throw new Error('no comparison context')
+            context.drawImage(image, 0, 0)
+            return context.getImageData(0, 0, image.width, image.height).data
+        }
+        const leftData = read(left)
+        const rightData = read(right)
+        let changed = 0
+        for (let index = 0; index < leftData.length; index += 4) {
+            const maximum = Math.max(
+                Math.abs(leftData[index]! - rightData[index]!),
+                Math.abs(leftData[index + 1]! - rightData[index + 1]!),
+                Math.abs(leftData[index + 2]! - rightData[index + 2]!),
+                Math.abs(leftData[index + 3]! - rightData[index + 3]!),
+            )
+            if (maximum > 12) changed += 1
+        }
+        return { ratio: changed / (left.width * left.height), width: left.width, height: left.height }
+    }, { a: preview, b: `data:image/png;base64,${exported}` })
+
+    expect(diff.ratio).toBeLessThan(0.04)
+}, 30_000)
