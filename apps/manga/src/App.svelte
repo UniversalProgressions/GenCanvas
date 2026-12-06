@@ -32,6 +32,7 @@
     let busy = $state(false)
     let saving = $state(false)
     let exporting = $state(false)
+    const pageRasterCache = new WeakMap<MangaPage, Blob>()
     let pdfDpi = $state(150)
     let pdfBleed = $state(0)
     let error = $state('')
@@ -331,10 +332,14 @@
     }
 
     async function renderPage(target: MangaPage): Promise<Blob | undefined> {
+        const cached = pageRasterCache.get(target)
+        if (cached) return cached
         const canvas = await renderPageToCanvas(target, { assetUrl: api.assetUrl })
-        return new Promise<Blob | undefined>((resolve) =>
+        const blob = await new Promise<Blob | undefined>((resolve) =>
             canvas.toBlob((blob) => resolve(blob ?? undefined), 'image/png'),
         )
+        if (blob) pageRasterCache.set(target, blob)
+        return blob
     }
 
     async function exportPng(): Promise<void> {
