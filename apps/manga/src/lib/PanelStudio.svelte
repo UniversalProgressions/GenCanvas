@@ -99,6 +99,8 @@
     let dragOverId = $state<string>()
     let dragPosition = $state<'before' | 'after' | 'inside'>()
     let rootDragOver = $state(false)
+    let dragHint = $state('')
+    let layerListEl = $state<HTMLDivElement>()
     let groupPreview = $state(false)
     let previewUrl = $state<string>()
     const groups = $derived(layers.filter((layer) => layer.kind === 'group'))
@@ -909,6 +911,7 @@
         dragOverId = undefined
         dragPosition = undefined
         rootDragOver = false
+        dragHint = ''
     }
 
     function updateDragPosition(event: DragEvent, target: MangaPanelLayer): void {
@@ -924,6 +927,13 @@
                 : ratio < 0.5
                   ? 'before'
                   : 'after'
+        dragHint =
+            dragPosition === 'inside'
+                ? `放入组「${target.name}」`
+                : `${dragPosition === 'before' ? '上方' : '下方'}：${target.name}`
+        if (dragPosition === 'inside' && target.kind === 'group' && collapsedGroups.includes(target.id)) {
+            collapsedGroups = collapsedGroups.filter((entry) => entry !== target.id)
+        }
         event.preventDefault()
     }
 
@@ -1475,7 +1485,21 @@
                     <button class="mini" onclick={() => void addPattern('tone')}>网点</button>
                     <button class="mini" onclick={() => void addPattern('speed')}>速度线</button>
                 </div>
-                <div class="min-h-0 flex-1 overflow-auto p-1">
+                {#if draggingId}
+                    <div class="drag-hint">{dragHint || '拖动中…'}</div>
+                {/if}
+                <div
+                    class="min-h-0 flex-1 overflow-auto p-1"
+                    role="list"
+                    aria-label="图层列表"
+                    bind:this={layerListEl}
+                    ondragover={(event) => {
+                        if (!draggingId || !layerListEl) return
+                        const rect = layerListEl.getBoundingClientRect()
+                        if (event.clientY < rect.top + 36) layerListEl.scrollTop -= 14
+                        else if (event.clientY > rect.bottom - 36) layerListEl.scrollTop += 14
+                    }}
+                >
                     <div class="layer-row locked">
                         <span class="flex-1">底图</span>
                         <span class="text-[10px] text-white/35">锁定</span>
@@ -1574,6 +1598,7 @@
                         ondragover={(event) => {
                             if (!draggingId) return
                             rootDragOver = true
+                            dragHint = '移到根层'
                             event.preventDefault()
                         }}
                         ondragleave={() => (rootDragOver = false)}
@@ -2040,6 +2065,14 @@
         background: #7c3aed;
         border-color: #7c3aed;
         color: white;
+    }
+
+    .drag-hint {
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        background: rgba(124, 58, 237, 0.18);
+        padding: 4px 8px;
+        color: #ddd6fe;
+        font-size: 10px;
     }
 
     .drag-handle {
