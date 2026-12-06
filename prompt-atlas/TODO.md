@@ -169,8 +169,8 @@ asset-URL/direct-heavy-fetch are follow-ups. These are cleanup items, not blocke
       page/export, and a read-only Panel Studio preview/page preview backed by the shared canvas
       renderer, with an alpha-cutoff regression test, page-raster caching across exports, tree-indented drag
       lines, drag hints/auto-scroll, DPR supersampling for previews, and cold/warm PDF measurements
-      with export progress and Worker-based PDF assembly, fit/100% page views, page thumbnails/drag
-      reorder, and a 100%-preview/export pixel regression test.
+      with export progress and Worker-based PDF assembly, fit/100% page views, page thumbnails/drag reorder, duplicate page/panel, and a 100%-preview/export
+      pixel regression test.
       Cold PDF optimization is frozen at ~3.3 s/20 pages; revisit only on 50+ pages, reported pain,
       or a changed print/DPI requirement. Remaining M3: richer brushes/effects, PWA/offline.
 - [x] `project_links` API + both UIs: a Manga project links Atlas experiments; Manga opens Atlas;

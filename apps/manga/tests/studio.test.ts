@@ -409,3 +409,22 @@ test('reorders pages by drag and saves the new order', async () => {
     expect(after.document.pages[0]?.id).toBe(secondId)
     expect(after.document.pages[1]?.id).toBe(firstId)
 }, 30_000)
+
+test('duplicates a page and a panel with fresh ids', async () => {
+    await page.getByRole('button', { name: 'Manga Studio test' }).first().click()
+    await page.getByRole('button', { name: '复制页' }).click()
+    await page.waitForTimeout(400)
+    await page.getByRole('button', { name: '复制分格' }).click()
+    await page.waitForTimeout(400)
+    await page.getByRole('button', { name: '保存' }).click()
+    await page.waitForTimeout(600)
+
+    const project = await projectDocument('Manga Studio test')
+    expect(project.document.pages.length).toBe(3)
+    const duplicated = project.document.pages[1]
+    expect(duplicated?.panels.length).toBe(2)
+    const ids = new Set(project.document.pages.map((page) => page.id))
+    expect(ids.size).toBe(3)
+    const panelIds = duplicated?.panels.map((panel) => panel.id) ?? []
+    expect(new Set(panelIds).size).toBe(2)
+}, 30_000)

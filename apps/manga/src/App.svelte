@@ -237,6 +237,49 @@
         selectedId = next.panels[0]?.id
     }
 
+    function clonePanel(source: MangaPanel): MangaPanel {
+        const layerIds = new Map<string, string>()
+        for (const layer of source.layers ?? []) layerIds.set(layer.id, newId('layer'))
+        const layers = (source.layers ?? []).map((layer) => ({
+            ...structuredClone(layer),
+            id: layerIds.get(layer.id)!,
+            groupId: layer.groupId ? (layerIds.get(layer.groupId) ?? null) : null,
+        }))
+        return {
+            ...structuredClone(source),
+            id: newId('panel'),
+            layers,
+        }
+    }
+
+    function duplicatePage(): void {
+        if (!manga || !page) return
+        const copy: MangaPage = {
+            ...structuredClone(page),
+            id: newId('page'),
+            panels: page.panels.map(clonePanel),
+        }
+        const pages = [...manga.pages]
+        pages.splice(pageIndex + 1, 0, copy)
+        manga = { ...manga, pages }
+        pageIndex += 1
+        selectedId = copy.panels[0]?.id
+        markPageDirty()
+    }
+
+    function duplicatePanel(): void {
+        if (!page || !selected) return
+        const copy = clonePanel(selected)
+        copy.x += 24
+        copy.y += 24
+        patchPage(pageIndex, (current) => ({
+            ...current,
+            panels: [...current.panels, copy],
+        }))
+        selectedId = copy.id
+        markPageDirty()
+    }
+
     function addPanel(): void {
         if (!manga || !page) return
         const index = page.panels.length
@@ -667,6 +710,7 @@
             <button class={`toolbar ${pageZoom === 'fit' ? 'primary' : ''}`} onclick={() => (pageZoom = 'fit')}>适应</button>
             <button class={`toolbar ${pageZoom === 'actual' ? 'primary' : ''}`} onclick={() => (pageZoom = 'actual')}>100%</button>
             <button class="toolbar" onclick={addPanel} disabled={!manga}>+ 分格</button>
+            <button class="toolbar" onclick={duplicatePage} disabled={!manga}>复制页</button>
             <button class="toolbar" onclick={() => (linksOpen = true)} disabled={!current}>关联 Atlas</button>
             <button class="toolbar" onclick={() => (stylesOpen = true)}>Styles</button>
             <button class="toolbar" onclick={() => selected && openStudio(selected.id)} disabled={!selected || busy}>编辑分格</button>
@@ -753,6 +797,7 @@
                     <div class="mt-3 grid grid-cols-2 gap-2">
                         <button class="toolbar" onclick={() => updatePanel(selected.id, { imageX: 0, imageY: 0, imageScale: 1 })}>重置图片</button>
                         <button class="toolbar text-red-700" onclick={() => removePanel(selected.id)}>删除分格</button>
+                        <button class="toolbar" onclick={duplicatePanel}>复制分格</button>
                         <button class="toolbar" onclick={() => (selectedId = undefined)}>取消选择</button>
                     </div>
                     <p class="mt-4 leading-relaxed text-[#6b6375]">
