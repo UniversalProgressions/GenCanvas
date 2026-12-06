@@ -433,6 +433,35 @@ export function linkProjectAsset(input: {
     .run()
 }
 
+export function replaceProjectAssets(
+  projectId: string,
+  assets: { hash: string; name: string; size: number; mtime: number; mime: string }[],
+): void {
+  getProjectRow(projectId)
+  db.transaction((tx) => {
+    tx.delete(schema.projectAssets)
+      .where(eq(schema.projectAssets.projectId, projectId))
+      .run()
+    for (const asset of assets) {
+      if (!getAsset(asset.hash)) {
+        upsertAsset({
+          hash: asset.hash,
+          mime: asset.mime,
+          size: asset.size,
+          storageKey: `${asset.hash.slice(0, 2)}/${asset.hash}`,
+        })
+      }
+      linkProjectAsset({
+        projectId,
+        hash: asset.hash,
+        name: asset.name,
+        size: asset.size,
+        mtime: Math.trunc(asset.mtime),
+      })
+    }
+  })
+}
+
 export function getAtlasDocument(projectId: string): {
   document: AtlasProjectRecord
   revision: number
@@ -963,6 +992,7 @@ export function snapshotProjectData(projectId: string): {
   collectionPath: string[]
   annotations: StyleAnnotation[]
   links: { targetProjectId: string; label: string }[]
+  assets: { hash: string; name: string; size: number; mtime: number; mime: string }[]
 } {
   const project = getProjectRow(projectId)
   const document =
@@ -977,6 +1007,19 @@ export function snapshotProjectData(projectId: string): {
     .from(schema.projectLinks)
     .where(eq(schema.projectLinks.sourceId, projectId))
     .all()
+  const assets = db
+    .select({
+      hash: schema.projectAssets.hash,
+      name: schema.projectAssets.name,
+      size: schema.projectAssets.size,
+      mtime: schema.projectAssets.mtime,
+      mime: schema.assets.mime,
+    })
+    .from(schema.projectAssets)
+    .innerJoin(schema.assets, eq(schema.assets.hash, schema.projectAssets.hash))
+    .where(eq(schema.projectAssets.projectId, projectId))
+    .orderBy(asc(schema.projectAssets.name), asc(schema.projectAssets.hash))
+    .all()
 
   return {
     project: summary(project),
@@ -984,6 +1027,7 @@ export function snapshotProjectData(projectId: string): {
     collectionPath: collectionPath(project.collectionId),
     annotations: project.kind === 'atlas' ? listProjectAnnotations(projectId, true) : [],
     links,
+    assets,
   }
 }
 

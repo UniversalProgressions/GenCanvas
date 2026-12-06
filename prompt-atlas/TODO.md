@@ -170,10 +170,12 @@ asset-URL/direct-heavy-fetch are follow-ups. These are cleanup items, not blocke
 
 ## Phase 4 — migration, operations, cleanup
 
-- [ ] Import every existing Atlas project; dry-run report first; duplicate-name warnings.
-- [ ] Recovery drill: restore a project and a full `backups/projects/` directory into a scratch
-      SQLite file; `project:verify`; document the external-copy option (`rsync`/encrypted cloud) as the
-      next step, not a phase-1 requirement.
+- [x] Legacy Atlas importer: `project:import` scans `*.atlas.json`, verifies hashes, uploads assets,
+      imports annotations; dry-run is the default, duplicate names are skipped unless `--force`.
+      Running it against the user's real old-project root is still to do.
+- [x] Recovery drill at integration-test level: restore one project and a `restoreAll` directory
+      into a scratch DB. Also drilled: 3 imported Atlas projects restored into a scratch DB with
+      their asset links. Still to do: `project:verify` and a periodic external-copy runbook.
 - [ ] E2E: create, drop images, save, annotate, search, open node, export, import; Manga M1 flow.
 - [ ] Performance pass on an Atlas project with a few hundred images; decide whether the server-side
       metadata cache is needed; lazy-load the Manga feature.

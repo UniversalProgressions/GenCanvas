@@ -1,7 +1,7 @@
 # Project JSON snapshots: the recovery model
 
-**Status: Phase 1b + Manga M1 implemented 2026-12-06 for project save/delete and restore, including
-Atlas annotations/links and Manga pages/panels.** This is the recovery design for the project data in SD Toolbox. It replaces the heavier PostgreSQL "daily dump + PITR" sketch that
+**Status: Phase 1b + Manga M1 implemented 2026-12-06; M2 panel layers and project asset links are
+included. Snapshot restore was drilled against the imported Atlas projects.** This is the recovery design for the project data in SD Toolbox. It replaces the heavier PostgreSQL "daily dump + PITR" sketch that
 earlier versions of `central-storage.md` carried. The user's instruction was explicit: keep it simple; the
 project metadata as JSON is enough to recover from a development mistake.
 
@@ -16,7 +16,7 @@ annotations (Atlas), the collection path and the project links. Out of scope for
 - Snapshots live on the **host** in `backups/projects/<project-id>/`, outside `data/` and outside
   the repository (gitignored).
 - The last **20** snapshots per project are kept.
-- Restore is a **CLI** path first: `project:restore` / `project:restore-all`, with a dry run.
+- Restore is a **CLI** path first: `project:restore` (single file or `--dir`), with a dry run.
 - There is **no** PITR, no daily full-database dump and no database snapshot table in this design.
 
 Why: the project's export shape is JSON; the envelope is assembled from the relational tables and
@@ -69,13 +69,17 @@ Rules:
 - `annotations` includes **detached** rows. Explicit annotation deletion is hard (the design keeps
   it simple), but the snapshot written before that delete preserves the previous state, so a restore
   can bring the annotation back. A backup that omits detached rows is not a complete project state.
+- `assets` stores the `project_assets` links (hash, display name, size, mtime) plus the asset MIME.
+  Restore recreates the `assets` rows and project links, but not the bytes; keep `data/assets/`
+  alongside the snapshots.
 - `links` stores target project ids, not names; a target missing at restore time is reported and
   skipped, not invented.
 - `collectionPath` is the collection names from the root, so restore can find or create the tree.
 - The document is the export shape assembled from the relational rows. On restore it is parsed by
   `parseAtlasDocument` / `parseMangaDocument` and written back to the graph tables; the parser
   versions are the same as the app's. A snapshot from a newer format is refused, not guessed.
-- Images are not included. The document's asset hashes remain; a missing blob reads as `missing`.
+- Image bytes are not included. The document's asset hashes and the `assets` links are; a missing
+  blob reads as `missing`.
 
 ## 3. When it is written
 
@@ -125,7 +129,7 @@ The first restore path is a CLI, because it must work when the app or a project 
 
 ```bash
 # inspect and validate without writing
-bun run project:restore --file backups/projects/<id>/<file>.json --dry-run
+bun run project:restore --file "$PWD/backups/projects/<id>/<file>.json" --dry-run
 
 # restore, keeping the project id
 bun run project:restore --file ...
@@ -134,7 +138,7 @@ bun run project:restore --file ...
 bun run project:restore --file ... --new-id
 
 # restore every project from a backup directory
-bun run project:restore-all --dir backups/projects --dry-run
+bun run project:restore --dir "$PWD/backups/projects" --dry-run
 ```
 
 Steps (the project row, Atlas document, annotations and links are restored):
@@ -167,7 +171,7 @@ Manga ↔ Atlas references survive.
 
 If the schema itself is broken, the JSON cannot help: fix or revert the migration, bring the schema
 back, then run the restore. If the `projects` table is gone, run the migrations first, then
-`project:restore-all`.
+`project:restore --dir`.
 
 ## 5. Migrations and development safety
 
@@ -215,7 +219,7 @@ cheap addition. It is not required for the project-data recovery in this documen
 - `BACKUP_DIR` in `.env.example`; host `backups/` directory; `.gitignore` entry.
 - Server: envelope builder, parser validation, atomic writer, retention, per-project lock; hook
   before project save and before annotation save/delete; fail closed.
-- CLI: `project:restore`, `project:restore-all`, `project:export-all`, `project:verify`.
+- CLI: `project:restore` (also `--dir`), `project:export-all`, `project:import`, `project:verify` (planned).
 - `db:migrate` wrapper runs `project:export-all` first.
 - Tests:
   - envelope round-trip for Atlas and Manga;

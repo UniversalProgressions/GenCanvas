@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { AtlasProjectRecord, MangaDocument } from '@sdtoolbox/shared'
@@ -496,6 +496,89 @@ describe('platform + atlas', () => {
       if (oldAuth === undefined) delete process.env.FORGE_API_AUTH
       else process.env.FORGE_API_AUTH = oldAuth
     }
+  })
+
+  test('imports a legacy Atlas folder and drills restore-all', async () => {
+    const legacyRoot = join(work, 'legacy-source')
+    const legacyDir = join(legacyRoot, 'Legacy One')
+    mkdirSync(legacyDir, { recursive: true })
+    const bytes = readFileSync(resolve(import.meta.dir, '../../atlas/test-fixtures/heavy/1.png'))
+    writeFileSync(join(legacyDir, 'one.png'), bytes)
+    const legacyRecord: AtlasProjectRecord = {
+      format: 'prompt-atlas',
+      version: 1,
+      root: legacyDir,
+      name: 'Legacy One',
+      savedAt: '',
+      assets: [
+        { hash: assetHash, name: 'one.png', size: bytes.byteLength, path: 'one.png' },
+      ],
+      nodes: [{ id: 'legacy-node', x: 10, y: 20, images: [assetHash], note: 'from FSA' }],
+      edges: [],
+      viewport: { x: 0, y: 0, zoom: 1 },
+    }
+    writeFileSync(join(legacyDir, 'Legacy One.atlas.json'), JSON.stringify(legacyRecord))
+    writeFileSync(
+      join(legacyDir, 'annotations.json'),
+      JSON.stringify({
+        format: 'prompt-atlas-annotations',
+        version: 1,
+        annotations: [
+          {
+            nodeId: 'legacy-node',
+            note: 'legacy note',
+            tags: ['oil_painting'],
+            subjects: [{ kind: 'artist', name: 'Legacy Artist', note: '' }],
+          },
+        ],
+      }),
+    )
+
+    const { importAtlasProjects } = await import('../src/import/atlas')
+    const dry = await importAtlasProjects({ root: legacyRoot })
+    expect(dry.mode).toBe('dry-run')
+    expect(dry.scanned).toBe(1)
+    expect(dry.imported).toBe(0)
+    expect(dry.projects[0]).toMatchObject({
+      name: 'Legacy One',
+      nodes: 1,
+      present: 1,
+      missing: 0,
+      annotations: 1,
+    })
+
+    const written = await importAtlasProjects({
+      root: legacyRoot,
+      collectionPath: ['Legacy'],
+      write: true,
+      force: true,
+    })
+    expect(written.imported).toBe(1)
+    const report = written.projects[0]!
+    expect(report.projectId).toBeDefined()
+    expect(report.present).toBe(1)
+    expect(report.missing).toBe(0)
+    expect(report.importedAnnotations).toBe(1)
+
+    const imported = (await import('../src/db/repository')).getAtlasDocument(report.projectId!)
+    expect(imported.document.nodes[0]?.id).toBe('legacy-node')
+    const annotations = await call(`/api/atlas/projects/${report.projectId}/annotations`)
+    expect(((await annotations.json()) as unknown[]).length).toBe(1)
+
+    const { listBackups, snapshotProject } = await import('../src/backup/snapshot')
+    const { restoreAll } = await import('../src/backup/restore')
+    snapshotProject(report.projectId!)
+    const latest = listBackups(report.projectId!)[0]
+    expect(latest).toBeDefined()
+    const recovery = join(work, 'recovery-drill')
+    const recoveryProject = join(recovery, report.projectId!)
+    mkdirSync(recoveryProject, { recursive: true })
+    copyFileSync(join(backupDir, report.projectId!, latest!), join(recoveryProject, latest!))
+    const restored = restoreAll(recovery, { force: true })
+    expect(restored).toHaveLength(1)
+    expect(restored[0]?.projectId).toBe(report.projectId)
+    const restoredDocument = (await import('../src/db/repository')).getAtlasDocument(report.projectId!)
+    expect(restoredDocument.document.assets).toHaveLength(1)
   })
 
   test('restores the pre-save snapshot', async () => {

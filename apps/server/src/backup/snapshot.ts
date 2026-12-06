@@ -27,6 +27,7 @@ export interface BackupEnvelope {
   }
   annotations: StyleAnnotation[]
   links: { targetProjectId: string; label: string }[]
+  assets: { hash: string; name: string; size: number; mtime: number; mime: string }[]
 }
 
 const backupRoot = process.env.BACKUP_DIR ?? resolve(import.meta.dir, '../../../../backups/projects')
@@ -85,6 +86,7 @@ export function snapshotProject(projectId: string): string {
     },
     annotations: data.annotations,
     links: data.links,
+    assets: data.assets,
   }
 
   const projectDir = join(backupRoot, projectId)

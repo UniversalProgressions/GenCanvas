@@ -44,7 +44,7 @@ owns the SQLite file and assembles `.atlas.json`; there is no document JSON colu
 - **Legacy**: read-only FSA import of an old `.atlas.json` folder; zip export with document,
   annotations and assets.
 - **Recovery**: every Atlas save/delete/annotation mutation writes a project JSON snapshot under
-  `BACKUP_DIR/projects/`; 20 retained; restore with `project:restore`.
+  `BACKUP_DIR/<projectId>/`; 20 retained; restore with `project:restore`.
 
 ## Manga
 
@@ -111,7 +111,9 @@ Recovery:
 
 ```bash
 bun run project:export-all
-bun run project:restore --file backups/projects/<id>/<snapshot>.json
+bun run project:restore --file "$PWD/backups/projects/<id>/<snapshot>.json"
+bun run project:import --root <old-projects-folder>            # dry-run
+bun run project:import --root <old-projects-folder> --write    # import
 ```
 
 ## Checks

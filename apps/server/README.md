@@ -28,3 +28,17 @@ bun run vocab:import --file ../../data/vocabulary/danbooru_e621_merged_2026-10-0
 
 Default database: `data/sdtoolbox.sqlite`; assets: `data/assets`; backups: `backups/projects`.
 Override with `DATABASE_PATH`, `ASSET_DIR`, `BACKUP_DIR`, `PORT`, `HOST`.
+
+## Legacy Atlas import
+
+```bash
+# dry run (default)
+bun run project:import --root /path/to/old/projects
+
+# import; duplicate names are skipped unless --force
+bun run project:import --root /path/to/old/projects --collection "Legacy" --write
+```
+
+The importer scans for `*.atlas.json` folders, verifies asset hashes, uploads the bytes, saves the
+Atlas document and imports `annotations.json`. Legacy assets that are missing or fail hash
+verification are reported and left as missing references.

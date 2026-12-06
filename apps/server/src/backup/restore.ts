@@ -12,6 +12,7 @@ import {
   findProject,
   getProjectRow,
   replaceAnnotations,
+  replaceProjectAssets,
   replaceProjectLinks,
   saveAtlasDocument,
   saveMangaDocument,
@@ -58,6 +59,7 @@ function parseEnvelope(path: string): BackupEnvelope {
   }
   if (!Array.isArray(envelope.annotations)) envelope.annotations = []
   if (!Array.isArray(envelope.links)) envelope.links = []
+  if (!Array.isArray(envelope.assets)) envelope.assets = []
   return envelope
 }
 
@@ -112,6 +114,7 @@ export function restoreEnvelope(path: string, options: RestoreOptions = {}): Res
     snapshotProject(id)
     const saved = save(id, current.revision)
     if (parsed.kind === 'atlas') replaceAnnotations(id, envelope.annotations)
+    replaceProjectAssets(id, envelope.assets)
     if (!options.skipLinks) replaceProjectLinks(id, envelope.links)
     updateProject(id, { name: envelope.project.name, collectionId })
     return { projectId: id, created: false, revision: saved.revision }
@@ -125,6 +128,7 @@ export function restoreEnvelope(path: string, options: RestoreOptions = {}): Res
   })
   const saved = save(id, 1)
   if (parsed.kind === 'atlas') replaceAnnotations(id, envelope.annotations)
+  replaceProjectAssets(id, envelope.assets)
   if (!options.skipLinks) replaceProjectLinks(id, envelope.links)
   return { projectId: id, created: true, revision: saved.revision }
 }

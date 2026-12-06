@@ -21,7 +21,8 @@
     "dev:manga": "cd apps/manga && bun run dev",
     "manga:check": "cd apps/manga && bun run check",
     "forge:check": "cd apps/server && bun run forge:check",
-    "manga:test": "cd apps/manga && bun test tests/studio.test.ts"
+    "manga:test": "cd apps/manga && bun test tests/studio.test.ts",
+    "project:import": "cd apps/server && bun run project:import"
   },
   "devDependencies": {
     "@types/bun": "1.4.5"
