@@ -168,3 +168,12 @@ workspaces.
 - `AGENTS.md` — repository conventions, toolchain traps and vendored repositories.
 - `agent-patterns/` — non-obvious dependency behaviour; read before code against that dependency.
 - `research/manga-editor-*` — upstream Manga Editor research, not architecture.
+
+## License
+
+GenCanvas is licensed under the **GNU Affero General Public License v3.0**. See [LICENSE](LICENSE).
+
+Vendored reference checkouts under `repos/` are git submodules and retain their own licenses
+(GPL-3.0, AGPL-3.0 and MIT); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and
+[docs/platform/vendored.md](docs/platform/vendored.md). They are read-only reference material, not
+imported by the application.

@@ -115,7 +115,8 @@ source, the same way as `repos/`.
 
 ## Vendored Repositories
 
-This project vendors external repositories under `repos/` using `git subtree`.
+This project keeps external reference repositories under `repos/` as **git submodules**. The main
+repository stores only the pinned commits, not their file contents.
 
 - Use vendored repositories as **read-only reference material** when working with
   related libraries.
@@ -124,15 +125,22 @@ This project vendors external repositories under `repos/` using `git subtree`.
 - **Do not edit files under `repos/`** unless explicitly asked.
 - **Do not import from `repos/`** — application code should keep importing from
   normal package dependencies.
+- Initialize with `git submodule update --init --recursive`; update instructions and the pinned
+  commits are in `docs/platform/vendored.md`.
 
 `repos/` is excluded from VS Code search, file watching, and auto-import (see
 `.vscode/settings.json`). When exploring it with search tools, include ignored
 files explicitly.
 
-To update a vendored repository:
+To update a vendored repository, fetch in the submodule, check out the new commit, then stage the
+submodule pointer:
 
 ```bash
-git subtree pull --prefix=repos/sd-metadata https://github.com/enslo/sd-metadata.git main --squash
+cd repos/sd-metadata
+git fetch origin
+git checkout <commit>
+cd ../..
+git add repos/sd-metadata
 ```
 
 The upstream Manga Editor Desu source is vendored at `repos/manga-editor-desu`.

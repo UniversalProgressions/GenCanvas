@@ -1,0 +1,12 @@
+[submodule "repos/manga-editor-desu"]
+	path = repos/manga-editor-desu
+	url = https://github.com/new-sankaku/manga-editor-desu.git
+	branch = main
+[submodule "repos/sd-webui-forge-classic"]
+	path = repos/sd-webui-forge-classic
+	url = https://github.com/Haoming02/sd-webui-forge-classic.git
+	branch = neo
+[submodule "repos/sd-metadata"]
+	path = repos/sd-metadata
+	url = https://github.com/enslo/sd-metadata.git
+	branch = main
