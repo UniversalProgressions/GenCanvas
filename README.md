@@ -65,7 +65,7 @@ owns the SQLite file and assembles `.atlas.json`; there is no document JSON colu
     Forge Classic `/sdapi/v1/img2img`; the result becomes a new model layer.
 - Export: current page PNG, all pages as CBZ (`ComicInfo.xml` + page PNGs), or all pages as PDF
   (DPI 72/150/300 and bleed mm options; assembly runs in a Web Worker).
-- Page sidebar: thumbnails, drag-and-drop reordering, duplicate/delete page, duplicate/delete panel,
+- Page sidebar: thumbnails, drag-and-drop reordering, duplicate/delete page, duplicate/delete/split panel,
   insert-after-current, page size presets (Manga/B5/A4/Webtoon), layout templates (single/2×2/3×3/4-koma/wide-bottom),
   save/page/delete shortcuts, page-level undo/redo, and localStorage page drafts plus IndexedDB Panel Studio drafts with recovery on reopen.
 - Cross-tool: link Atlas projects from a Manga project; the shared `web-common` Styles panel

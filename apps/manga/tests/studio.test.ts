@@ -599,3 +599,17 @@ test('draws a custom bubble outline', async () => {
     expect(bubble).toBeTruthy()
     expect(bubble?.bubblePoints?.length).toBeGreaterThanOrEqual(3)
 }, 40_000)
+
+test('splits the selected panel into two', async () => {
+    await page.getByRole('button', { name: 'Manga Studio test' }).first().click()
+    await page.waitForTimeout(400)
+    const before = await projectDocument('Manga Studio test')
+    const count = before.document.pages[0]?.panels.length ?? 0
+    await page.getByRole('button', { name: '左右切分' }).click()
+    await page.waitForTimeout(400)
+    await page.getByRole('button', { name: '保存' }).click()
+    await page.waitForTimeout(700)
+
+    const after = await projectDocument('Manga Studio test')
+    expect(after.document.pages[0]?.panels.length).toBe(count + 1)
+}, 30_000)

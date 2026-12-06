@@ -605,6 +605,59 @@
         markPageDirty()
     }
 
+    function splitPanel(direction: 'horizontal' | 'vertical'): void {
+        if (!page || !selected) return
+        const gap = 8
+        if (direction === 'vertical' && selected.width < 80) {
+            error = '分格太窄，无法左右切分。'
+            return
+        }
+        if (direction === 'horizontal' && selected.height < 80) {
+            error = '分格太矮，无法上下切分。'
+            return
+        }
+        const first = clonePanel(selected)
+        const second = clonePanel(selected)
+        if (direction === 'vertical') {
+            const usable = selected.width - gap
+            const firstWidth = Math.max(40, Math.round(usable / 2))
+            const secondWidth = usable - firstWidth
+            first.x = selected.x
+            first.y = selected.y
+            first.width = firstWidth
+            first.height = selected.height
+            second.x = selected.x + firstWidth + gap
+            second.y = selected.y
+            second.width = secondWidth
+            second.height = selected.height
+        } else {
+            const usable = selected.height - gap
+            const firstHeight = Math.max(40, Math.round(usable / 2))
+            const secondHeight = usable - firstHeight
+            first.x = selected.x
+            first.y = selected.y
+            first.width = selected.width
+            first.height = firstHeight
+            second.x = selected.x
+            second.y = selected.y + firstHeight + gap
+            second.width = selected.width
+            second.height = secondHeight
+        }
+        patchPage(pageIndex, (current) => {
+            const panels: MangaPanel[] = []
+            for (const panel of current.panels) {
+                if (panel.id === selected.id) {
+                    panels.push(first, second)
+                } else {
+                    panels.push(panel)
+                }
+            }
+            return { ...current, panels }
+        })
+        selectedId = first.id
+        markPageDirty()
+    }
+
     function duplicatePanel(): void {
         if (!page || !selected) return
         const copy = clonePanel(selected)
@@ -1285,6 +1338,8 @@
                         <button class="toolbar" onclick={() => updatePanel(selected.id, { imageX: 0, imageY: 0, imageScale: 1, imageRotation: 0, imageFlipX: false, imageFlipY: false, imageCropX: 0, imageCropY: 0, imageCropWidth: 1, imageCropHeight: 1, imageFilter: 'none' })}>重置图片</button>
                         <button class="toolbar text-red-700" onclick={() => removePanel(selected.id)}>删除分格</button>
                         <button class="toolbar" onclick={duplicatePanel}>复制分格</button>
+                        <button class="toolbar" onclick={() => splitPanel('vertical')}>左右切分</button>
+                        <button class="toolbar" onclick={() => splitPanel('horizontal')}>上下切分</button>
                         <button class="toolbar" onclick={() => (selectedId = undefined)}>取消选择</button>
                     </div>
                     <p class="mt-4 leading-relaxed text-[#6b6375]">
