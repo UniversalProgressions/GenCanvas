@@ -18,8 +18,10 @@ FSA survives only for importing legacy Atlas projects and exporting.
 ## Where things stand
 
 - **Cross-tool browser E2E is in (2026-12-06):** `bun run cross-tool:test` starts the server plus
-  both Vite apps and covers Atlas annotation creation, Styles search/open, the Manga link panel, and
-  the Manga → Atlas → Manga link round-trip. The broad Phase 4 lifecycle E2E is still open.
+  both Vite apps. It covers Atlas annotation creation, Styles search/open, the Manga link panel and
+  the Manga → Atlas → Manga round-trip, plus full UI lifecycles: Atlas create → drop image → save →
+  annotate → Styles → export → legacy import, and Manga create → upload → save → export → add page →
+  reopen.
 - **Panel geometry A/B/C is in (2026-12-06):** optional polygon panel outlines (`points` +
   `manga_panels.panel_points`), a page-level vertex editor with snapping and one-commit-per-edit
   history, and a straight-line knife split that creates two fresh panels with copied layers. See
@@ -151,7 +153,8 @@ This is the Atlas-completion phase; it ends with the old FSA storage gone.
       FSA for storage.
 
 **Known Phase 1b gaps:** Styles UI is Atlas-only and flat; the Manga slot for it is M1. Legacy
-import has no collection chooser and no automated FSA test. Annotation dirty-state/badge and
+import has no collection chooser (the automated FSA path is now covered by the fake directory handle
+in `apps/manga/tests/cross-tool.test.ts`). Annotation dirty-state/badge and
 asset-URL/direct-heavy-fetch are follow-ups. These are cleanup items, not blockers for M1.
 
 ## Phase 2 — Manga document and M1 basic editor (done 2026-12-06)
@@ -203,7 +206,8 @@ asset-URL/direct-heavy-fetch are follow-ups. These are cleanup items, not blocke
       into a scratch DB. Also drilled: 3 imported Atlas projects restored into a scratch DB with
       their asset links. `project:verify --hash` and `backup:external` (SQLite VACUUM INTO + assets
       + snapshots + manifest + verify) cover the runbook.
-- [ ] E2E: create, drop images, save, annotate, search, open node, export, import; Manga M1 flow.
+- [x] E2E: create, drop images, save, annotate, search, open node, export, import; Manga M1 flow
+      (`apps/manga/tests/cross-tool.test.ts`, three tests; run with `bun run cross-tool:test`).
 - [x] Server/repository performance baseline: 500 Atlas nodes save 44.7 ms/open 3.8 ms; 30 Manga
       pages (270 panels/1,080 layers) save 203 ms/open 9.4 ms. Browser/Fabric baseline: 20 pages /
       180 panels / 816 layers, project open 702 ms, page switch 355 ms, studio 594 ms, PDF 3.1 s.
