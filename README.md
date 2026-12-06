@@ -63,6 +63,7 @@ owns the SQLite file and assembles `.atlas.json`; there is no document JSON colu
     Forge Classic `/sdapi/v1/img2img`; the result becomes a new model layer.
 - Export: current page PNG, all pages as CBZ (`ComicInfo.xml` + page PNGs), or all pages as PDF
   (DPI 72/150/300 and bleed mm options; assembly runs in a Web Worker).
+- Page sidebar: thumbnails plus drag-and-drop reordering.
 - Cross-tool: link Atlas projects from a Manga project; the shared `web-common` Styles panel
   searches Atlas annotations.
 - PWA shell: installable manifest + Workbox service worker caches the app shell; API requests stay

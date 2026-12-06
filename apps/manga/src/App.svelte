@@ -36,12 +36,40 @@
     let pdfDpi = $state(150)
     let pdfBleed = $state(0)
     let pageZoom = $state<'fit' | 'actual'>('fit')
+    let thumbs = $state<Record<string, string>>({})
+    let draggingPageId = $state<string>()
+    let pageDropId = $state<string>()
+    const thumbCache = new WeakMap<MangaPage, string>()
+    const thumbJobs = new WeakSet<MangaPage>()
     let error = $state('')
     let pageDirty = $state(false)
     let fileInput = $state<HTMLInputElement>()
     const page = $derived(manga?.pages[pageIndex])
     const selected = $derived(page?.panels.find((panel) => panel.id === selectedId))
     const studioPanel = $derived(page?.panels.find((panel) => panel.id === studioPanelId))
+
+    async function ensureThumb(target: MangaPage): Promise<void> {
+        const cached = thumbCache.get(target)
+        if (cached) {
+            if (thumbs[target.id] !== cached) thumbs = { ...thumbs, [target.id]: cached }
+            return
+        }
+        if (thumbJobs.has(target)) return
+        thumbJobs.add(target)
+        try {
+            const canvas = await renderPageToCanvas(target, {
+                assetUrl: api.assetUrl,
+                scale: 0.12,
+            })
+            const url = canvas.toDataURL('image/webp', 0.78)
+            if (thumbCache.get(target) !== undefined) return
+            if (!manga?.pages.includes(target)) return
+            thumbCache.set(target, url)
+            thumbs = { ...thumbs, [target.id]: url }
+        } catch {
+            // Thumbnails are best-effort; the page list still works without one.
+        }
+    }
 
     onMount(() => {
         void load()
@@ -51,6 +79,28 @@
     onDestroy(() => {
         window.removeEventListener('beforeunload', beforeUnload)
     })
+
+    $effect(() => {
+        const document = manga
+        if (!document) return
+        for (const target of document.pages) void ensureThumb(target)
+    })
+
+    function reorderPages(fromId: string, toId: string): void {
+        if (!manga || fromId === toId) return
+        const from = manga.pages.findIndex((item) => item.id === fromId)
+        const to = manga.pages.findIndex((item) => item.id === toId)
+        if (from < 0 || to < 0) return
+        const selectedPageId = manga.pages[pageIndex]?.id
+        const pages = [...manga.pages]
+        const [moved] = pages.splice(from, 1)
+        if (!moved) return
+        pages.splice(to, 0, moved)
+        manga = { ...manga, pages }
+        pageIndex = Math.max(0, pages.findIndex((item) => item.id === selectedPageId))
+        pageDirty = true
+    }
+
 
     function openAtlasNode(projectId: string, nodeId: string): void {
         const base =
@@ -547,16 +597,55 @@
                 <div class="space-y-1">
                     {#each manga.pages as item, index (item.id)}
                         <button
-                            class={`w-full rounded-md px-2 py-1.5 text-left text-xs hover:bg-[#f0f0f4] ${
+                            class={`flex w-full items-center gap-2 rounded-md px-1.5 py-1.5 text-left text-xs hover:bg-[#f0f0f4] ${
                                 index === pageIndex ? 'bg-[#ece6ff] text-[#5b21b6]' : ''
+                            } ${draggingPageId === item.id ? 'opacity-40' : ''} ${
+                                pageDropId === item.id ? 'ring-2 ring-[#a78bfa]' : ''
                             }`}
+                            draggable="true"
+                            ondragstart={(event) => {
+                                draggingPageId = item.id
+                                if (event.dataTransfer) {
+                                    event.dataTransfer.effectAllowed = 'move'
+                                    event.dataTransfer.setData('text/plain', item.id)
+                                }
+                            }}
+                            ondragover={(event) => {
+                                if (!draggingPageId || draggingPageId === item.id) return
+                                pageDropId = item.id
+                                event.preventDefault()
+                            }}
+                            ondrop={(event) => {
+                                event.preventDefault()
+                                if (draggingPageId) reorderPages(draggingPageId, item.id)
+                                draggingPageId = undefined
+                                pageDropId = undefined
+                            }}
+                            ondragend={() => {
+                                draggingPageId = undefined
+                                pageDropId = undefined
+                            }}
                             onclick={() => {
                                 pageIndex = index
                                 selectedId = item.panels[0]?.id
                             }}
                         >
-                            第 {index + 1} 页
-                            <span class="text-[#6b6375]"> · {item.panels.length} 格</span>
+                            <span class="flex h-12 w-9 shrink-0 items-center justify-center overflow-hidden rounded border border-[#e2e2e8] bg-[#f8f8fa]">
+                                {#if thumbs[item.id]}
+                                    <img
+                                        src={thumbs[item.id]}
+                                        alt={`第 ${index + 1} 页缩略图`}
+                                        class="h-full w-full object-cover"
+                                        draggable="false"
+                                    />
+                                {:else}
+                                    <span class="text-[9px] text-[#9b95a6]">…</span>
+                                {/if}
+                            </span>
+                            <span class="min-w-0">
+                                <span class="block">第 {index + 1} 页</span>
+                                <span class="text-[#6b6375]">{item.panels.length} 格</span>
+                            </span>
                         </button>
                     {/each}
                     <button

@@ -386,3 +386,26 @@ test('100% page preview is close to the exported PNG', async () => {
 
     expect(diff.ratio).toBeLessThan(0.04)
 }, 30_000)
+
+test('reorders pages by drag and saves the new order', async () => {
+    await page.getByRole('button', { name: /添加页面/ }).click()
+    await page.getByRole('button', { name: '保存' }).click()
+    await page.waitForTimeout(600)
+
+    const before = await projectDocument('Manga Studio test')
+    const firstId = before.document.pages[0]?.id
+    const secondId = before.document.pages[1]?.id
+    expect(firstId).toBeTruthy()
+    expect(secondId).toBeTruthy()
+
+    const first = page.getByRole('button', { name: /第 1 页/ }).first()
+    const second = page.getByRole('button', { name: /第 2 页/ }).first()
+    await first.dragTo(second)
+    await page.waitForTimeout(400)
+    await page.getByRole('button', { name: '保存' }).click()
+    await page.waitForTimeout(600)
+
+    const after = await projectDocument('Manga Studio test')
+    expect(after.document.pages[0]?.id).toBe(secondId)
+    expect(after.document.pages[1]?.id).toBe(firstId)
+}, 30_000)

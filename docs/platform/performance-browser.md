@@ -15,7 +15,7 @@ Chromium, a temporary SQLite DB, and the Manga Vite dev server.
 
 | Operation | Result |
 | --- | ---: |
-| Open project and render page 1 | 674 ms |
+| Open project and render page 1 | 858 ms |
 | Switch to page 20 | 336 ms |
 | Open Panel Studio for the 100-layer panel | 587 ms |
 | Save whole project | 571 ms |
