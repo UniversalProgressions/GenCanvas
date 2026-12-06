@@ -134,7 +134,7 @@ Krita-like, but M2-small:
 
 Reference layers upload through the shared asset store, render in the page preview and Studio, and are
 excluded from export and model input. Groups are one or more nested `groupId` parents; visibility and
-opacity are inherited, the layer list is shown as a tree, and the group picker excludes the active
+opacity are inherited, the layer list is shown as a collapsible tree, and the group picker excludes the active
 layer's own descendants to prevent cycles. Masks currently apply to paint/model/reference image
 layers; text/bubble masks and true group-level blend compositing are future work.
 

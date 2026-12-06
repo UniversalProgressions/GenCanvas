@@ -93,6 +93,7 @@
     const aligns = ['left', 'center', 'right'] as const
 
     const activeLayer = $derived(layers.find((layer) => layer.id === activeLayerId))
+    let collapsedGroups = $state<string[]>([])
     const groups = $derived(layers.filter((layer) => layer.kind === 'group'))
     const displayLayers = $derived.by(() => {
         const visiting = new Set<string>()
@@ -106,7 +107,9 @@
             visiting.add(layer.id)
             rows.push({ layer, depth })
             if (layer.kind === 'group') {
-                for (const child of childrenOf(layer.id)) visit(child, depth + 1)
+                if (!collapsedGroups.includes(layer.id)) {
+                    for (const child of childrenOf(layer.id)) visit(child, depth + 1)
+                }
                 visiting.delete(layer.id)
             }
         }
@@ -732,6 +735,12 @@
         await renderLayers()
     }
 
+    function toggleGroupCollapsed(id: string): void {
+        collapsedGroups = collapsedGroups.includes(id)
+            ? collapsedGroups.filter((entry) => entry !== id)
+            : [...collapsedGroups, id]
+    }
+
     function removeLayer(id: string): void {
         const removed = new Set([id])
         let changed = true
@@ -745,6 +754,7 @@
             }
         }
         layers = layers.filter((layer) => !removed.has(layer.id))
+        collapsedGroups = collapsedGroups.filter((entry) => !removed.has(entry))
         remember()
         if (activeLayerId === id) activeLayerId = layers.at(-1)?.id
         markDirty()
@@ -1231,6 +1241,16 @@
                                 if (event.key === 'Enter') selectLayer(layer.id)
                             }}
                         >
+                            {#if layer.kind === 'group'}
+                                <button
+                                    class="eye"
+                                    onclick={(event) => {
+                                        event.stopPropagation()
+                                        toggleGroupCollapsed(layer.id)
+                                    }}
+                                    title="折叠/展开组"
+                                >{collapsedGroups.includes(layer.id) ? '▸' : '▾'}</button>
+                            {/if}
                             <button
                                 class="eye"
                                 onclick={(event) => {
