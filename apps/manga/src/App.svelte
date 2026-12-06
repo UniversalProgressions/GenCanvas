@@ -29,6 +29,8 @@
     let busy = $state(false)
     let saving = $state(false)
     let exporting = $state(false)
+    let pdfDpi = $state(150)
+    let pdfBleed = $state(0)
     let error = $state('')
     let pageDirty = $state(false)
     let fileInput = $state<HTMLInputElement>()
@@ -444,7 +446,8 @@
             const pdf = await PDFDocument.create()
             pdf.setTitle(current?.name ?? 'Manga')
             pdf.setCreator('SD Toolbox')
-            const scale = 72 / 150
+            const scale = 72 / pdfDpi
+            const bleed = (pdfBleed / 25.4) * 72
             let pages = 0
             for (const target of manga.pages) {
                 const blob = await renderPage(target)
@@ -452,8 +455,8 @@
                 const image = await pdf.embedPng(new Uint8Array(await blob.arrayBuffer()))
                 const width = target.width * scale
                 const height = target.height * scale
-                const page = pdf.addPage([width, height])
-                page.drawImage(image, { x: 0, y: 0, width, height })
+                const page = pdf.addPage([width + bleed * 2, height + bleed * 2])
+                page.drawImage(image, { x: bleed, y: bleed, width, height })
                 pages += 1
             }
             if (pages === 0) return
@@ -615,6 +618,16 @@
             <button class="toolbar" onclick={chooseImage} disabled={!selected}>上传图片</button>
             <button class="toolbar" onclick={exportPng} disabled={!manga || exporting}>导出 PNG</button>
             <button class="toolbar" onclick={exportCbz} disabled={!manga || exporting}>{exporting ? '导出中…' : '导出 CBZ'}</button>
+            <label class="toolbar flex items-center gap-1">DPI
+                <select bind:value={pdfDpi} aria-label="PDF DPI">
+                    <option value={72}>72</option>
+                    <option value={150}>150</option>
+                    <option value={300}>300</option>
+                </select>
+            </label>
+            <label class="toolbar flex items-center gap-1">Bleed
+                <input class="w-10" type="number" min="0" max="20" bind:value={pdfBleed} aria-label="PDF bleed mm" />mm
+            </label>
             <button class="toolbar" onclick={exportPdf} disabled={!manga || exporting}>导出 PDF</button>
             <button
                 class="rounded-md bg-[#7c3aed] px-3 py-1.5 text-xs text-white disabled:opacity-50"

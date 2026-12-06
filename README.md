@@ -61,7 +61,7 @@ owns the SQLite file and assembles `.atlas.json`; there is no document JSON colu
   - model paint: paint a mask, send the panel composite + mask to the server, which forwards to
     Forge Classic `/sdapi/v1/img2img`; the result becomes a new model layer.
 - Export: current page PNG, all pages as CBZ (`ComicInfo.xml` + page PNGs), or all pages as PDF
-  (150 DPI fixed).
+  (DPI 72/150/300 and bleed mm options).
 - Cross-tool: link Atlas projects from a Manga project; the Styles panel searches Atlas annotations.
   `VITE_ATLAS_URL` points at the Atlas dev origin (default `http://127.0.0.1:5173`); Atlas shows
   “Used in” backlinks and opens the Manga project.
