@@ -107,6 +107,17 @@
     const page = $derived(manga?.pages[pageIndex])
     const selected = $derived(page?.panels.find((panel) => panel.id === selectedId))
     const studioPanel = $derived(page?.panels.find((panel) => panel.id === studioPanelId))
+    const saveState = $derived(
+        saving
+            ? 'saving'
+            : autosaving
+              ? 'autosaving'
+              : pageDirty
+                ? 'dirty'
+                : lastSavedAt
+                  ? 'saved'
+                  : 'clean',
+    )
 
     interface MangaDraft {
         version: 1
@@ -1570,7 +1581,11 @@
 
     <main class="flex min-w-0 flex-1 flex-col">
         <header class="flex flex-wrap items-center gap-2 border-b border-[#e2e2e8] bg-white px-3 py-2">
-            <div class="mr-auto text-sm font-semibold">
+            <div
+                class="mr-auto text-sm font-semibold"
+                data-save-state={saveState}
+                data-project-id={current?.id ?? ''}
+            >
                 {current ? current.name : '选择一个漫画项目'}
                 {#if current}<span class="ml-2 text-[11px] font-normal text-[#6b6375]">r{revision}</span>{/if}
                 {#if saving || autosaving}

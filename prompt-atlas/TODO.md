@@ -20,6 +20,9 @@ FSA survives only for importing legacy Atlas projects and exporting.
 - **Atlas edge reconnect is in (2026-12-06):** selecting an edge shows source/target anchors; a
   reconnect runs through the same `canConnect` guard (`canReconnect` ignores the moved edge) and the
   derived label follows the new endpoints.
+- **Browser-test waiting refactor is in (2026-12-06):** Manga browser tests wait on
+  `data-save-state`/`data-render-ready`/API responses instead of fixed sleeps; `manga:test` dropped
+  from ~95 s to ~27 s and `cross-tool:test` from ~15 s to ~10 s. See `docs/platform/testing.md`.
 - **Cross-tool browser E2E is in (2026-12-06):** `bun run cross-tool:test` starts the server plus
   both Vite apps. It covers Atlas annotation creation, Styles search/open, the Manga link panel and
   the Manga → Atlas → Manga round-trip, plus full UI lifecycles: Atlas create → drop image → save →

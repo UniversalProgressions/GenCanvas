@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { chromium, type Browser, type Page } from 'playwright'
+import { chromium, type Browser, type Locator, type Page } from 'playwright'
 import { unzipSync } from 'fflate'
 
 const root = resolve(import.meta.dir, '../../..')
@@ -90,11 +90,103 @@ afterAll(async () => {
     if (work) rmSync(work, { recursive: true, force: true })
 })
 
+async function waitForSaveState(
+    state: 'saved' | 'dirty' | 'saving' | 'autosaving' | 'clean',
+): Promise<void> {
+    await page.locator(`[data-save-state="${state}"]`).waitFor()
+}
+
+async function waitForRender(): Promise<void> {
+    await page.locator('[data-render-ready="true"]').waitFor()
+}
+
+/** Save a real change and continue only after the PUT and the saved badge. */
+async function saveAndWait(): Promise<void> {
+    const saved = page.waitForResponse(
+        (response) =>
+            response.request().method() === 'PUT' &&
+            response.url().includes('/api/manga/projects/'),
+    )
+    await page.getByRole('button', { name: '保存', exact: true }).click()
+    await saved
+    await waitForSaveState('saved')
+}
+
 async function openProject(name: string): Promise<void> {
     page.once('dialog', (dialog) => void dialog.accept(name))
     await page.getByRole('button', { name: /新建漫画项目/ }).click()
     await page.getByText(name).first().waitFor()
-    await page.waitForTimeout(500)
+    await waitForRender()
+}
+
+async function openExistingProject(name: string): Promise<void> {
+    const id = await projectId(name)
+    await page.getByRole('button', { name }).first().click()
+    await page.locator(`[data-project-id="${id}"]`).waitFor()
+    await waitForRender()
+}
+
+async function waitForStudioClosed(): Promise<void> {
+    await page.getByText('Panel Studio').waitFor({ state: 'detached' })
+}
+
+async function applyStudioAndWait(): Promise<void> {
+    const saved = page.waitForResponse(
+        (response) =>
+            response.request().method() === 'PUT' &&
+            response.url().includes('/api/manga/projects/'),
+    )
+    await page.getByRole('button', { name: '应用' }).click()
+    await saved
+    await waitForSaveState('saved')
+}
+
+async function saveNoopAndWait(): Promise<void> {
+    await page.getByRole('button', { name: '保存', exact: true }).click()
+    await waitForSaveState('saved')
+}
+
+async function uploadAndWait(
+    locator: Locator,
+    file: { name: string; mimeType: string; buffer: Buffer },
+): Promise<void> {
+    const uploaded = page.waitForResponse(
+        (response) =>
+            response.request().method() === 'POST' &&
+            response.url().includes('/assets'),
+    )
+    await locator.setInputFiles(file)
+    await uploaded
+}
+
+async function waitForDraftKey(projectIdValue: string): Promise<void> {
+    await page.waitForFunction(
+        (id) => localStorage.getItem(`sdtoolbox:manga:draft:${id}`) !== null,
+        projectIdValue,
+    )
+}
+
+async function currentPageId(): Promise<string | null> {
+    return page.locator('[data-page-id]').getAttribute('data-page-id')
+}
+
+async function waitForPageChange(previous: string | null): Promise<void> {
+    await page.waitForFunction(
+        (before) =>
+            document.querySelector('[data-page-id]')?.getAttribute('data-page-id') !== before,
+        previous,
+    )
+}
+
+async function saveWithKeyboard(): Promise<void> {
+    const saved = page.waitForResponse(
+        (response) =>
+            response.request().method() === 'PUT' &&
+            response.url().includes('/api/manga/projects/'),
+    )
+    await page.keyboard.press('Control+s')
+    await saved
+    await waitForSaveState('saved')
 }
 
 async function openStudio(): Promise<void> {
@@ -103,6 +195,7 @@ async function openStudio(): Promise<void> {
     if (!box) throw new Error('page canvas has no box')
     await page.mouse.dblclick(box.x + box.width * 0.5, box.y + box.height * 0.16)
     await page.getByText('Panel Studio').waitFor()
+    await page.locator('[aria-label="Panel Studio"] canvas.upper-canvas').first().waitFor()
 }
 
 async function projectId(name: string): Promise<string> {
@@ -180,10 +273,10 @@ async function createMangaProject(
 }
 
 test('Panel Studio edits, saves, rejects unsaved changes, and preserves the page', async () => {
-    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'networkidle' })
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
     await openProject('Manga Studio test')
     await page.getByRole('button', { name: '100%', exact: true }).click()
-    await page.waitForTimeout(300)
+    await waitForRender()
     const pageCanvasWidth = await page
         .locator('canvas')
         .first()
@@ -217,25 +310,22 @@ test('Panel Studio edits, saves, rejects unsaved changes, and preserves the page
     )
     await page.getByRole('button', { name: '组', exact: true }).click()
     const studio = page.getByRole('dialog', { name: 'Panel Studio' })
-    await studio.locator('input[type=file]').nth(0).setInputFiles({
+    await uploadAndWait(studio.locator('input[type=file]').nth(0), {
         name: 'reference.png',
         mimeType: 'image/png',
         buffer: pixel,
     })
-    await page.waitForTimeout(300)
-    await studio.locator('input[type=file]').nth(1).setInputFiles({
+    await uploadAndWait(studio.locator('input[type=file]').nth(1), {
         name: 'mask.png',
         mimeType: 'image/png',
         buffer: pixel,
     })
-    await page.waitForTimeout(300)
     await page.getByRole('button', { name: '组预览' }).click()
     await page.getByAltText('组混合预览').waitFor()
     await page.getByRole('button', { name: '组预览' }).click()
-    await page.getByRole('button', { name: '应用' }).click()
-    await page.waitForTimeout(1_000)
+    await applyStudioAndWait()
     await page.getByRole('button', { name: '关闭' }).click()
-    await page.waitForTimeout(500)
+    await waitForStudioClosed()
 
     const saved = await projectDocument('Manga Studio test')
     const layers = saved.document.pages[0]?.panels[0]?.layers ?? []
@@ -255,7 +345,10 @@ test('Panel Studio edits, saves, rejects unsaved changes, and preserves the page
     })
     await page.getByRole('button', { name: '关联 Atlas' }).click()
     await page.getByRole('button', { name: '关联', exact: true }).click()
-    await page.waitForTimeout(500)
+    await page
+        .getByRole('dialog', { name: '关联 Atlas 项目' })
+        .getByText('Linked Atlas')
+        .waitFor()
     const mangaId = await projectId('Manga Studio test')
     const links = (await page.evaluate(async (id) => {
         const response = await fetch(`/api/projects/${id}/links`)
@@ -274,7 +367,7 @@ test('Panel Studio edits, saves, rejects unsaved changes, and preserves the page
     await page.getByRole('button', { name: '关闭' }).click()
     await page.getByText('工作还没有保存').waitFor()
     await page.getByRole('button', { name: '不保存退出' }).click()
-    await page.waitForTimeout(500)
+    await waitForStudioClosed()
 
     const afterDiscard = await projectDocument('Manga Studio test')
     expect(afterDiscard.document.pages[0]?.panels[0]?.layers).toHaveLength(layers.length)
@@ -380,7 +473,7 @@ test('100% page preview is close to the exported PNG', async () => {
     await page.getByRole('button', { name: 'Manga Studio test' }).first().click()
     await page.getByRole('button', { name: '100%', exact: true }).click()
     await page.getByRole('button', { name: '取消选择' }).click()
-    await page.waitForTimeout(500)
+    await page.getByRole('button', { name: '取消选择' }).waitFor({ state: 'detached' })
 
     const preview = await page
         .locator('canvas')
@@ -435,14 +528,13 @@ test('100% page preview is close to the exported PNG', async () => {
 test('applies a bubble preset with a hidden tail', async () => {
     await page.getByRole('button', { name: 'Manga Studio test' }).first().click()
     await page.getByRole('button', { name: '适应' }).click()
-    await page.waitForTimeout(300)
+    await waitForRender()
     await openStudio()
     await page.getByRole('button', { name: '+ 泡' }).click()
     await page.getByRole('button', { name: '旁白' }).click()
-    await page.getByRole('button', { name: '应用' }).click()
-    await page.waitForTimeout(700)
+    await applyStudioAndWait()
     await page.getByRole('button', { name: '关闭' }).click()
-    await page.waitForTimeout(400)
+    await waitForStudioClosed()
 
     const project = await projectDocument('Manga Studio test')
     const bubble = project.document.pages[0]?.panels[0]?.layers?.find(
@@ -454,8 +546,7 @@ test('applies a bubble preset with a hidden tail', async () => {
 
 test('reorders pages by drag and saves the new order', async () => {
     await page.getByRole('button', { name: /添加页面/ }).click()
-    await page.getByRole('button', { name: '保存' }).click()
-    await page.waitForTimeout(600)
+    await saveAndWait()
 
     const before = await projectDocument('Manga Studio test')
     const firstId = before.document.pages[0]?.id
@@ -466,9 +557,8 @@ test('reorders pages by drag and saves the new order', async () => {
     const first = page.getByRole('button', { name: /第 1 页/ }).first()
     const second = page.getByRole('button', { name: /第 2 页/ }).first()
     await first.dragTo(second)
-    await page.waitForTimeout(400)
-    await page.getByRole('button', { name: '保存' }).click()
-    await page.waitForTimeout(600)
+    await waitForSaveState('dirty')
+    await saveAndWait()
 
     const after = await projectDocument('Manga Studio test')
     expect(after.document.pages[0]?.id).toBe(secondId)
@@ -478,11 +568,9 @@ test('reorders pages by drag and saves the new order', async () => {
 test('duplicates a page and a panel with fresh ids', async () => {
     await page.getByRole('button', { name: 'Manga Studio test' }).first().click()
     await page.getByRole('button', { name: '复制页' }).click()
-    await page.waitForTimeout(400)
     await page.getByRole('button', { name: '复制分格' }).click()
-    await page.waitForTimeout(400)
-    await page.getByRole('button', { name: '保存' }).click()
-    await page.waitForTimeout(600)
+    await waitForSaveState('dirty')
+    await saveAndWait()
 
     const project = await projectDocument('Manga Studio test')
     expect(project.document.pages.length).toBe(3)
@@ -498,9 +586,7 @@ test('adds a page using the selected size preset', async () => {
     await page.getByRole('button', { name: 'Manga Studio test' }).first().click()
     await page.getByLabel('新页面尺寸').selectOption('webtoon')
     await page.getByRole('button', { name: /添加页面/ }).click()
-    await page.waitForTimeout(400)
-    await page.getByRole('button', { name: '保存' }).click()
-    await page.waitForTimeout(600)
+    await saveAndWait()
 
     const project = await projectDocument('Manga Studio test')
     const webtoon = project.document.pages.find(
@@ -510,16 +596,15 @@ test('adds a page using the selected size preset', async () => {
 }, 30_000)
 
 test('keyboard shortcuts navigate, delete a panel and save', async () => {
-    await page.getByRole('button', { name: 'Manga Studio test' }).first().click()
-    await page.waitForTimeout(400)
+    await openExistingProject('Manga Studio test')
     const before = await projectDocument('Manga Studio test')
     const firstPagePanels = before.document.pages[0]?.panels.length ?? 0
+    const beforePage = await currentPageId()
     await page.keyboard.press('PageDown')
-    await page.waitForTimeout(300)
+    await waitForPageChange(beforePage)
     await page.keyboard.press('Delete')
-    await page.waitForTimeout(300)
-    await page.keyboard.press('Control+s')
-    await page.waitForTimeout(700)
+    await waitForSaveState('dirty')
+    await saveWithKeyboard()
 
     const after = await projectDocument('Manga Studio test')
     expect(after.document.pages[1]?.panels.length).toBe(Math.max(0, (before.document.pages[1]?.panels.length ?? 0) - 1))
@@ -530,51 +615,45 @@ test('adds a page from a layout template', async () => {
     await page.getByRole('button', { name: 'Manga Studio test' }).first().click()
     await page.getByLabel('页面布局').selectOption('2x2')
     await page.getByRole('button', { name: /添加页面/ }).click()
-    await page.waitForTimeout(400)
-    await page.getByRole('button', { name: '保存' }).click()
-    await page.waitForTimeout(600)
+    await saveAndWait()
 
     const project = await projectDocument('Manga Studio test')
     expect(project.document.pages.some((page) => page.panels.length === 4)).toBe(true)
 }, 30_000)
 
 test('autosaves and restores an unsaved page draft', async () => {
-    await page.getByRole('button', { name: 'Manga Studio test' }).first().click()
-    await page.waitForTimeout(400)
+    await openExistingProject('Manga Studio test')
     const before = await projectDocument('Manga Studio test')
     const panelCount = before.document.pages[0]?.panels.length ?? 0
     await page.getByRole('button', { name: '+ 分格' }).click()
-    await page.waitForTimeout(1_200)
-
     const id = await projectId('Manga Studio test')
+    await waitForDraftKey(id)
     const stored = await page.evaluate((projectId) => {
         return localStorage.getItem(`sdtoolbox:manga:draft:${projectId}`)
     }, id)
     expect(stored).toBeTruthy()
 
-    await page.reload({ waitUntil: 'networkidle' })
+    await page.reload({ waitUntil: 'domcontentloaded' })
     await page.getByRole('button', { name: 'Manga Studio test' }).first().click()
     await page.getByText('发现未保存草稿').waitFor()
     await page.getByRole('button', { name: '恢复草稿' }).click()
-    await page.waitForTimeout(400)
-    await page.getByRole('button', { name: '保存' }).click()
-    await page.waitForTimeout(700)
+    await waitForSaveState('dirty')
+    await saveAndWait()
 
     const after = await projectDocument('Manga Studio test')
     expect(after.document.pages[0]?.panels.length).toBe(panelCount + 1)
 }, 30_000)
 
 test('undoes a page edit from the page history', async () => {
-    await page.getByRole('button', { name: 'Manga Studio test' }).first().click()
-    await page.waitForTimeout(400)
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
+    await openExistingProject('Manga Studio test')
     const before = await projectDocument('Manga Studio test')
     const count = before.document.pages[0]?.panels.length ?? 0
     await page.getByRole('button', { name: '+ 分格' }).click()
-    await page.waitForTimeout(500)
+    await waitForSaveState('dirty')
     await page.getByRole('button', { name: '↶ 页' }).click()
-    await page.waitForTimeout(300)
-    await page.getByRole('button', { name: '保存' }).click()
-    await page.waitForTimeout(700)
+    await waitForSaveState('dirty')
+    await saveNoopAndWait()
 
     const after = await projectDocument('Manga Studio test')
     expect(after.document.pages[0]?.panels.length).toBe(count)
@@ -583,24 +662,20 @@ test('undoes a page edit from the page history', async () => {
 test('restores an unapplied Panel Studio draft', async () => {
     await page.getByRole('button', { name: 'Manga Studio test' }).first().click()
     await page.getByRole('button', { name: '适应' }).click()
-    await page.waitForTimeout(300)
+    await waitForRender()
     await openStudio()
     await page.getByRole('button', { name: '+ 字' }).click()
     await page.locator('textarea').first().fill('studio draft recovery')
     await page.waitForTimeout(1_200)
 
-    await page.reload({ waitUntil: 'networkidle' })
-    await page.getByRole('button', { name: 'Manga Studio test' }).first().click()
-    await page.getByRole('button', { name: '适应' }).click()
-    await page.waitForTimeout(400)
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await openExistingProject('Manga Studio test')
     await openStudio()
     await page.getByText('发现未应用的 Panel Studio 编辑').waitFor()
     await page.getByRole('button', { name: '恢复编辑' }).click()
-    await page.waitForTimeout(400)
-    await page.getByRole('button', { name: '应用' }).click()
-    await page.waitForTimeout(800)
+    await applyStudioAndWait()
     await page.getByRole('button', { name: '关闭' }).click()
-    await page.waitForTimeout(400)
+    await waitForStudioClosed()
 
     const project = await projectDocument('Manga Studio test')
     expect(
@@ -613,12 +688,11 @@ test('restores an unapplied Panel Studio draft', async () => {
 test('draws a custom bubble outline', async () => {
     await page.getByRole('button', { name: 'Manga Studio test' }).first().click()
     await page.getByRole('button', { name: '适应' }).click()
-    await page.waitForTimeout(300)
+    await waitForRender()
     await openStudio()
     await page.getByRole('button', { name: '+ 泡' }).click()
     await page.getByRole('button', { name: '自由绘制轮廓' }).click()
     await page.getByRole('button', { name: /在画布上拖出轮廓/ }).waitFor()
-    await page.waitForTimeout(200)
     const canvas = page.locator('[aria-label="Panel Studio"] canvas.upper-canvas').first()
     await canvas.scrollIntoViewIfNeeded()
     const box = await canvas.boundingBox()
@@ -629,11 +703,9 @@ test('draws a custom bubble outline', async () => {
     await page.mouse.move(box.x + box.width * 0.55, box.y + box.height * 0.4, { steps: 4 })
     await page.mouse.move(box.x + box.width * 0.4, box.y + box.height * 0.5, { steps: 4 })
     await page.mouse.up()
-    await page.waitForTimeout(400)
-    await page.getByRole('button', { name: '应用' }).click()
-    await page.waitForTimeout(700)
+    await applyStudioAndWait()
     await page.getByRole('button', { name: '关闭' }).click()
-    await page.waitForTimeout(400)
+    await waitForStudioClosed()
 
     const project = await projectDocument('Manga Studio test')
     const bubble = project.document.pages[0]?.panels[0]?.layers?.find(
@@ -644,21 +716,18 @@ test('draws a custom bubble outline', async () => {
 }, 40_000)
 
 test('splits the selected panel into two', async () => {
-    await page.getByRole('button', { name: 'Manga Studio test' }).first().click()
-    await page.waitForTimeout(400)
+    await openExistingProject('Manga Studio test')
     const before = await projectDocument('Manga Studio test')
     const count = before.document.pages[0]?.panels.length ?? 0
     await page.getByRole('button', { name: '左右切分' }).click()
-    await page.waitForTimeout(400)
-    await page.getByRole('button', { name: '保存' }).click()
-    await page.waitForTimeout(700)
+    await saveAndWait()
 
     const after = await projectDocument('Manga Studio test')
     expect(after.document.pages[0]?.panels.length).toBe(count + 1)
 }, 30_000)
 
 test('clips triangle and concave polygon panels in the shared renderer', async () => {
-    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'networkidle' })
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
     const result = await page.evaluate(async () => {
         const { renderPanelToCanvas, renderPageToCanvas } = await import(
             '/src/lib/render-panel.ts'
@@ -757,7 +826,7 @@ test('clips triangle and concave polygon panels in the shared renderer', async (
 }, 30_000)
 
 test('opens, saves, previews and exports a hand-authored polygon panel', async () => {
-    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'networkidle' })
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
     const document = {
         format: 'sdtoolbox-manga',
         version: 2,
@@ -831,10 +900,7 @@ test('opens, saves, previews and exports a hand-authored polygon panel', async (
             }
         })
 
-    await page.goto(`http://127.0.0.1:${vitePort}/?project=${project.id}`, {
-        waitUntil: 'networkidle',
-    })
-    await page.waitForTimeout(1_200)
+    await openMangaProject(project.id)
     const preview = await samplePreview()
     expect(preview.inside[0]).toBeGreaterThan(200)
     expect(preview.inside[1]).toBeLessThan(80)
@@ -848,8 +914,7 @@ test('opens, saves, previews and exports a hand-authored polygon panel', async (
     expect(strongestBorder[2]).toBeGreaterThan(150)
     expect(strongestBorder[0]).toBeLessThan(180)
 
-    await page.getByRole('button', { name: '保存' }).click()
-    await page.waitForTimeout(800)
+    await saveNoopAndWait()
     const saved = await projectDocument('Polygon page test')
     expect(saved.document.pages[0]?.panels[0]?.points).toEqual([
         { x: 0, y: 0 },
@@ -858,7 +923,7 @@ test('opens, saves, previews and exports a hand-authored polygon panel', async (
     ])
 
     await page.getByRole('button', { name: '取消选择' }).click()
-    await page.waitForTimeout(400)
+    await page.getByRole('button', { name: '取消选择' }).waitFor({ state: 'detached' })
     const downloadPromise = page.waitForEvent('download')
     await page.getByRole('button', { name: '导出 PNG' }).click()
     const download = await downloadPromise
@@ -896,10 +961,7 @@ test('opens, saves, previews and exports a hand-authored polygon panel', async (
     expect(exportSamples.outside.slice(0, 3)).toEqual([255, 255, 255])
     expect(exportSamples.border[0]).toBeLessThan(100)
 
-    await page.goto(`http://127.0.0.1:${vitePort}/?project=${project.id}`, {
-        waitUntil: 'networkidle',
-    })
-    await page.waitForTimeout(1_200)
+    await openMangaProject(project.id)
     const restored = await samplePreview()
     expect(restored.inside[0]).toBeGreaterThan(200)
     expect(restored.outside.slice(0, 3)).toEqual([255, 255, 255])
@@ -907,9 +969,10 @@ test('opens, saves, previews and exports a hand-authored polygon panel', async (
 
 async function openMangaProject(id: string): Promise<void> {
     await page.goto(`http://127.0.0.1:${vitePort}/?project=${id}`, {
-        waitUntil: 'networkidle',
+        waitUntil: 'domcontentloaded',
     })
-    await page.waitForTimeout(1_200)
+    await page.locator(`[data-project-id="${id}"]`).waitFor()
+    await waitForRender()
 }
 
 async function canvasScreenPoint(
@@ -978,31 +1041,29 @@ function vertexTestDocument(
 }
 
 test('vertex editor turns a rectangle into a trapezoid with one undo step', async () => {
-    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'networkidle' })
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
     const project = await createMangaProject('Vertex edit test', vertexTestDocument())
     await openMangaProject(project.id)
     await page.getByRole('button', { name: '顶点编辑' }).click()
-    await page.waitForTimeout(300)
+    await page.getByRole('button', { name: '完成顶点' }).waitFor()
 
     const start = await canvasScreenPoint(1200, 1800, 100, 100)
     await page.mouse.move(start.x, start.y)
     await page.mouse.down()
     await page.mouse.move(start.x + 80, start.y + 4, { steps: 8 })
     await page.mouse.up()
-    await page.waitForTimeout(500)
+    await waitForSaveState('dirty')
 
     // One undo must remove the whole drag, not one pointer-move slice.
     await page.keyboard.press('Control+z')
-    await page.waitForTimeout(400)
-    await page.getByRole('button', { name: '保存' }).click()
-    await page.waitForTimeout(800)
+    await waitForSaveState('dirty')
+    await saveNoopAndWait()
     let saved = await projectDocument('Vertex edit test')
     expect(saved.document.pages[0]?.panels[0]?.points).toBeUndefined()
 
     await page.keyboard.press('Control+y')
-    await page.waitForTimeout(400)
-    await page.getByRole('button', { name: '保存' }).click()
-    await page.waitForTimeout(800)
+    await waitForSaveState('dirty')
+    await saveAndWait()
     saved = await projectDocument('Vertex edit test')
     const points = saved.document.pages[0]?.panels[0]?.points
     expect(points).toHaveLength(4)
@@ -1043,7 +1104,7 @@ test('vertex editor turns a rectangle into a trapezoid with one undo step', asyn
     expect(preview.outside.slice(0, 3)).toEqual([255, 255, 255])
 
     await page.getByRole('button', { name: '取消选择' }).click()
-    await page.waitForTimeout(400)
+    await page.getByRole('button', { name: '取消选择' }).waitFor({ state: 'detached' })
     const downloadPromise = page.waitForEvent('download')
     await page.getByRole('button', { name: '导出 PNG' }).click()
     const download = await downloadPromise
@@ -1086,7 +1147,7 @@ test('vertex editor turns a rectangle into a trapezoid with one undo step', asyn
 }, 60_000)
 
 test('vertex snapping prefers panel edges, page grid and bounds', async () => {
-    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'networkidle' })
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
     const result = await page.evaluate(async () => {
         const { snapVertexPoint } = await import('/src/lib/vertex-edit.ts')
         const options = {
@@ -1106,20 +1167,19 @@ test('vertex snapping prefers panel edges, page grid and bounds', async () => {
 }, 30_000)
 
 test('vertex editor inserts a midpoint vertex and deletes it again', async () => {
-    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'networkidle' })
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
     const project = await createMangaProject('Vertex add test', vertexTestDocument())
     await openMangaProject(project.id)
     await page.getByRole('button', { name: '顶点编辑' }).click()
-    await page.waitForTimeout(300)
+    await page.getByRole('button', { name: '完成顶点' }).waitFor()
 
     const midpoint = await canvasScreenPoint(1200, 1800, 400, 100)
     await page.mouse.move(midpoint.x, midpoint.y)
     await page.mouse.down()
     await page.mouse.move(midpoint.x, midpoint.y + 40, { steps: 8 })
     await page.mouse.up()
-    await page.waitForTimeout(500)
-    await page.getByRole('button', { name: '保存' }).click()
-    await page.waitForTimeout(800)
+    await waitForSaveState('dirty')
+    await saveAndWait()
 
     let saved = await projectDocument('Vertex add test')
     let points = saved.document.pages[0]?.panels[0]?.points
@@ -1129,11 +1189,9 @@ test('vertex editor inserts a midpoint vertex and deletes it again', async () =>
 
     const target = await canvasScreenPoint(1200, 1800, 100 + added!.x, 100 + added!.y)
     await page.mouse.click(target.x, target.y)
-    await page.waitForTimeout(300)
     await page.keyboard.press('Delete')
-    await page.waitForTimeout(400)
-    await page.getByRole('button', { name: '保存' }).click()
-    await page.waitForTimeout(800)
+    await waitForSaveState('dirty')
+    await saveAndWait()
 
     saved = await projectDocument('Vertex add test')
     points = saved.document.pages[0]?.panels[0]?.points
@@ -1141,7 +1199,7 @@ test('vertex editor inserts a midpoint vertex and deletes it again', async () =>
 }, 60_000)
 
 test('vertex editor keeps at least three vertices', async () => {
-    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'networkidle' })
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
     const project = await createMangaProject(
         'Vertex guard test',
         vertexTestDocument([
@@ -1152,14 +1210,11 @@ test('vertex editor keeps at least three vertices', async () => {
     )
     await openMangaProject(project.id)
     await page.getByRole('button', { name: '顶点编辑' }).click()
-    await page.waitForTimeout(300)
+    await page.getByRole('button', { name: '完成顶点' }).waitFor()
 
     const first = await canvasScreenPoint(1200, 1800, 100, 100)
     await page.mouse.click(first.x, first.y)
-    await page.waitForTimeout(200)
     await page.keyboard.press('Delete')
-    await page.waitForTimeout(400)
-
     await page.getByText('至少保留 3 个顶点', { exact: false }).waitFor()
     const saved = await projectDocument('Vertex guard test')
     expect(saved.document.pages[0]?.panels).toHaveLength(1)
@@ -1167,47 +1222,42 @@ test('vertex editor keeps at least three vertices', async () => {
 }, 40_000)
 
 test('vertex editor Escape restores the outline from before the session', async () => {
-    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'networkidle' })
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
     const project = await createMangaProject('Vertex cancel test', vertexTestDocument())
     await openMangaProject(project.id)
     await page.getByRole('button', { name: '顶点编辑' }).click()
-    await page.waitForTimeout(300)
+    await page.getByRole('button', { name: '完成顶点' }).waitFor()
 
     const start = await canvasScreenPoint(1200, 1800, 100, 100)
     await page.mouse.move(start.x, start.y)
     await page.mouse.down()
     await page.mouse.move(start.x + 60, start.y + 4, { steps: 6 })
     await page.mouse.up()
-    await page.waitForTimeout(400)
+    await waitForSaveState('dirty')
     await page.keyboard.press('Escape')
-    await page.waitForTimeout(400)
-    await page.getByRole('button', { name: '保存' }).click()
-    await page.waitForTimeout(800)
+    await saveNoopAndWait()
 
     const saved = await projectDocument('Vertex cancel test')
     expect(saved.document.pages[0]?.panels[0]?.points).toBeUndefined()
 
     // Escape while the pointer is still down cancels only the drag; the mode stays open.
     await page.getByRole('button', { name: '顶点编辑' }).click()
-    await page.waitForTimeout(300)
+    await page.getByRole('button', { name: '完成顶点' }).waitFor()
     const again = await canvasScreenPoint(1200, 1800, 100, 100)
     await page.mouse.move(again.x, again.y)
     await page.mouse.down()
     await page.mouse.move(again.x + 60, again.y + 4, { steps: 6 })
     await page.keyboard.press('Escape')
     await page.mouse.up()
-    await page.waitForTimeout(300)
     await page.getByRole('button', { name: '完成顶点' }).click()
-    await page.waitForTimeout(300)
-    await page.getByRole('button', { name: '保存' }).click()
-    await page.waitForTimeout(800)
+    await saveNoopAndWait()
 
     const afterDragCancel = await projectDocument('Vertex cancel test')
     expect(afterDragCancel.document.pages[0]?.panels[0]?.points).toBeUndefined()
 }, 60_000)
 
 test('knife geometry splits rectangles and concave outlines and rejects degenerate cuts', async () => {
-    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'networkidle' })
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
     const result = await page.evaluate(async () => {
         const { clipLineToBounds, splitOutlineByLine } = await import('/src/lib/knife.ts')
         const area = (points: { x: number; y: number }[]): number => {
@@ -1317,7 +1367,7 @@ function outlineArea(points: { x: number; y: number }[]): number {
 }
 
 test('knife split creates two panels, copies layers and undo restores the source', async () => {
-    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'networkidle' })
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
     const project = await createMangaProject('Knife split test', vertexTestDocument())
     await openMangaProject(project.id)
     const before = await projectDocument('Knife split test')
@@ -1326,16 +1376,15 @@ test('knife split creates two panels, copies layers and undo restores the source
     const sourceLayerId = source.layers[0]!.id
 
     await page.getByRole('button', { name: '刀具切分' }).click()
-    await page.waitForTimeout(300)
+    await page.getByRole('button', { name: '取消切分' }).waitFor()
     const start = await canvasScreenPoint(1200, 1800, 400, 40)
     const end = await canvasScreenPoint(1200, 1800, 400, 760)
     await page.mouse.move(start.x, start.y)
     await page.mouse.down()
     await page.mouse.move(end.x, end.y, { steps: 8 })
     await page.mouse.up()
-    await page.waitForTimeout(600)
-    await page.getByRole('button', { name: '保存' }).click()
-    await page.waitForTimeout(800)
+    await waitForSaveState('dirty')
+    await saveAndWait()
 
     let saved = await projectDocument('Knife split test')
     let panels = saved.document.pages[0]?.panels ?? []
@@ -1368,17 +1417,15 @@ test('knife split creates two panels, copies layers and undo restores the source
 
     // One split is one history entry: one undo restores the source panel.
     await page.keyboard.press('Control+z')
-    await page.waitForTimeout(400)
-    await page.getByRole('button', { name: '保存' }).click()
-    await page.waitForTimeout(800)
+    await waitForSaveState('dirty')
+    await saveAndWait()
     saved = await projectDocument('Knife split test')
     expect(saved.document.pages[0]?.panels).toHaveLength(1)
     expect(saved.document.pages[0]?.panels[0]?.points).toBeUndefined()
 
     await page.keyboard.press('Control+y')
-    await page.waitForTimeout(400)
-    await page.getByRole('button', { name: '保存' }).click()
-    await page.waitForTimeout(800)
+    await waitForSaveState('dirty')
+    await saveAndWait()
     saved = await projectDocument('Knife split test')
     panels = saved.document.pages[0]?.panels ?? []
     expect(panels).toHaveLength(2)
@@ -1415,7 +1462,7 @@ test('knife split creates two panels, copies layers and undo restores the source
     expect(preview.outside.slice(0, 3)).toEqual([255, 255, 255])
 
     await page.getByRole('button', { name: '取消选择' }).click()
-    await page.waitForTimeout(400)
+    await page.getByRole('button', { name: '取消选择' }).waitFor({ state: 'detached' })
     const downloadPromise = page.waitForEvent('download')
     await page.getByRole('button', { name: '导出 PNG' }).click()
     const download = await downloadPromise
@@ -1456,7 +1503,7 @@ test('knife split creates two panels, copies layers and undo restores the source
 }, 60_000)
 
 test('knife split handles a concave panel and restores both outputs', async () => {
-    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'networkidle' })
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
     const concave = [
         { x: 0, y: 0 },
         { x: 600, y: 0 },
@@ -1470,16 +1517,15 @@ test('knife split handles a concave panel and restores both outputs', async () =
     )
     await openMangaProject(project.id)
     await page.getByRole('button', { name: '刀具切分' }).click()
-    await page.waitForTimeout(300)
+    await page.getByRole('button', { name: '取消切分' }).waitFor()
     const start = await canvasScreenPoint(1200, 1800, 250, 40)
     const end = await canvasScreenPoint(1200, 1800, 250, 560)
     await page.mouse.move(start.x, start.y)
     await page.mouse.down()
     await page.mouse.move(end.x, end.y, { steps: 8 })
     await page.mouse.up()
-    await page.waitForTimeout(600)
-    await page.getByRole('button', { name: '保存' }).click()
-    await page.waitForTimeout(800)
+    await waitForSaveState('dirty')
+    await saveAndWait()
 
     const saved = await projectDocument('Knife concave test')
     const panels = saved.document.pages[0]?.panels ?? []
@@ -1500,7 +1546,7 @@ test('knife split handles a concave panel and restores both outputs', async () =
 }, 60_000)
 
 test('document fingerprints ignore key order and change with content', async () => {
-    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'networkidle' })
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
     const result = await page.evaluate(async () => {
         const { canonicalJson, fingerprintDocument } = await import(
             '/src/lib/document-fingerprint.ts'
@@ -1549,15 +1595,15 @@ test('document fingerprints ignore key order and change with content', async () 
 }, 30_000)
 
 test('autosave skips no-op changes, saves real edits and pauses on conflict', async () => {
-    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'networkidle' })
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
     const project = await createMangaProject('Autosave test', vertexTestDocument())
     const clockPage = await browser.newPage()
     try {
         await clockPage.goto(`http://127.0.0.1:${vitePort}/?project=${project.id}`, {
-            waitUntil: 'networkidle',
+            waitUntil: 'domcontentloaded',
         })
         await clockPage.getByText('Autosave test').first().waitFor()
-        await clockPage.waitForTimeout(500)
+        await clockPage.locator('[data-save-state="saved"]').waitFor()
         await clockPage.clock.install()
 
         let puts = 0
@@ -1577,7 +1623,7 @@ test('autosave skips no-op changes, saves real edits and pauses on conflict', as
         await clockPage.keyboard.press('Control+z')
         await clockPage.waitForTimeout(150)
         await clockPage.clock.fastForward(10_200)
-        await clockPage.waitForTimeout(500)
+        await clockPage.locator('[data-save-state="saved"]').waitFor()
         expect(puts).toBe(0)
 
         // A real edit autosaves with the autosave flag and bumps the revision.
@@ -1629,7 +1675,6 @@ test('autosave skips no-op changes, saves real edits and pauses on conflict', as
         await clockPage.clock.fastForward(10_200)
         const conflictResponse = await conflictPromise
         expect(conflictResponse.status()).toBe(409)
-        await clockPage.waitForTimeout(500)
         await clockPage.getByText('项目已在别处更新', { exact: false }).first().waitFor()
     } finally {
         await clockPage.close()
@@ -1637,7 +1682,7 @@ test('autosave skips no-op changes, saves real edits and pauses on conflict', as
 }, 60_000)
 
 test('CJK-aware text layout keeps words, kinsoku punctuation and letter spacing', async () => {
-    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'networkidle' })
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
     const result = await page.evaluate(async () => {
         const { wrapTextLines } = await import('/src/lib/text-layout.ts')
         const measure = (value: string): number => [...value].length * 10
@@ -1659,7 +1704,7 @@ test('CJK-aware text layout keeps words, kinsoku punctuation and letter spacing'
 }, 30_000)
 
 test('screentone and speed-line patterns respond to their settings', async () => {
-    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'networkidle' })
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
     const result = await page.evaluate(async () => {
         const { drawSpeedLines, drawTonePattern } = await import('/src/lib/patterns.ts')
         const count = (
@@ -1718,17 +1763,16 @@ test('screentone and speed-line patterns respond to their settings', async () =>
 }, 30_000)
 
 test('Panel Studio creates a screentone paint layer', async () => {
-    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'networkidle' })
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
     const project = await createMangaProject('Pattern test', vertexTestDocument())
     await openMangaProject(project.id)
     await openStudio()
     const studio = page.locator('[aria-label="Panel Studio"]')
     await studio.getByRole('button', { name: '网点', exact: true }).click()
     await studio.getByText('Tone', { exact: true }).first().waitFor()
-    await studio.getByRole('button', { name: '应用' }).click()
-    await page.waitForTimeout(800)
+    await applyStudioAndWait()
     await studio.getByRole('button', { name: '关闭' }).click()
-    await page.waitForTimeout(400)
+    await waitForStudioClosed()
 
     const raw = (await page.evaluate(async (id) => {
         const response = await fetch(`/api/manga/projects/${id}`)
@@ -1750,7 +1794,7 @@ test('Panel Studio creates a screentone paint layer', async () => {
 }, 60_000)
 
 test('brush stabilizer damps pointer movement and clamps at the maximum', async () => {
-    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'networkidle' })
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
     const result = await page.evaluate(async () => {
         const { stabilizePoint } = await import('/src/lib/brush.ts')
         const previous = { x: 0, y: 0 }

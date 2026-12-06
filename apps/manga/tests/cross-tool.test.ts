@@ -195,7 +195,7 @@ afterAll(async () => {
 test('Atlas annotation/Styles and Manga ↔ Atlas links work across both frontends', async () => {
     const atlasPage = await context.newPage()
     await atlasPage.goto(`${atlasBase}/?project=${atlasId}&node=${nodeId}`, {
-        waitUntil: 'networkidle',
+        waitUntil: 'domcontentloaded',
     })
     const editor = atlasPage.locator('.annotation')
     await editor.waitFor()
@@ -217,7 +217,7 @@ test('Atlas annotation/Styles and Manga ↔ Atlas links work across both fronten
     expect(await textareas.first().inputValue()).toBe(note)
 
     const mangaPage = await context.newPage()
-    await mangaPage.goto(`${mangaBase}/?project=${mangaId}`, { waitUntil: 'networkidle' })
+    await mangaPage.goto(`${mangaBase}/?project=${mangaId}`, { waitUntil: 'domcontentloaded' })
     await mangaPage.getByText(mangaName).first().waitFor()
     await mangaPage.getByRole('button', { name: '关联 Atlas' }).click()
     const dialog = mangaPage.getByRole('dialog', { name: '关联 Atlas 项目' })
@@ -232,7 +232,7 @@ test('Atlas annotation/Styles and Manga ↔ Atlas links work across both fronten
     const atlasPopupPromise = mangaPage.waitForEvent('popup')
     await dialog.getByRole('button', { name: '打开' }).click()
     const atlasPopup = await atlasPopupPromise
-    await atlasPopup.waitForLoadState('networkidle')
+    await atlasPopup.waitForLoadState('domcontentloaded')
     expect(atlasPopup.url()).toContain(`:${atlasPort}`)
     expect(atlasPopup.url()).toContain(`project=${atlasId}`)
     await atlasPopup.locator('.project-title').filter({ hasText: atlasName }).waitFor()
@@ -242,7 +242,7 @@ test('Atlas annotation/Styles and Manga ↔ Atlas links work across both fronten
     const mangaPopupPromise = atlasPopup.waitForEvent('popup')
     await backlink.click()
     const mangaPopup = await mangaPopupPromise
-    await mangaPopup.waitForLoadState('networkidle')
+    await mangaPopup.waitForLoadState('domcontentloaded')
     await mangaPopup.getByText(mangaName).first().waitFor()
     expect(mangaPopup.url()).toContain(`:${mangaPort}`)
     expect(mangaPopup.url()).toContain(`project=${mangaId}`)
@@ -264,7 +264,7 @@ test('Atlas UI lifecycle: create, drop, save, annotate, Styles, export and legac
     const legacyName = 'E2E Legacy'
     const atlasPage = await context.newPage()
     try {
-        await atlasPage.goto(atlasBase, { waitUntil: 'networkidle' })
+        await atlasPage.goto(atlasBase, { waitUntil: 'domcontentloaded' })
         atlasPage.once('dialog', (dialog) => void dialog.accept(atlasUiName))
         await atlasPage.getByRole('button', { name: /新建 \/ New/ }).first().click()
         await atlasPage.getByText(atlasUiName).first().waitFor()
@@ -303,7 +303,7 @@ test('Atlas UI lifecycle: create, drop, save, annotate, Styles, export and legac
         expect(droppedNode).toBeTruthy()
 
         await atlasPage.goto(`${atlasBase}/?project=${project.id}&node=${droppedNode!.id}`, {
-            waitUntil: 'networkidle',
+            waitUntil: 'domcontentloaded',
         })
         const editor = atlasPage.locator('.annotation')
         await editor.waitFor()
@@ -435,7 +435,7 @@ test('Manga UI lifecycle: create, upload, save, export and reopen', async () => 
     const mangaUiName = 'E2E Manga UI'
     const mangaPage = await context.newPage()
     try {
-        await mangaPage.goto(mangaBase, { waitUntil: 'networkidle' })
+        await mangaPage.goto(mangaBase, { waitUntil: 'domcontentloaded' })
         mangaPage.once('dialog', (dialog) => void dialog.accept(mangaUiName))
         await mangaPage.getByRole('button', { name: /新建漫画项目/ }).first().click()
         await mangaPage.getByText(mangaUiName).first().waitFor()
@@ -452,10 +452,10 @@ test('Manga UI lifecycle: create, upload, save, export and reopen', async () => 
             buffer: readFileSync(fixturePath),
         })
         expect((await uploadPromise).status()).toBe(201)
-        await mangaPage.waitForTimeout(300)
+        await mangaPage.locator('[data-save-state="dirty"]').waitFor()
 
         await mangaPage.getByRole('button', { name: '保存', exact: true }).click()
-        await mangaPage.getByText(/已保存/).first().waitFor()
+        await mangaPage.locator('[data-save-state="saved"]').waitFor()
         let document = (await api(`/api/manga/projects/${project.id}`)) as unknown as {
             document: {
                 pages: {
@@ -473,14 +473,15 @@ test('Manga UI lifecycle: create, upload, save, export and reopen', async () => 
         expect(statSync(path).size).toBeGreaterThan(1_000)
 
         await mangaPage.getByRole('button', { name: /添加页面/ }).click()
-        await mangaPage.waitForTimeout(300)
+        await mangaPage.locator('[data-save-state="dirty"]').waitFor()
         await mangaPage.getByRole('button', { name: '保存', exact: true }).click()
-        await mangaPage.waitForTimeout(700)
+        await mangaPage.locator('[data-save-state="saved"]').waitFor()
 
         await mangaPage.goto(`${mangaBase}/?project=${project.id}`, {
-            waitUntil: 'networkidle',
+            waitUntil: 'domcontentloaded',
         })
         await mangaPage.getByText(mangaUiName).first().waitFor()
+        await mangaPage.locator('[data-render-ready="true"]').waitFor()
         document = (await api(`/api/manga/projects/${project.id}`)) as unknown as typeof document
         expect(document.document.pages).toHaveLength(2)
         expect(document.document.pages[0]?.panels[0]?.imageHash).toBeTruthy()

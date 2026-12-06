@@ -86,6 +86,7 @@
     let container = $state<HTMLDivElement>()
     let fabric = $state<Canvas>()
     let renderToken = 0
+    let renderReady = $state(false)
     let vertexDrag: VertexDrag | undefined
     let vertexSelected: number | null = null
     let vertexHandles: Circle[] = []
@@ -211,6 +212,7 @@
     ): Promise<void> {
         if (!fabric) return
         const token = ++renderToken
+        renderReady = false
         fabric.clear()
         vertexDrag = undefined
         vertexSelected = null
@@ -257,6 +259,7 @@
             if (target) buildVertexOverlay(target, panelOutline(target))
         }
         fabric.requestRenderAll()
+        renderReady = true
     }
 
     function panelBorder(panel: MangaPanel, selected: boolean): Rect | Polygon {
@@ -714,7 +717,11 @@
     }
 </script>
 
-<div class="flex items-center justify-center overflow-auto bg-[#e9e9ef] p-6">
+<div
+    class="flex items-center justify-center overflow-auto bg-[#e9e9ef] p-6"
+    data-render-ready={renderReady}
+    data-page-id={page.id}
+>
     <canvas
         bind:this={canvasEl}
         class={zoomMode === 'actual'
