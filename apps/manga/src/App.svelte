@@ -56,6 +56,7 @@
     let pageZoom = $state<'fit' | 'actual'>('fit')
     let pagePreset = $state<PagePreset>('manga')
     let pageLayout = $state<PageLayout>('one')
+    let splitRatio = $state(0.5)
     let thumbs = $state<Record<string, string>>({})
     let draggingPageId = $state<string>()
     let pageDropId = $state<string>()
@@ -620,7 +621,7 @@
         const second = clonePanel(selected)
         if (direction === 'vertical') {
             const usable = selected.width - gap
-            const firstWidth = Math.max(40, Math.round(usable / 2))
+            const firstWidth = Math.max(40, Math.round(usable * splitRatio))
             const secondWidth = usable - firstWidth
             first.x = selected.x
             first.y = selected.y
@@ -632,7 +633,7 @@
             second.height = selected.height
         } else {
             const usable = selected.height - gap
-            const firstHeight = Math.max(40, Math.round(usable / 2))
+            const firstHeight = Math.max(40, Math.round(usable * splitRatio))
             const secondHeight = usable - firstHeight
             first.x = selected.x
             first.y = selected.y
@@ -1338,6 +1339,18 @@
                         <label class="field">宽<input type="number" value={selected.width} onchange={(event) => updatePanel(selected.id, { width: Math.max(40, Number((event.target as HTMLInputElement).value)) })} /></label>
                         <label class="field">高<input type="number" value={selected.height} onchange={(event) => updatePanel(selected.id, { height: Math.max(40, Number((event.target as HTMLInputElement).value)) })} /></label>
                     </div>
+                    <label class="field">
+                        切分比例 {Math.round(splitRatio * 100)}%
+                        <input
+                            type="range"
+                            min="0.2"
+                            max="0.8"
+                            step="0.05"
+                            value={splitRatio}
+                            oninput={(event) =>
+                                (splitRatio = Number((event.target as HTMLInputElement).value))}
+                        />
+                    </label>
                     <div class="mt-3 grid grid-cols-2 gap-2">
                         <button class="toolbar" onclick={() => updatePanel(selected.id, { imageX: 0, imageY: 0, imageScale: 1, imageRotation: 0, imageFlipX: false, imageFlipY: false, imageCropX: 0, imageCropY: 0, imageCropWidth: 1, imageCropHeight: 1, imageFilter: 'none' })}>重置图片</button>
                         <button class="toolbar text-red-700" onclick={() => removePanel(selected.id)}>删除分格</button>
