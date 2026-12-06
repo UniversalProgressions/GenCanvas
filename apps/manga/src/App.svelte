@@ -13,7 +13,7 @@
     import { PDFDocument } from 'pdf-lib'
     import PageCanvas from './lib/PageCanvas.svelte'
     import ProjectLinksPanel from './lib/ProjectLinksPanel.svelte'
-    import StylesPanel from './lib/StylesPanel.svelte'
+    import StylesView from '@sdtoolbox/web-common/styles'
 
     const api = createClient()
 
@@ -712,7 +712,29 @@
     {/if}
 
     {#if stylesOpen}
-        <StylesPanel {api} onopen={openAtlasNode} onclose={() => (stylesOpen = false)} />
+        <div
+            class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Manga Styles"
+            tabindex="-1"
+            onclick={() => (stylesOpen = false)}
+            onkeydown={(event) => {
+                if (event.key === 'Escape') stylesOpen = false
+            }}
+        >
+            <div
+                class="relative h-[88vh] w-[min(1000px,96vw)] overflow-hidden rounded-xl border border-[#e2e2e8] bg-white shadow-2xl"
+                onclick={(event) => event.stopPropagation()}
+                role="presentation"
+            >
+                <button
+                    class="absolute right-3 top-3 z-10 rounded border border-[#e2e2e8] bg-white px-2 py-1 text-xs"
+                    onclick={() => (stylesOpen = false)}
+                >关闭</button>
+                <StylesView {api} onopen={openAtlasNode} />
+            </div>
+        </div>
     {/if}
 
     {#if studioPanel && current}

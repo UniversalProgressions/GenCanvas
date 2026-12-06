@@ -34,8 +34,8 @@ One product, two project kinds:
 
 A project has `kind = 'atlas' | 'manga'` and kind-specific data: the Atlas graph is relational rows,
 and the API assembles the `.atlas.json` document on read/export. A Manga project can link Atlas
-projects. The Styles view is implemented in `apps/atlas` in Phase 1b; it searches Atlas node
-annotations across projects and will move into the shared package when the Manga panel lands. A
+projects. The Styles view is shared through `packages/web-common` and searches Atlas node
+annotations across projects from both apps. A
 Manga project does not create annotations in v1.
 
 ## Toolchain

@@ -130,10 +130,19 @@
 
 <style>
     .styles {
+        --bg: var(--page-bg, #f6f6f8);
+        --text: var(--page-text, #1c1b22);
+        --text-dim: var(--page-text-dim, #6b6375);
+        --border: var(--page-border, #e2e2e8);
+        --surface: var(--page-surface, #ffffff);
+        --surface-2: var(--page-surface-2, #f0f0f4);
+        --accent: var(--page-accent, #7c3aed);
+        --mono: var(--page-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
         height: 100%;
         overflow: auto;
         padding: 18px;
         background: var(--bg);
+        color: var(--text);
     }
 
     header {

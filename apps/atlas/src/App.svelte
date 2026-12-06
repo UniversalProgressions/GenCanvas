@@ -22,7 +22,7 @@
     import { openAtlasProject, saveAtlasProject } from './lib/server-project'
     import { importLegacyProject } from './lib/legacy-import'
     import StyleAnnotationEditor from './lib/StyleAnnotationEditor.svelte'
-    import StylesView from './lib/StylesView.svelte'
+    import StylesView from '@sdtoolbox/web-common/styles'
 
     const api = createClient()
 

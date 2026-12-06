@@ -42,7 +42,7 @@ FSA survives only for importing legacy Atlas projects and exporting.
 | App | one product, two frontends: `apps/atlas` and `apps/manga`, one `apps/server` |
 | Projects | `projects.kind = 'atlas' \| 'manga'`; Atlas graph is relational, API assembles `.atlas.json`; Manga can link Atlas projects |
 | Backend | one Bun process; Elysia plugins `platform` + `atlas` + `manga`; one DB, one migration history |
-| Front end | two Svelte 5 + Vite apps; Manga uses Tailwind 4.3.x from day one, Atlas incrementally; shared `web-common` |
+| Front end | two Svelte 5 + Vite apps; Manga uses Tailwind 4.3.x from day one, Atlas incrementally; shared `web-common`, including the Styles view |
 | Database | SQLite (`bun:sqlite`); relational Atlas tables, no JSON document; Drizzle `bun-sqlite` |
 | Assets | server-local disk, content-addressed `data/assets/<hh>/<sha256>`; `project_assets` keeps name/size/mtime; missing blobs allowed |
 | Organization | `collections` tree with unique sibling names; `project_links` for Manga ↔ Atlas |
