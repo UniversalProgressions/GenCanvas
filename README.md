@@ -119,6 +119,7 @@ Recovery:
 bun run project:export-all
 bun run project:restore --file "$PWD/backups/projects/<id>/<snapshot>.json"
 bun run project:verify --hash
+bun run backup:external --to <external-folder>
 bun run project:import --root <old-projects-folder>            # dry-run
 bun run project:import --root <old-projects-folder> --write    # import
 ```

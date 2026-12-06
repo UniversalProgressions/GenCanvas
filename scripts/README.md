@@ -68,3 +68,12 @@ Found POST /sdapi/v1/img2img
   `FORGE_API_URL` manually or put it in `apps/server/.env`.
 - Real smoke test (2026-12-06): 976×1296 panel + mask through the server proxy to Forge returned
   `image/webp` in about 15.5 s; the result was stored as a content-addressed asset.
+
+## External backup
+
+```bash
+bun run backup:external --to /mnt/d/sdtoolbox-backups
+```
+
+Copies a consistent SQLite database, `data/assets/`, `backups/projects/` and a manifest, then
+verifies the copy. The detailed runbook is in `docs/platform/backups.md`.

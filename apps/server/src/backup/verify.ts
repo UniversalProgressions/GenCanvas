@@ -38,6 +38,7 @@ export interface VerifyReport {
 export interface VerifyOptions {
   dir: string
   hash?: boolean
+  assetDir?: string
 }
 
 function latestBackup(dir: string): string | undefined {
@@ -117,7 +118,7 @@ function verifyProject(
   const referenced = parsedDocument.ok ? documentHashes(kind, parsed.project.document) : []
   let missingAssets = 0
   let missingBytes = 0
-  const store = new AssetStore()
+  const store = new AssetStore(options.assetDir)
   for (const hash of referenced) {
     if (!declared.has(hash)) {
       missingAssets += 1
