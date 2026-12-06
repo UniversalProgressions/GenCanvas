@@ -101,11 +101,19 @@
             compare = undefined
             indices = {}
             await tick()
-            canvas?.showProject({
-                nodes,
-                edges,
-                viewport: opened.record.viewport,
-            })
+            canvas?.showProject(
+                {
+                    nodes,
+                    edges,
+                    viewport: opened.record.viewport,
+                },
+                focusNode,
+            )
+            await tick()
+            if (focusNode !== undefined) {
+                selection = { kind: 'node', id: focusNode }
+                annotationOpen = true
+            }
             await tick()
         } catch (error) {
             notify('error', message(error))

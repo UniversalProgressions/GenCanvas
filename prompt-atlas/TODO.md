@@ -17,6 +17,9 @@ FSA survives only for importing legacy Atlas projects and exporting.
 
 ## Where things stand
 
+- **Cross-tool browser E2E is in (2026-12-06):** `bun run cross-tool:test` starts the server plus
+  both Vite apps and covers Atlas annotation creation, Styles search/open, the Manga link panel, and
+  the Manga → Atlas → Manga link round-trip. The broad Phase 4 lifecycle E2E is still open.
 - **Panel geometry A/B/C is in (2026-12-06):** optional polygon panel outlines (`points` +
   `manga_panels.panel_points`), a page-level vertex editor with snapping and one-commit-per-edit
   history, and a straight-line knife split that creates two fresh panels with copied layers. See
@@ -186,7 +189,8 @@ asset-URL/direct-heavy-fetch are follow-ups. These are cleanup items, not blocke
       open it. (The Atlas exploration starts empty; importing page content is still M3.)
 - [x] Panel geometry upgrade (2026-12-06): polygon outlines, vertex editor and straight-line knife
       split, with parser/storage/render/browser tests; see `docs/manga/panel-geometry-upgrade.md`.
-- [ ] Tests: Manga document, canvas, history, links; cross-tool browser flow.
+- [x] Tests: Manga document, canvas, history, links; cross-tool browser flow
+      (`apps/manga/tests/cross-tool.test.ts`, run with `bun run cross-tool:test`).
 
 ## Phase 4 — migration, operations, cleanup
 

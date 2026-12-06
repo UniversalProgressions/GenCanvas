@@ -77,7 +77,7 @@ Manga project does not create annotations in v1.
   root lanes. The `run` matters — bare `bun test` is Bun's runner and the app lanes need Vitest;
   the `bunfig.toml` files scope it. Entry points: `bun run dev:server`, `bun run dev:atlas`, `bun run dev:manga`,
   `bun run db:generate`, `bun run db:migrate`, `bun run server:test`, `bun run atlas:check`,
-  `bun run manga:check`, `bun run manga:test`, `bun run forge:check`, `bun run vocab:import`,
+  `bun run manga:check`, `bun run manga:test`, `bun run cross-tool:test`, `bun run forge:check`, `bun run vocab:import`,
   `bun run project:import`, `bun run project:export-all`,
   `bun run project:restore`, `bun run project:verify`. Development needs no database service;
   `.env` sets `DATABASE_PATH`, `ASSET_DIR` and `BACKUP_DIR`.

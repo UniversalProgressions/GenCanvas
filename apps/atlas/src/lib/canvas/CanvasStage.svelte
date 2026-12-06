@@ -278,15 +278,22 @@
      * measuring an empty canvas" — and the guess did not survive being tested: removing the wait
      * changes nothing the browser lane can see. `agent-patterns/svelte-flow.md` has the measurement.
      */
-    export function showProject(graph: {
-        nodes: AtlasNode[];
-        edges: AtlasEdge[];
-        viewport: ProjectViewport;
-    }): void {
+    export function showProject(
+        graph: {
+            nodes: AtlasNode[];
+            edges: AtlasEdge[];
+            viewport: ProjectViewport;
+        },
+        focusNode?: string,
+    ): void {
         nodes = graph.nodes;
         edges = graph.edges;
         selectedNodeId = null;
         void flow.setViewport(graph.viewport);
+        if (focusNode !== undefined) {
+            selectedNodeId = focusNode;
+            store.addSelectedNodes([focusNode]);
+        }
     }
 
     /**

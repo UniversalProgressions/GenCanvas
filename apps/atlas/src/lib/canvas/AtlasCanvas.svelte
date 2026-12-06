@@ -44,12 +44,15 @@
      * Forwarded for the same reason `addBatches` is: the stage is the only half that knows what
      * the viewport is looking at.
      */
-    export function showProject(graph: {
-        nodes: AtlasNode[];
-        edges: AtlasEdge[];
-        viewport: ProjectViewport;
-    }): void {
-        stage?.showProject(graph);
+    export function showProject(
+        graph: {
+            nodes: AtlasNode[];
+            edges: AtlasEdge[];
+            viewport: ProjectViewport;
+        },
+        focusNode?: string,
+    ): void {
+        stage?.showProject(graph, focusNode);
     }
 
     /** Where the viewport is looking. Forwarded for the same reason the two above are. */

@@ -22,6 +22,7 @@
     "manga:check": "cd apps/manga && bun run check",
     "forge:check": "cd apps/server && bun run forge:check",
     "manga:test": "cd apps/manga && bun test tests/studio.test.ts",
+    "cross-tool:test": "cd apps/manga && bun test tests/cross-tool.test.ts",
     "project:import": "cd apps/server && bun run project:import",
     "project:verify": "cd apps/server && bun run project:verify",
     "backup:external": "bun run scripts/external-backup.ts",
