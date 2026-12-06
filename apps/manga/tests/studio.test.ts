@@ -139,6 +139,14 @@ async function projectDocument(name: string): Promise<{
 test('Panel Studio edits, saves, rejects unsaved changes, and preserves the page', async () => {
     await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'networkidle' })
     await openProject('Manga Studio test')
+    await page.getByRole('button', { name: '100%', exact: true }).click()
+    await page.waitForTimeout(300)
+    const pageCanvasWidth = await page
+        .locator('canvas')
+        .first()
+        .evaluate((canvas: HTMLCanvasElement) => canvas.width)
+    expect(pageCanvasWidth).toBe(1200)
+    await page.getByRole('button', { name: '适应' }).click()
     await openStudio()
 
     await page.getByRole('button', { name: '+ 绘' }).click()

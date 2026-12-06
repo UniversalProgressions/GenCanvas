@@ -9,6 +9,7 @@
         page,
         api,
         selectedId,
+        zoomMode,
         onselect,
         onopen,
         onchange,
@@ -16,6 +17,7 @@
         page: MangaPage
         api: ApiClient
         selectedId?: string | undefined
+        zoomMode: 'fit' | 'actual'
         onselect: (panelId: string) => void
         onopen: (panelId: string) => void
         onchange: (
@@ -45,7 +47,7 @@
         })
         fabric = instance
         const onResize = () => {
-            void render(page, selectedId)
+            void render(page, selectedId, zoomMode)
         }
         window.addEventListener('resize', onResize)
         return () => {
@@ -57,11 +59,16 @@
     $effect(() => {
         const current = page
         const selected = selectedId
+        const mode = zoomMode
         if (!fabric) return
-        void render(current, selected)
+        void render(current, selected, mode)
     })
 
-    async function render(current: MangaPage, selected: string | undefined): Promise<void> {
+    async function render(
+        current: MangaPage,
+        selected: string | undefined,
+        mode: 'fit' | 'actual',
+    ): Promise<void> {
         if (!fabric) return
         const token = ++renderToken
         fabric.clear()
@@ -73,7 +80,10 @@
             240,
             Math.min(box?.height ?? viewportHeight, viewportHeight) - 48,
         )
-        const scale = Math.min(availableWidth / current.width, availableHeight / current.height, 1)
+        const scale =
+            mode === 'actual'
+                ? 1
+                : Math.min(availableWidth / current.width, availableHeight / current.height, 1)
         fabric.setDimensions({
             width: Math.round(current.width * scale),
             height: Math.round(current.height * scale),
@@ -155,6 +165,8 @@
 <div class="flex items-center justify-center overflow-auto bg-[#e9e9ef] p-6">
     <canvas
         bind:this={canvasEl}
-        class="max-h-[70vh] max-w-full rounded-sm shadow-lg"
+        class={zoomMode === 'actual'
+            ? 'rounded-sm bg-white shadow-lg'
+            : 'max-h-[70vh] max-w-full rounded-sm bg-white shadow-lg'}
     ></canvas>
 </div>

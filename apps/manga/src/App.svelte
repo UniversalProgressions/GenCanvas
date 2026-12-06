@@ -35,6 +35,7 @@
     const pageRasterCache = new WeakMap<MangaPage, Blob>()
     let pdfDpi = $state(150)
     let pdfBleed = $state(0)
+    let pageZoom = $state<'fit' | 'actual'>('fit')
     let error = $state('')
     let pageDirty = $state(false)
     let fileInput = $state<HTMLInputElement>()
@@ -574,6 +575,8 @@
                 {#if current}<span class="ml-2 text-[11px] font-normal text-[#6b6375]">r{revision}</span>{/if}
                 {#if pageDirty}<span class="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-normal text-amber-800">未保存</span>{/if}
             </div>
+            <button class={`toolbar ${pageZoom === 'fit' ? 'primary' : ''}`} onclick={() => (pageZoom = 'fit')}>适应</button>
+            <button class={`toolbar ${pageZoom === 'actual' ? 'primary' : ''}`} onclick={() => (pageZoom = 'actual')}>100%</button>
             <button class="toolbar" onclick={addPanel} disabled={!manga}>+ 分格</button>
             <button class="toolbar" onclick={() => (linksOpen = true)} disabled={!current}>关联 Atlas</button>
             <button class="toolbar" onclick={() => (stylesOpen = true)}>Styles</button>
@@ -617,6 +620,7 @@
                         {page}
                         {api}
                         selectedId={selectedId}
+                        zoomMode={pageZoom}
                         onselect={(panelId) => (selectedId = panelId)}
                         onopen={openStudio}
                         onchange={changePanelGeometry}
