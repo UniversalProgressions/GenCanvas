@@ -85,6 +85,10 @@ export interface MangaPanel {
   imageY: number
   /** Scale relative to a cover fit. */
   imageScale: number
+  /** Degrees clockwise around the panel centre. */
+  imageRotation?: number | undefined
+  imageFlipX?: boolean | undefined
+  imageFlipY?: boolean | undefined
   /** Panel-internal layers above the base image; absent in v1 documents. */
   layers?: MangaPanelLayer[]
 }
@@ -353,6 +357,20 @@ export function parseMangaDocument(value: unknown): MangaRead {
             imageScale: positive(
               panel.imageScale ?? 1,
               `pages[${pageIndex}].panels[${panelIndex}].imageScale`,
+            ),
+            imageRotation: finite(
+              panel.imageRotation ?? 0,
+              `pages[${pageIndex}].panels[${panelIndex}].imageRotation`,
+            ),
+            imageFlipX: boolean(
+              panel.imageFlipX,
+              `pages[${pageIndex}].panels[${panelIndex}].imageFlipX`,
+              false,
+            ),
+            imageFlipY: boolean(
+              panel.imageFlipY,
+              `pages[${pageIndex}].panels[${panelIndex}].imageFlipY`,
+              false,
             ),
             layers,
           } satisfies MangaPanel

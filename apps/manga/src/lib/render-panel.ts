@@ -361,13 +361,12 @@ export async function renderPanelToCanvas(
                 Math.max(panel.width / image.width, panel.height / image.height) * panel.imageScale
             const width = image.width * scale
             const height = image.height * scale
-            context.drawImage(
-                image,
-                panel.width / 2 + panel.imageX - width / 2,
-                panel.height / 2 + panel.imageY - height / 2,
-                width,
-                height,
-            )
+            context.save()
+            context.translate(panel.width / 2 + panel.imageX, panel.height / 2 + panel.imageY)
+            context.rotate(((panel.imageRotation ?? 0) * Math.PI) / 180)
+            context.scale(panel.imageFlipX ? -1 : 1, panel.imageFlipY ? -1 : 1)
+            context.drawImage(image, -width / 2, -height / 2, width, height)
+            context.restore()
         }
     }
     await drawLayerTree(context, panel.layers ?? [], null, options)

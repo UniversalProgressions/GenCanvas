@@ -976,6 +976,34 @@
                                 })}
                         />
                     </label>
+                    <label class="field">
+                        旋转 {Math.round(selected.imageRotation ?? 0)}°
+                        <input
+                            type="range"
+                            min="-180"
+                            max="180"
+                            step="1"
+                            value={selected.imageRotation ?? 0}
+                            oninput={(event) =>
+                                updatePanel(selected.id, {
+                                    imageRotation: Number(
+                                        (event.target as HTMLInputElement).value,
+                                    ),
+                                })}
+                        />
+                    </label>
+                    <div class="mb-2 flex gap-2">
+                        <button
+                            class="toolbar"
+                            onclick={() =>
+                                updatePanel(selected.id, { imageFlipX: !(selected.imageFlipX ?? false) })}
+                        >水平翻转</button>
+                        <button
+                            class="toolbar"
+                            onclick={() =>
+                                updatePanel(selected.id, { imageFlipY: !(selected.imageFlipY ?? false) })}
+                        >垂直翻转</button>
+                    </div>
                     <div class="grid grid-cols-2 gap-2">
                         <label class="field">X<input type="number" value={selected.x} onchange={(event) => updatePanel(selected.id, { x: Number((event.target as HTMLInputElement).value) })} /></label>
                         <label class="field">Y<input type="number" value={selected.y} onchange={(event) => updatePanel(selected.id, { y: Number((event.target as HTMLInputElement).value) })} /></label>
@@ -983,7 +1011,7 @@
                         <label class="field">高<input type="number" value={selected.height} onchange={(event) => updatePanel(selected.id, { height: Math.max(40, Number((event.target as HTMLInputElement).value)) })} /></label>
                     </div>
                     <div class="mt-3 grid grid-cols-2 gap-2">
-                        <button class="toolbar" onclick={() => updatePanel(selected.id, { imageX: 0, imageY: 0, imageScale: 1 })}>重置图片</button>
+                        <button class="toolbar" onclick={() => updatePanel(selected.id, { imageX: 0, imageY: 0, imageScale: 1, imageRotation: 0, imageFlipX: false, imageFlipY: false })}>重置图片</button>
                         <button class="toolbar text-red-700" onclick={() => removePanel(selected.id)}>删除分格</button>
                         <button class="toolbar" onclick={duplicatePanel}>复制分格</button>
                         <button class="toolbar" onclick={() => (selectedId = undefined)}>取消选择</button>

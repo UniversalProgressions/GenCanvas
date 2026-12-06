@@ -347,6 +347,9 @@
                 originY: 'center',
                 scaleX: scale,
                 scaleY: scale,
+                angle: panel.imageRotation ?? 0,
+                flipX: panel.imageFlipX ?? false,
+                flipY: panel.imageFlipY ?? false,
                 selectable: false,
                 evented: false,
             })
