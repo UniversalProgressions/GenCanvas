@@ -460,3 +460,15 @@ test('keyboard shortcuts navigate, delete a panel and save', async () => {
     expect(after.document.pages[1]?.panels.length).toBe(Math.max(0, (before.document.pages[1]?.panels.length ?? 0) - 1))
     expect(after.document.pages[0]?.panels.length).toBe(firstPagePanels)
 }, 30_000)
+
+test('adds a page from a layout template', async () => {
+    await page.getByRole('button', { name: 'Manga Studio test' }).first().click()
+    await page.getByLabel('页面布局').selectOption('2x2')
+    await page.getByRole('button', { name: /添加页面/ }).click()
+    await page.waitForTimeout(400)
+    await page.getByRole('button', { name: '保存' }).click()
+    await page.waitForTimeout(600)
+
+    const project = await projectDocument('Manga Studio test')
+    expect(project.document.pages.some((page) => page.panels.length === 4)).toBe(true)
+}, 30_000)

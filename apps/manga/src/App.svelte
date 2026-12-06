@@ -27,6 +27,15 @@
     } as const
     type PagePreset = keyof typeof PAGE_PRESETS
 
+    const PAGE_LAYOUTS = {
+        one: { label: '单格', rows: 1, cols: 1, wideBottom: false },
+        '2x2': { label: '2×2', rows: 2, cols: 2, wideBottom: false },
+        '3x3': { label: '3×3', rows: 3, cols: 3, wideBottom: false },
+        '4koma': { label: '四格', rows: 4, cols: 1, wideBottom: false },
+        'wide-bottom': { label: '上二下宽', rows: 2, cols: 2, wideBottom: true },
+    } as const
+    type PageLayout = keyof typeof PAGE_LAYOUTS
+
     let projects = $state<ProjectSummary[]>([])
     let current = $state<ProjectSummary>()
     let manga = $state.raw<MangaDocument>()
@@ -45,6 +54,7 @@
     let pdfBleed = $state(0)
     let pageZoom = $state<'fit' | 'actual'>('fit')
     let pagePreset = $state<PagePreset>('manga')
+    let pageLayout = $state<PageLayout>('one')
     let thumbs = $state<Record<string, string>>({})
     let draggingPageId = $state<string>()
     let pageDropId = $state<string>()
@@ -155,27 +165,73 @@
         return `${prefix}-${crypto.randomUUID()}`
     }
 
-    function defaultPage(width = 1200, height = 1800): MangaPage {
-        const panelWidth = Math.min(1040, Math.max(320, width - 160))
+    function defaultPage(
+        width = 1200,
+        height = 1800,
+        layout: PageLayout = 'one',
+    ): MangaPage {
+        const panels =
+            layout === 'one'
+                ? [
+                      {
+                          x: 80,
+                          y: 90,
+                          width: Math.min(1040, Math.max(320, width - 160)),
+                          height: Math.min(620, Math.max(240, height - 160)),
+                      },
+                  ]
+                : buildLayout(layout, width, height)
         return {
             id: newId('page'),
             width,
             height,
             background: '#ffffff',
-            panels: [
-                {
-                    id: newId('panel'),
-                    x: 80,
-                    y: 90,
-                    width: panelWidth,
-                    height: 620,
-                    imageHash: null,
-                    imageX: 0,
-                    imageY: 0,
-                    imageScale: 1,
-                },
-            ],
+            panels: panels.map((panel) => ({
+                id: newId('panel'),
+                ...panel,
+                imageHash: null,
+                imageX: 0,
+                imageY: 0,
+                imageScale: 1,
+            })),
         }
+    }
+
+    function buildLayout(
+        layout: PageLayout,
+        width: number,
+        height: number,
+    ): { x: number; y: number; width: number; height: number }[] {
+        const config = PAGE_LAYOUTS[layout]
+        const margin = Math.round(Math.min(width, height) * 0.055)
+        const gap = Math.round(Math.min(width, height) * 0.025)
+        const innerWidth = width - margin * 2
+        const innerHeight = height - margin * 2
+        const rows = config.rows
+        const cols = config.cols
+        const cellWidth = (innerWidth - gap * (cols - 1)) / cols
+        const cellHeight = (innerHeight - gap * (rows - 1)) / rows
+        const panels: { x: number; y: number; width: number; height: number }[] = []
+        for (let row = 0; row < rows; row += 1) {
+            if (config.wideBottom && row === rows - 1) {
+                panels.push({
+                    x: margin,
+                    y: Math.round(margin + row * (cellHeight + gap)),
+                    width: innerWidth,
+                    height: Math.round(cellHeight),
+                })
+                break
+            }
+            for (let col = 0; col < cols; col += 1) {
+                panels.push({
+                    x: Math.round(margin + col * (cellWidth + gap)),
+                    y: Math.round(margin + row * (cellHeight + gap)),
+                    width: Math.round(cellWidth),
+                    height: Math.round(cellHeight),
+                })
+            }
+        }
+        return panels
     }
 
     async function create(): Promise<void> {
@@ -253,13 +309,29 @@
     function addPage(): void {
         if (!manga) return
         const preset = PAGE_PRESETS[pagePreset]
-        const next = defaultPage(preset.width, preset.height)
+        const next = defaultPage(preset.width, preset.height, pageLayout)
         const pages = [...manga.pages]
         pages.splice(pageIndex + 1, 0, next)
         manga = { ...manga, pages }
         markPageDirty()
         pageIndex += 1
         selectedId = next.panels[0]?.id
+    }
+
+    function applyLayout(): void {
+        if (!page) return
+        if (page.panels.length > 0 && !confirm('替换当前页的分格布局？')) return
+        const panels = buildLayout(pageLayout, page.width, page.height).map((panel) => ({
+            id: newId('panel'),
+            ...panel,
+            imageHash: null,
+            imageX: 0,
+            imageY: 0,
+            imageScale: 1,
+        }))
+        patchPage(pageIndex, (current) => ({ ...current, panels }))
+        selectedId = panels[0]?.id
+        markPageDirty()
     }
 
     function changePage(delta: number): void {
@@ -773,10 +845,23 @@
                             <option value={key}>{preset.label}</option>
                         {/each}
                     </select>
+                    <select
+                        class="w-full rounded-md border border-[#e2e2e8] bg-white px-2 py-1.5 text-xs"
+                        bind:value={pageLayout}
+                        aria-label="页面布局"
+                    >
+                        {#each Object.entries(PAGE_LAYOUTS) as [key, layout] (key)}
+                            <option value={key}>{layout.label}</option>
+                        {/each}
+                    </select>
                     <button
                         class="w-full rounded-md border border-dashed border-[#d8d8e2] px-2 py-1.5 text-xs text-[#6b6375]"
                         onclick={addPage}
                     >+ 添加页面</button>
+                    <button
+                        class="w-full rounded-md border border-[#e2e2e8] px-2 py-1.5 text-xs text-[#6b6375]"
+                        onclick={applyLayout}
+                    >套用到当前页</button>
                     {#if page}
                         <div class="grid grid-cols-2 gap-1 pt-1">
                             <label class="text-[10px] text-[#6b6375]">宽
