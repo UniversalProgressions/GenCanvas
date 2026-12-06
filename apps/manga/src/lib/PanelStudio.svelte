@@ -429,6 +429,34 @@
         return canvas
     }
 
+    async function applyTextMask(
+        object: FabricObject,
+        layer: MangaPanelLayer,
+        offsetX = 0,
+        offsetY = 0,
+    ): Promise<void> {
+        if (!layer.maskHash) return
+        try {
+            const mask = await FabricImage.fromURL(api.assetUrl(layer.maskHash), {
+                crossOrigin: 'anonymous',
+            })
+            mask.set({
+                left: layer.x + offsetX,
+                top: layer.y + offsetY,
+                originX: 'left',
+                originY: 'top',
+                scaleX: layer.width / Math.max(1, mask.width),
+                scaleY: layer.height / Math.max(1, mask.height),
+                absolutePositioned: true,
+                selectable: false,
+                evented: false,
+            })
+            object.clipPath = mask
+        } catch {
+            // A missing mask leaves the layer unmasked.
+        }
+    }
+
     async function makeLayerObject(layer: MangaPanelLayer): Promise<FabricObject | undefined> {
         if (layer.kind === 'group') return undefined
         if (layer.kind === 'paint' || layer.kind === 'model') {
@@ -475,6 +503,7 @@
                 layer.text = text.text
                 markDirty()
             })
+            await applyTextMask(text, layer)
             return text
         }
 
@@ -513,6 +542,7 @@
             )
             const group = new Group([box, tail, text], activeLayerStyle(layer) as never)
             group.set('layerId', layer.id)
+            await applyTextMask(group, layer)
             return group
         }
 
@@ -627,7 +657,11 @@
     }
 
     async function addMask(file: File): Promise<void> {
-        if (!activeLayer || !['paint', 'model', 'reference'].includes(activeLayer.kind)) return
+        if (
+            !activeLayer ||
+            !['paint', 'model', 'reference', 'text', 'bubble'].includes(activeLayer.kind)
+        )
+            return
         try {
             const uploaded = await api.uploadAsset(projectId, file)
             patchActive({ maskHash: uploaded.asset.hash })
@@ -1397,7 +1431,7 @@
                                 </select>
                             </label>
                         {/if}
-                        {#if activeLayer.kind === 'paint' || activeLayer.kind === 'model' || activeLayer.kind === 'reference'}
+                        {#if ['paint', 'model', 'reference', 'text', 'bubble'].includes(activeLayer.kind)}
                             <div class="mb-2 flex gap-1">
                                 <button class="mini" onclick={() => maskInput?.click()}>
                                     {activeLayer.maskHash ? '替换遮罩' : '添加遮罩'}

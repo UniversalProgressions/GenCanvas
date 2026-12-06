@@ -369,26 +369,30 @@
                         context.drawImage(image, layerX, layerY, layer.width, layer.height)
                     }
                 } else if (layer.kind === 'text' || layer.kind === 'bubble') {
-                    if (layer.kind === 'bubble') {
-                        context.fillStyle = layer.background ?? '#ffffff'
-                        context.strokeStyle = layer.borderColor ?? '#111111'
-                        context.lineWidth = layer.borderWidth ?? 2
-                        const radius = layer.cornerRadius ?? 24
-                        context.beginPath()
-                        context.roundRect(layerX, layerY, layer.width, layer.height, radius)
-                        context.fill()
-                        context.stroke()
-                        context.beginPath()
-                        const tailX = layerX + layer.width * 0.3 + (layer.tailX ?? 0)
-                        const tailY = layerY + layer.height + (layer.tailY ?? 28)
-                        context.moveTo(tailX, layerY + layer.height)
-                        context.lineTo(tailX + layer.width * 0.08, tailY)
-                        context.lineTo(tailX + layer.width * 0.18, layerY + layer.height)
-                        context.closePath()
-                        context.fill()
-                        context.stroke()
+                    if (layer.maskHash) {
+                        await drawMaskedTextLayer(context, layer, layerX, layerY)
+                    } else {
+                        if (layer.kind === 'bubble') {
+                            context.fillStyle = layer.background ?? '#ffffff'
+                            context.strokeStyle = layer.borderColor ?? '#111111'
+                            context.lineWidth = layer.borderWidth ?? 2
+                            const radius = layer.cornerRadius ?? 24
+                            context.beginPath()
+                            context.roundRect(layerX, layerY, layer.width, layer.height, radius)
+                            context.fill()
+                            context.stroke()
+                            context.beginPath()
+                            const tailX = layerX + layer.width * 0.3 + (layer.tailX ?? 0)
+                            const tailY = layerY + layer.height + (layer.tailY ?? 28)
+                            context.moveTo(tailX, layerY + layer.height)
+                            context.lineTo(tailX + layer.width * 0.08, tailY)
+                            context.lineTo(tailX + layer.width * 0.18, layerY + layer.height)
+                            context.closePath()
+                            context.fill()
+                            context.stroke()
+                        }
+                        drawLayerText(context, layer, layerX, layerY)
                     }
-                    drawLayerText(context, layer, layerX, layerY)
                 }
                 context.globalAlpha = 1
                 context.globalCompositeOperation = 'source-over'
@@ -491,6 +495,48 @@
         link.download = name
         link.click()
         URL.revokeObjectURL(url)
+    }
+
+    async function drawMaskedTextLayer(
+        context: CanvasRenderingContext2D,
+        layer: MangaPanelLayer,
+        x: number,
+        y: number,
+    ): Promise<void> {
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.max(1, Math.round(layer.width))
+        canvas.height = Math.max(1, Math.round(layer.height))
+        const local = canvas.getContext('2d')
+        if (!local) return
+        if (layer.kind === 'bubble') {
+            local.fillStyle = layer.background ?? '#ffffff'
+            local.strokeStyle = layer.borderColor ?? '#111111'
+            local.lineWidth = layer.borderWidth ?? 2
+            local.beginPath()
+            local.roundRect(0, 0, layer.width, layer.height, layer.cornerRadius ?? 24)
+            local.fill()
+            local.stroke()
+            const tailX = layer.width * 0.3 + (layer.tailX ?? 0)
+            const tailY = layer.height + (layer.tailY ?? 28)
+            local.beginPath()
+            local.moveTo(tailX, layer.height)
+            local.lineTo(tailX + layer.width * 0.08, tailY)
+            local.lineTo(tailX + layer.width * 0.18, layer.height)
+            local.closePath()
+            local.fill()
+            local.stroke()
+            drawLayerText(local, layer, 0, 0)
+        } else {
+            drawLayerText(local, layer, 0, 0)
+        }
+        if (layer.maskHash) {
+            const mask = await loadImage(api.assetUrl(layer.maskHash))
+            if (mask) {
+                local.globalCompositeOperation = 'destination-in'
+                local.drawImage(mask, 0, 0, canvas.width, canvas.height)
+            }
+        }
+        context.drawImage(canvas, x, y)
     }
 
     async function loadLayerImage(layer: MangaPanelLayer): Promise<CanvasImageSource | undefined> {

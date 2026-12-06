@@ -148,7 +148,7 @@
         for (const layer of panel.layers ?? []) {
             if (!layerVisible(panel.layers ?? [], layer)) continue
             if (layer.kind === 'group') continue
-            const object = await makeLayer(layer, panel.layers ?? [])
+            const object = await makeLayer(layer, panel.layers ?? [], panel)
             if (object) objects.push(object)
         }
 
@@ -202,7 +202,38 @@
         return group
     }
 
-    async function makeLayer(layer: MangaPanelLayer, layers: MangaPanelLayer[]): Promise<FabricObject | undefined> {
+    async function applyTextMask(
+        object: FabricObject,
+        layer: MangaPanelLayer,
+        panel: MangaPanel,
+    ): Promise<void> {
+        if (!layer.maskHash) return
+        try {
+            const mask = await FabricImage.fromURL(api.assetUrl(layer.maskHash), {
+                crossOrigin: 'anonymous',
+            })
+            mask.set({
+                left: panel.x + layer.x,
+                top: panel.y + layer.y,
+                originX: 'left',
+                originY: 'top',
+                scaleX: layer.width / Math.max(1, mask.width),
+                scaleY: layer.height / Math.max(1, mask.height),
+                absolutePositioned: true,
+                selectable: false,
+                evented: false,
+            })
+            object.clipPath = mask
+        } catch {
+            // A missing mask leaves the layer unmasked.
+        }
+    }
+
+    async function makeLayer(
+        layer: MangaPanelLayer,
+        layers: MangaPanelLayer[],
+        panel: MangaPanel,
+    ): Promise<FabricObject | undefined> {
         if (layer.kind === 'paint' || layer.kind === 'model' || layer.kind === 'reference') {
             if (!layer.assetHash) return undefined
             try {
@@ -251,7 +282,7 @@
         }
 
         if (layer.kind === 'text') {
-            return new Textbox(layer.text ?? '', {
+            const text = new Textbox(layer.text ?? '', {
                 left: layer.x,
                 top: layer.y,
                 width: layer.width,
@@ -270,6 +301,8 @@
                 selectable: false,
                 evented: false,
             })
+            await applyTextMask(text, layer, panel)
+            return text
         }
 
         if (layer.kind === 'bubble') {
@@ -309,7 +342,7 @@
                     strokeWidth: layer.borderWidth ?? 2,
                 },
             )
-            return new Group([box, tail, text], {
+            const group = new Group([box, tail, text], {
                 left: layer.x,
                 top: layer.y,
                 opacity: effectiveLayerOpacity(layers, layer),
@@ -317,6 +350,8 @@
                 selectable: false,
                 evented: false,
             })
+            await applyTextMask(group, layer, panel)
+            return group
         }
 
         return undefined
