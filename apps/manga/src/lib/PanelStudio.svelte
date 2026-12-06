@@ -308,6 +308,7 @@
                     : {}),
                 textAlign: layer.align ?? 'left',
                 opacity: layer.opacity,
+                globalCompositeOperation: layer.blendMode ?? 'source-over',
                 visible: layer.visible,
                 selectable: !layer.locked,
             }
@@ -317,6 +318,7 @@
                 left: layer.x,
                 top: layer.y,
                 opacity: layer.opacity,
+                globalCompositeOperation: layer.blendMode ?? 'source-over',
                 visible: layer.visible,
                 selectable: !layer.locked,
             }
@@ -325,6 +327,7 @@
             left: layer.x,
             top: layer.y,
             opacity: layer.opacity,
+            globalCompositeOperation: layer.blendMode ?? 'source-over',
             visible: layer.visible,
             selectable: !layer.locked,
         }
@@ -1057,6 +1060,21 @@
                                     oninput={(event) =>
                                         patchActive({ text: (event.target as HTMLTextAreaElement).value })}
                                 ></textarea>
+                            </label>
+                            <label class="field">
+                                混合
+                                <select
+                                    value={activeLayer.blendMode ?? 'source-over'}
+                                    onchange={(event) =>
+                                        patchActive({
+                                            blendMode: (event.target as HTMLSelectElement)
+                                                .value as MangaPanelLayer['blendMode'],
+                                        })}
+                                >
+                                    {#each ['source-over', 'multiply', 'screen', 'overlay', 'darken', 'lighten'] as mode (mode)}
+                                        <option value={mode}>{mode}</option>
+                                    {/each}
+                                </select>
                             </label>
                             <div class="grid grid-cols-2 gap-2">
                                 <label class="field">

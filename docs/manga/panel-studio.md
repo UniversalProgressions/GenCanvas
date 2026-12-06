@@ -82,7 +82,8 @@ Layer behavior:
   **excluded from the model input by default**. The creator can opt a layer in if they want its
   creative text to influence the model.
 - Layer operations: add paint layer, add text, add bubble, delete, duplicate, reorder, rename,
-  visibility, lock, opacity, active layer. The base image cannot be deleted.
+  visibility, lock, opacity, blend mode (`source-over`/`multiply`/`screen`/`overlay`/`darken`/
+  `lighten`), active layer. The base image cannot be deleted.
 - Layers are panel-local; they move/resize with the panel. Layer coordinates are panel pixels.
 - The page renderer and the Studio share the same layer stack; the page does not have a separate
   copy.

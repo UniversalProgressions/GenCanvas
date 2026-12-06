@@ -357,6 +357,7 @@
             for (const layer of panel.layers ?? []) {
                 if (!layer.visible) continue
                 context.globalAlpha = layer.opacity
+                context.globalCompositeOperation = layer.blendMode ?? 'source-over'
                 const layerX = panel.x + layer.x
                 const layerY = panel.y + layer.y
                 if ((layer.kind === 'paint' || layer.kind === 'model') && layer.assetHash) {
@@ -387,6 +388,7 @@
                     drawLayerText(context, layer, layerX, layerY)
                 }
                 context.globalAlpha = 1
+                context.globalCompositeOperation = 'source-over'
             }
             context.restore()
             context.strokeStyle = '#1c1b22'

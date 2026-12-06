@@ -229,6 +229,7 @@ export const mangaPanelLayers = sqliteTable(
       .notNull()
       .default(true),
     opacity: real('opacity').notNull().default(1),
+    blendMode: text('blend_mode').notNull().default('source-over'),
     assetHash: text('asset_hash'),
     x: real('x').notNull().default(0),
     y: real('y').notNull().default(0),

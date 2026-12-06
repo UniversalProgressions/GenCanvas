@@ -206,6 +206,7 @@
                     left: layer.x,
                     top: layer.y,
                     opacity: layer.opacity,
+                    globalCompositeOperation: layer.blendMode ?? 'source-over',
                     selectable: false,
                     evented: false,
                 })
@@ -232,6 +233,7 @@
                     : {}),
                 textAlign: layer.align ?? 'left',
                 opacity: layer.opacity,
+                globalCompositeOperation: layer.blendMode ?? 'source-over',
                 selectable: false,
                 evented: false,
             })
@@ -278,6 +280,7 @@
                 left: layer.x,
                 top: layer.y,
                 opacity: layer.opacity,
+                globalCompositeOperation: layer.blendMode ?? 'source-over',
                 selectable: false,
                 evented: false,
             })

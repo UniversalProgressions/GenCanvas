@@ -1,0 +1,1 @@
+ALTER TABLE `manga_panel_layers` ADD `blend_mode` text DEFAULT 'source-over' NOT NULL;

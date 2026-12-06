@@ -3,6 +3,17 @@ export const MANGA_VERSION = 2
 
 export type MangaLayerKind = 'paint' | 'model' | 'text' | 'bubble'
 
+export const MANGA_BLEND_MODES = [
+  'source-over',
+  'multiply',
+  'screen',
+  'overlay',
+  'darken',
+  'lighten',
+] as const
+
+export type MangaBlendMode = (typeof MANGA_BLEND_MODES)[number]
+
 /** One layer inside a panel, above its implicit base image. */
 export interface MangaPanelLayer {
   id: string
@@ -13,6 +24,7 @@ export interface MangaPanelLayer {
   /** Whether this layer is part of the source image sent to the model. */
   includeInModel: boolean
   opacity: number
+  blendMode?: MangaBlendMode | undefined
   /** paint/model only. */
   assetHash?: string | null | undefined
   x: number
@@ -134,6 +146,14 @@ function maybeImageHash(value: unknown, field: string): string | null {
   return text(value, field)
 }
 
+function blendMode(value: unknown, field: string): MangaBlendMode {
+  if (value === undefined || value === null) return 'source-over'
+  if (typeof value === 'string' && (MANGA_BLEND_MODES as readonly string[]).includes(value)) {
+    return value as MangaBlendMode
+  }
+  throw new Malformed(`${field} is not a blend mode`)
+}
+
 function layerKind(value: unknown, field: string): MangaLayerKind {
   if (value === 'paint' || value === 'model' || value === 'text' || value === 'bubble') return value
   throw new Malformed(`${field} is not a layer kind`)
@@ -152,6 +172,7 @@ function parseLayer(value: unknown, field: string): MangaPanelLayer {
     locked: boolean(layer.locked, `${field}.locked`, false),
     includeInModel: boolean(layer.includeInModel, `${field}.includeInModel`, !isText),
     opacity: Math.max(0, Math.min(1, finite(layer.opacity, `${field}.opacity`, 1))),
+    blendMode: blendMode(layer.blendMode, `${field}.blendMode`),
     assetHash: maybeImageHash(layer.assetHash, `${field}.assetHash`),
     x: finite(layer.x, `${field}.x`, 0),
     y: finite(layer.y, `${field}.y`, 0),

@@ -387,6 +387,7 @@ describe('platform + atlas', () => {
                   locked: false,
                   includeInModel: false,
                   opacity: 1,
+                  blendMode: 'multiply',
                   x: 24,
                   y: 24,
                   width: 300,
@@ -424,6 +425,7 @@ describe('platform + atlas', () => {
     expect(savedBody.document.pages[0]?.panels[0]?.layers?.[1]?.includeInModel).toBe(false)
     expect(savedBody.document.pages[0]?.panels[0]?.layers?.[1]?.fontWeight).toBe(700)
     expect(savedBody.document.pages[0]?.panels[0]?.layers?.[1]?.lineHeight).toBe(1.5)
+    expect(savedBody.document.pages[0]?.panels[0]?.layers?.[1]?.blendMode).toBe('multiply')
 
     const opened = await call(`/api/manga/projects/${project.id}`)
     expect(opened.status).toBe(200)
