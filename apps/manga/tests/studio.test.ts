@@ -566,3 +566,36 @@ test('restores an unapplied Panel Studio draft', async () => {
         ),
     ).toBe(true)
 }, 40_000)
+
+test('draws a custom bubble outline', async () => {
+    await page.getByRole('button', { name: 'Manga Studio test' }).first().click()
+    await page.getByRole('button', { name: '适应' }).click()
+    await page.waitForTimeout(300)
+    await openStudio()
+    await page.getByRole('button', { name: '+ 泡' }).click()
+    await page.getByRole('button', { name: '自由绘制轮廓' }).click()
+    await page.getByRole('button', { name: /在画布上拖出轮廓/ }).waitFor()
+    await page.waitForTimeout(200)
+    const canvas = page.locator('[aria-label="Panel Studio"] canvas.upper-canvas').first()
+    await canvas.scrollIntoViewIfNeeded()
+    const box = await canvas.boundingBox()
+    if (!box) throw new Error('studio canvas has no box')
+    await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.3)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width * 0.45, box.y + box.height * 0.25, { steps: 4 })
+    await page.mouse.move(box.x + box.width * 0.55, box.y + box.height * 0.4, { steps: 4 })
+    await page.mouse.move(box.x + box.width * 0.4, box.y + box.height * 0.5, { steps: 4 })
+    await page.mouse.up()
+    await page.waitForTimeout(400)
+    await page.getByRole('button', { name: '应用' }).click()
+    await page.waitForTimeout(700)
+    await page.getByRole('button', { name: '关闭' }).click()
+    await page.waitForTimeout(400)
+
+    const project = await projectDocument('Manga Studio test')
+    const bubble = project.document.pages[0]?.panels[0]?.layers?.find(
+        (layer) => layer.kind === 'bubble' && layer.bubbleStyle === 'custom',
+    )
+    expect(bubble).toBeTruthy()
+    expect(bubble?.bubblePoints?.length).toBeGreaterThanOrEqual(3)
+}, 40_000)

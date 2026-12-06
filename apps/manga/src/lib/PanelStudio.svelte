@@ -184,6 +184,7 @@
     let freehandBubbleMode = $state(false)
     let drawingBubble = false
     let bubbleDraftPoints = $state<{ x: number; y: number }[]>([])
+    let bubblePreview: FabricObject | undefined
     let studioDraftTimer: ReturnType<typeof setTimeout> | undefined
     const groups = $derived(layers.filter((layer) => layer.kind === 'group'))
     const displayLayers = $derived.by(() => {
@@ -229,6 +230,33 @@
         activeLayer !== undefined && (activeLayer.kind === 'paint' || activeLayer.kind === 'model'),
     )
 
+    function updateBubblePreview(points: { x: number; y: number }[]): void {
+        if (!fabric) return
+        if (bubblePreview) {
+            fabric.remove(bubblePreview)
+            bubblePreview = undefined
+        }
+        if (points.length < 2) {
+            fabric.requestRenderAll()
+            return
+        }
+        bubblePreview = new Polygon(points, {
+            fill: 'rgba(167, 139, 250, 0.18)',
+            stroke: '#a78bfa',
+            strokeWidth: 2,
+            selectable: false,
+            evented: false,
+        }) as FabricObject
+        fabric.add(bubblePreview)
+        fabric.requestRenderAll()
+    }
+
+    function clearBubblePreview(): void {
+        if (bubblePreview && fabric) fabric.remove(bubblePreview)
+        bubblePreview = undefined
+        if (fabric) fabric.requestRenderAll()
+    }
+
     onMount(() => {
         if (!canvasEl) return
         layers = structuredClone(panel.layers ?? [])
@@ -243,13 +271,15 @@
             if (!freehandBubbleMode || !fabric) return
             const pointer = fabric.getScenePoint(event.e)
             bubbleDraftPoints = [{ x: pointer.x, y: pointer.y }]
+            updateBubblePreview(bubbleDraftPoints)
             drawingBubble = true
-            event.e.preventDefault()
+            event.e.preventDefault?.()
         })
         instance.on('mouse:move', (event) => {
             if (!freehandBubbleMode || !drawingBubble || !fabric) return
             const pointer = fabric.getScenePoint(event.e)
             bubbleDraftPoints = [...bubbleDraftPoints, { x: pointer.x, y: pointer.y }]
+            updateBubblePreview(bubbleDraftPoints)
         })
         instance.on('mouse:up', () => {
             if (!freehandBubbleMode || !drawingBubble) return
@@ -261,6 +291,7 @@
                 fabricInstance.selection = true
                 fabricInstance.skipTargetFind = false
             }
+            clearBubblePreview()
             if (!layer || layer.kind !== 'bubble' || bubbleDraftPoints.length < 3) {
                 bubbleDraftPoints = []
                 return
@@ -980,6 +1011,7 @@
         freehandBubbleMode = true
         drawingBubble = false
         bubbleDraftPoints = []
+        clearBubblePreview()
         brushOn = false
         eraser = false
         maskMode = false
