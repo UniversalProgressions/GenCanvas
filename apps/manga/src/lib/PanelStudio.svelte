@@ -40,6 +40,7 @@
     let brushSize = $state(48)
     let brushColor = $state('#111111')
     let brushOpacity = $state(1)
+    let brushHardness = $state(0.8)
     let eraser = $state(false)
     let maskMode = $state(false)
     let maskPaths = $state<Path[]>([])
@@ -129,6 +130,10 @@
             const before = context.getImageData(0, 0, canvas.width, canvas.height)
             context.save()
             if (eraser) context.globalCompositeOperation = 'destination-out'
+            if (brushHardness < 0.99) {
+                context.shadowColor = eraser ? '#000000' : brushColor
+                context.shadowBlur = (1 - brushHardness) * brushSize * 0.8
+            }
             path.set({ selectable: false, evented: false, opacity: brushOpacity })
             path.render(context)
             context.restore()
@@ -922,6 +927,18 @@
                     value={brushOpacity}
                     oninput={(event) => {
                         brushOpacity = Number((event.target as HTMLInputElement).value)
+                    }}
+                />
+                <span class="tool-label">硬度</span>
+                <input
+                    class="range"
+                    type="range"
+                    min="0"
+                    max="1"
+                    step="0.05"
+                    value={brushHardness}
+                    oninput={(event) => {
+                        brushHardness = Number((event.target as HTMLInputElement).value)
                     }}
                 />
                 <input
