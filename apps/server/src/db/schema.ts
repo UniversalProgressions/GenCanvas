@@ -204,6 +204,8 @@ export const mangaPanels = sqliteTable(
     imageCropWidth: real('image_crop_width').notNull().default(1),
     imageCropHeight: real('image_crop_height').notNull().default(1),
     imageFilter: text('image_filter').notNull().default('none'),
+    /** Optional panel-local outline JSON; null means the panel is its rectangle. */
+    panelPoints: text('panel_points'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().$defaultFn(now),
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().$defaultFn(now),
   },

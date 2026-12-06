@@ -17,6 +17,11 @@ FSA survives only for importing legacy Atlas projects and exporting.
 
 ## Where things stand
 
+- **Panel geometry A/B/C is in (2026-12-06):** optional polygon panel outlines (`points` +
+  `manga_panels.panel_points`), a page-level vertex editor with snapping and one-commit-per-edit
+  history, and a straight-line knife split that creates two fresh panels with copied layers. See
+  `docs/manga/panel-geometry-upgrade.md`. Cuts through vertices/edges, cuts producing more than two
+  pieces, freehand knife paths, holes, bezier outlines and perspective transforms remain deferred.
 - **M2 Panel Studio core is in (2026-12-06):** Fabric.js page layout and modal editor, panel-internal
   layers (`manga_panel_layers`), text/bubbles, raster brush/eraser, layer history, inline CJK text,
   dirty-exit prompt, automated browser test, and a Forge Classic img2img proxy with mock tests. Forge Classic is vendored; contracts are
@@ -179,6 +184,8 @@ asset-URL/direct-heavy-fetch are follow-ups. These are cleanup items, not blocke
       Atlas shows “Used in” and opens Manga; Manga Styles searches Atlas annotations.
 - [x] Cross-tool capture: the Manga link panel can create a new Atlas exploration, link it, and
       open it. (The Atlas exploration starts empty; importing page content is still M3.)
+- [x] Panel geometry upgrade (2026-12-06): polygon outlines, vertex editor and straight-line knife
+      split, with parser/storage/render/browser tests; see `docs/manga/panel-geometry-upgrade.md`.
 - [ ] Tests: Manga document, canvas, history, links; cross-tool browser flow.
 
 ## Phase 4 — migration, operations, cleanup

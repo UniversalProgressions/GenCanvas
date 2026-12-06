@@ -1,8 +1,9 @@
 # Panel geometry upgrade: polygons, vertex editing and knife splits
 
-**Status: approved direction 2026-12-06; not started.** This is the handoff plan for the next
-session. Read it with [`rendering-engine.md`](rendering-engine.md), [`panel-studio.md`](panel-studio.md)
-and [`rebuild.md`](rebuild.md).
+**Status: Stages A (polygon model and rendering), B (vertex editor) and C (straight-line knife
+split) implemented 2026-12-06.** Freehand knife paths and the other explicitly deferred items
+remain open. Read this with [`rendering-engine.md`](rendering-engine.md),
+[`panel-studio.md`](panel-studio.md) and [`rebuild.md`](rebuild.md).
 
 ## Goal
 
@@ -135,6 +136,28 @@ Acceptance:
 - a hand-authored polygon panel opens, saves, exports and restores;
 - preview and PNG export are visually consistent.
 
+### Stage A implementation notes (2026-12-06)
+
+- `MangaPanel.points` is optional; absent still means the rectangle. The parser accepts 3–64 points,
+  clamps them to the bounding box, removes consecutive duplicates, rejects self-intersections and
+  zero-area rings, orients the ring clockwise and starts it at its top-left-most point. Malformed
+  outlines fail the document parse (HTTP 422), so a bad hand edit cannot become a stored project.
+- The nullable `manga_panels.panel_points` text column stores the ordered ring as JSON; migration
+  `0013_low_korg.sql`. Reads fall back to `undefined` (rectangle) for missing or malformed JSON, and
+  writes leave old rows alone. Snapshot/restore needed no envelope change.
+- `render-panel.ts` owns `panelOutline`, `tracePanelOutline` and `drawPanelBorder`.
+  `renderPanelToCanvas` clips the base image and every layer to the outline; `renderPageToCanvas`
+  strokes the same outline (polygon path, or the existing `strokeRect` for rectangles).
+- `PageCanvas.svelte` uses a Fabric `Polygon` result for the clip and border when `points` exists,
+  and keeps the `Rect` path for old rectangles. Panel Studio's working canvas stays rectangular by
+  design: the outline is a rendering clip, not a second paint model.
+- Resizing a panel (PageCanvas group resize or the width/height fields) scales `points` together with
+  the bounding box through `scalePanelPoints`; moving only changes `x`/`y`. Duplicate/copy keep the
+  outline. The existing ratio split refuses polygon panels until Stage C provides the knife.
+- Tests: the server round-trip test covers normalization, rejection and snapshot restore; the Manga
+  browser suite covers triangle/concave clipping, polygon border pixels, the PageCanvas preview, PNG
+  export and reopen. Old rectangle tests are unchanged.
+
 ## Stage B: vertex editor
 
 Deliver:
@@ -153,6 +176,31 @@ Acceptance:
 - edit a rectangle into a trapezoid, save, reopen, export;
 - undo/redo restores the prior outline;
 - page-level history and autosave do not create per-pointer histories.
+
+### Stage B implementation notes (2026-12-06)
+
+- Entry is the page toolbar's **顶点编辑** button on the selected panel. The panel's Fabric group
+  controls are hidden and its move/resize axes are locked; the width/height fields and the ratio
+  split buttons are disabled while the mode is active. The vertex handles are amber circles, the
+  add-vertex handles are smaller blue circles at edge midpoints, and the live outline is a dashed
+  amber polygon. This keeps them visually distinct from the purple panel move/resize controls.
+- Gestures: drag an amber handle to move a vertex; drag a blue midpoint handle to insert a vertex
+  and drag it; click a vertex and press Delete/Backspace to remove it (minimum 3, and the result must
+  stay simple); **完成顶点** exits keeping the edits. Escape during a drag cancels only that drag;
+  Escape with no drag (or **取消顶点**) restores the outline captured when the mode was entered and
+  exits. A changed outline is committed to the document once per completed edit, so page history
+  and autosave see one document update rather than one per pointer move. Undo/redo exits the mode
+  but restores the document outline.
+- Snapping: panel edges (0/width/height), page edges and a page-anchored grid; the grid is coarsened
+  as the view zooms out so grid lines stay at least 20 screen pixels apart, and the snap radius is
+  6 screen pixels. Points are clamped to the panel bounding box, and a drag that would create a
+  self-intersection, a duplicate edge or zero area is rejected before commit.
+- Pure helpers live in `apps/manga/src/lib/vertex-edit.ts` (`snapVertexPoint`, `isValidOutline`,
+  `moveVertex`, `insertVertex`, `removeVertex`, `sameOutline`). `PageCanvas.svelte` owns the Fabric
+  overlay and pointer gestures; `App.svelte` owns the mode, one-shot document commit, history and
+  autosave integration.
+- Tests: browser tests cover rectangle→trapezoid + save/reopen/export pixels, one-undo-per-drag,
+  redo, midpoint insertion and deletion, the minimum-3 guard, Escape session rollback and snapping.
 
 ## Stage C: knife split
 
@@ -175,6 +223,32 @@ Acceptance:
 - sum of polygon areas approximately equals the original;
 - both outputs export and restore;
 - undo restores the original panel.
+
+### Stage C implementation notes (2026-12-06)
+
+- Entry is the page toolbar's **刀具切分** button. The page becomes modal for the selected panel:
+  panel selection/movement is locked, and dragging on the canvas draws a red dashed cut preview
+  extended to the panel bounding box. The cut is applied on pointer-up; Escape (or **取消切分**)
+  leaves the panel untouched.
+- Geometry lives in `apps/manga/src/lib/knife.ts` (`splitOutlineByLine`, `clipLineToBounds`). A cut
+  must properly cross the outline boundary exactly twice and may not pass through a vertex or along
+  an edge; the polygon is clipped against both half-planes, both halves must be simple non-degenerate
+  polygons, and their signed areas must add up to the source area. Cuts that would produce more than
+  two pieces (for example a line through both arms of a U-shaped panel) are rejected with an error
+  rather than creating self-touching outlines. A straight line is the Stage C scope; freehand paths
+  remain deferred.
+- Both halves get fresh panel and layer ids. All layers are copied to each half, matching the
+  existing ratio split's copy rule, and their `x`/`y` are translated into each half's tight bounding
+  box. Panel `x`/`y`/`width`/`height` are recomputed from the half's points; the base-image transform
+  fields are cloned, so each half cover-fits the source image (the same recentering the ratio split
+  already does). Points are stored panel-local, ready for the parser's clockwise normalization.
+- The replacement is one `patchPage` call, so page history and autosave see one split, not one per
+  pointer move. Undo restores the original panel; redo restores both halves; save/reopen/export use
+  the normal Stage A rendering path.
+- Tests: a browser geometry test covers rectangle and concave splits, area sums and rejection cases
+  (no crossing, through a vertex, four crossings). Browser flows cover the rectangle split with
+  fresh ids and copied/translated layers, one-undo restore, redo/save/reopen/preview/PNG export, and
+  a concave split that survives reopen.
 
 ## Files likely touched
 
@@ -203,13 +277,20 @@ bun run perf:fabric
 The geometry path should be covered by browser tests, not only parser tests, because Fabric clip and
 canvas export parity are the risky parts.
 
-## Explicitly deferred
+## Explicitly deferred (parked 2026-12-06)
 
+These are intentionally out of scope for the current milestone, not known bugs. When one becomes
+necessary, pick the concrete scenario and implement it with its own tests rather than doing a broad
+speculative pass.
+
+- cuts through a vertex/edge, and cuts that produce more than two pieces (Stage C conservatively
+  rejects them; the document still stores one ring per panel);
 - holes/multi-contour panels;
-- bezier outlines;
+- bezier/curved outlines;
 - freehand knife paths;
 - panel-level perspective/3D transforms;
-- PWA offline editing;
+- collaborative editing;
+- PWA offline editing/sync;
 - AI multi-backend/ComfyUI.
 
 ## Baseline at handoff

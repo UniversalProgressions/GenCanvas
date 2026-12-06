@@ -466,6 +466,7 @@ describe('platform + atlas', () => {
     expect(savedBody.document.pages[0]?.panels[0]?.imageCropX).toBe(0.1)
     expect(savedBody.document.pages[0]?.panels[0]?.imageCropWidth).toBe(0.7)
     expect(savedBody.document.pages[0]?.panels[0]?.imageFilter).toBe('mono')
+    expect(savedBody.document.pages[0]?.panels[0]?.points).toBeUndefined()
     expect(savedBody.document.pages[0]?.panels[0]?.layers).toHaveLength(4)
     expect(savedBody.document.pages[0]?.panels[0]?.layers?.[2]?.includeInModel).toBe(false)
     expect(savedBody.document.pages[0]?.panels[0]?.layers?.[2]?.fontWeight).toBe(700)
@@ -566,6 +567,175 @@ describe('platform + atlas', () => {
       if (oldAuth === undefined) delete process.env.FORGE_API_AUTH
       else process.env.FORGE_API_AUTH = oldAuth
     }
+  })
+
+  test('round-trips polygon panel points and rejects malformed outlines', async () => {
+    const created = await call('/api/projects', json({ kind: 'manga', name: 'Polygon smoke' }))
+    expect(created.status).toBe(200)
+    const project = (await created.json()) as { id: string; revision: number }
+
+    const document: MangaDocument = {
+      format: 'sdtoolbox-manga',
+      version: 2,
+      pages: [
+        {
+          id: 'page-polygon',
+          width: 1200,
+          height: 1800,
+          background: '#ffffff',
+          panels: [
+            {
+              id: 'panel-polygon',
+              x: 100,
+              y: 120,
+              width: 400,
+              height: 300,
+              imageX: 0,
+              imageY: 0,
+              imageScale: 1,
+              // Counter-clockwise on purpose; the parser should normalize the ring.
+              points: [
+                { x: 0, y: 0 },
+                { x: 0, y: 300 },
+                { x: 400, y: 0 },
+              ],
+              layers: [],
+            },
+            {
+              id: 'panel-concave',
+              x: 600,
+              y: 120,
+              width: 400,
+              height: 300,
+              imageX: 0,
+              imageY: 0,
+              imageScale: 1,
+              // A simple concave ring: the notch at (200, 150) must be accepted.
+              points: [
+                { x: 0, y: 0 },
+                { x: 400, y: 0 },
+                { x: 200, y: 150 },
+                { x: 400, y: 300 },
+                { x: 0, y: 300 },
+              ],
+              layers: [],
+            },
+          ],
+        },
+      ],
+    }
+
+    const saved = await call(
+      `/api/manga/projects/${project.id}`,
+      json({ document, revision: project.revision }, 'PUT'),
+    )
+    expect(saved.status).toBe(200)
+    const savedBody = (await saved.json()) as {
+      revision: number
+      document: MangaDocument
+    }
+    expect(savedBody.document.pages[0]?.panels[0]?.points).toEqual([
+      { x: 0, y: 0 },
+      { x: 400, y: 0 },
+      { x: 0, y: 300 },
+    ])
+    expect(savedBody.document.pages[0]?.panels[1]?.points).toEqual([
+      { x: 0, y: 0 },
+      { x: 400, y: 0 },
+      { x: 200, y: 150 },
+      { x: 400, y: 300 },
+      { x: 0, y: 300 },
+    ])
+
+    const opened = await call(`/api/manga/projects/${project.id}`)
+    expect(opened.status).toBe(200)
+    const openedBody = (await opened.json()) as {
+      revision: number
+      document: MangaDocument
+    }
+    const openedPanel = openedBody.document.pages[0]?.panels[0]
+    expect(openedPanel?.x).toBe(100)
+    expect(openedPanel?.width).toBe(400)
+    expect(openedPanel?.points).toEqual([
+      { x: 0, y: 0 },
+      { x: 400, y: 0 },
+      { x: 0, y: 300 },
+    ])
+
+    const invalid = (points: { x: number; y: number }[]): MangaDocument => ({
+      ...document,
+      pages: [
+        {
+          ...document.pages[0]!,
+          panels: [{ ...document.pages[0]!.panels[0]!, points }],
+        },
+      ],
+    })
+    const bowtie = await call(
+      `/api/manga/projects/${project.id}`,
+      json(
+        {
+          document: invalid([
+            { x: 0, y: 0 },
+            { x: 400, y: 300 },
+            { x: 0, y: 300 },
+            { x: 400, y: 0 },
+          ]),
+          revision: openedBody.revision,
+        },
+        'PUT',
+      ),
+    )
+    expect(bowtie.status).toBe(422)
+    const tooFew = await call(
+      `/api/manga/projects/${project.id}`,
+      json(
+        {
+          document: invalid([
+            { x: 0, y: 0 },
+            { x: 400, y: 0 },
+          ]),
+          revision: openedBody.revision,
+        },
+        'PUT',
+      ),
+    )
+    expect(tooFew.status).toBe(422)
+
+    // The polygon survives a snapshot restore, not only the row round-trip.
+    const changed: MangaDocument = {
+      ...document,
+      pages: [{ ...document.pages[0]!, background: '#f0f0f0' }],
+    }
+    expect(
+      (
+        await call(
+          `/api/manga/projects/${project.id}`,
+          json({ document: changed, revision: openedBody.revision }, 'PUT'),
+        )
+      ).status,
+    ).toBe(200)
+    const { listBackups } = await import('../src/backup/snapshot')
+    const { restoreEnvelope } = await import('../src/backup/restore')
+    const latest = listBackups(project.id)[0]
+    expect(latest).toBeDefined()
+    restoreEnvelope(join(backupDir, project.id, latest!), { force: true })
+    const restored = (await (await call(`/api/manga/projects/${project.id}`)).json()) as {
+      document: MangaDocument
+    }
+    expect(restored.document.pages[0]?.background).toBe('#ffffff')
+    expect(restored.document.pages[0]?.panels[0]?.points).toEqual([
+      { x: 0, y: 0 },
+      { x: 400, y: 0 },
+      { x: 0, y: 300 },
+    ])
+    expect(restored.document.pages[0]?.panels[1]?.points).toEqual([
+      { x: 0, y: 0 },
+      { x: 400, y: 0 },
+      { x: 200, y: 150 },
+      { x: 400, y: 300 },
+      { x: 0, y: 300 },
+    ])
   })
 
   test('imports a legacy Atlas folder and drills restore-all', async () => {

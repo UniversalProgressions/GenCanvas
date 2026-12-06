@@ -53,6 +53,27 @@ export class RepoError extends Error {
 const now = () => new Date()
 const toIso = (value: Date | null): string | null => value?.toISOString() ?? null
 
+/** Decode the optional `panel_points` JSON; a malformed row falls back to the rectangle. */
+function panelPointsFromRow(value: string | null): MangaPanel['points'] {
+  if (!value) return undefined
+  try {
+    const parsed = JSON.parse(value) as unknown
+    if (!Array.isArray(parsed)) return undefined
+    const points = parsed.filter(
+      (entry): entry is { x: number; y: number } =>
+        typeof entry === 'object' &&
+        entry !== null &&
+        typeof (entry as { x?: unknown }).x === 'number' &&
+        Number.isFinite((entry as { x: number }).x) &&
+        typeof (entry as { y?: unknown }).y === 'number' &&
+        Number.isFinite((entry as { y: number }).y),
+    )
+    return points.length >= 3 ? points : undefined
+  } catch {
+    return undefined
+  }
+}
+
 function assetCountByProject(): Map<string, number> {
   const rows = db
     .select({ projectId: schema.projectAssets.projectId, value: count() })
@@ -871,6 +892,7 @@ export function getMangaDocument(projectId: string): {
         imageCropWidth: panel.imageCropWidth,
         imageCropHeight: panel.imageCropHeight,
         imageFilter: panel.imageFilter as MangaPanel['imageFilter'],
+        points: panelPointsFromRow(panel.panelPoints),
         layers: layersByPanel.get(panel.id) ?? [],
       })),
     })),
@@ -974,6 +996,7 @@ export function saveMangaDocument(
             imageCropWidth: panel.imageCropWidth ?? 1,
             imageCropHeight: panel.imageCropHeight ?? 1,
             imageFilter: panel.imageFilter ?? 'none',
+            panelPoints: panel.points ? JSON.stringify(panel.points) : null,
             createdAt: timestamp,
             updatedAt: timestamp,
           })

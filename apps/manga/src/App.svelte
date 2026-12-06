@@ -3,10 +3,12 @@
     import {
         effectiveLayerOpacity,
         layerVisible,
+        scalePanelPoints,
         type MangaDocument,
         type MangaPage,
         type MangaPanel,
         type MangaPanelLayer,
+        type MangaPanelPoint,
         type ProjectSummary,
         parseMangaDocument,
     } from '@sdtoolbox/shared'
@@ -17,6 +19,7 @@
     import ProjectLinksPanel from './lib/ProjectLinksPanel.svelte'
     import StylesView from '@sdtoolbox/web-common/styles'
     import { renderPageToCanvas } from './lib/render-panel'
+    import { sameOutline } from './lib/vertex-edit'
 
     const api = createClient()
 
@@ -44,6 +47,11 @@
     let pageIndex = $state(0)
     let selectedId = $state<string>()
     let studioPanelId = $state<string>()
+    let vertexMode = $state(false)
+    let vertexPanelId = $state<string>()
+    let vertexStartPoints = $state<MangaPanelPoint[] | undefined>()
+    let knifeMode = $state(false)
+    let knifePanelId = $state<string>()
     let linksOpen = $state(false)
     let stylesOpen = $state(false)
     let busy = $state(false)
@@ -244,8 +252,16 @@
         lastHistoryAt = 0
     }
 
+    $effect(() => {
+        const id = selectedId
+        if (vertexMode && id !== vertexPanelId) finishVertexEdit()
+        if (knifeMode && id !== knifePanelId) finishKnifeSplit()
+    })
+
     function undoPage(): void {
         if (pageHistoryIndex <= 0) return
+        finishVertexEdit()
+        finishKnifeSplit()
         applyingHistory = true
         pageHistoryIndex -= 1
         const document = pageHistory[pageHistoryIndex]
@@ -258,6 +274,8 @@
 
     function redoPage(): void {
         if (pageHistoryIndex < 0 || pageHistoryIndex >= pageHistory.length - 1) return
+        finishVertexEdit()
+        finishKnifeSplit()
         applyingHistory = true
         pageHistoryIndex += 1
         const document = pageHistory[pageHistoryIndex]
@@ -400,6 +418,8 @@
         if (name === null || name.trim().length === 0) return
         busy = true
         error = ''
+        finishVertexEdit()
+        finishKnifeSplit()
         try {
             const project = await api.createProject({ kind: 'manga', name: name.trim() })
             const draft: MangaDocument = {
@@ -427,6 +447,8 @@
         if (busy) return
         busy = true
         error = ''
+        finishVertexEdit()
+        finishKnifeSplit()
         try {
             const opened = await api.getMangaProject(project.id)
             resetPageHistory()
@@ -459,6 +481,134 @@
             panels: page.panels.map((panel) => (panel.id === id ? { ...panel, ...patch } : panel)),
         }))
         markPageDirty()
+    }
+
+    function startVertexEdit(): void {
+        if (!selected || vertexMode) return
+        finishKnifeSplit()
+        vertexPanelId = selected.id
+        vertexStartPoints = selected.points
+            ? selected.points.map((point) => ({ x: point.x, y: point.y }))
+            : undefined
+        vertexMode = true
+        error = ''
+    }
+
+    function finishVertexEdit(): void {
+        vertexMode = false
+        vertexPanelId = undefined
+        vertexStartPoints = undefined
+    }
+
+    function cancelVertexEdit(): void {
+        const panelId = vertexPanelId
+        const start = vertexStartPoints
+        finishVertexEdit()
+        if (!panelId) return
+        updatePanelPoints(
+            panelId,
+            start ? start.map((point) => ({ x: point.x, y: point.y })) : undefined,
+        )
+    }
+
+    function startKnifeSplit(): void {
+        if (!selected || knifeMode) return
+        finishVertexEdit()
+        knifePanelId = selected.id
+        knifeMode = true
+        error = ''
+    }
+
+    function finishKnifeSplit(): void {
+        knifeMode = false
+        knifePanelId = undefined
+    }
+
+    function cancelKnifeSplit(): void {
+        finishKnifeSplit()
+        error = ''
+    }
+
+    function halfPanel(source: MangaPanel, points: MangaPanelPoint[]): MangaPanel {
+        const xs = points.map((point) => point.x)
+        const ys = points.map((point) => point.y)
+        const minX = Math.min(...xs)
+        const minY = Math.min(...ys)
+        const width = Math.max(1, Math.max(...xs) - minX)
+        const height = Math.max(1, Math.max(...ys) - minY)
+        const copy = clonePanel(source)
+        copy.x = source.x + minX
+        copy.y = source.y + minY
+        copy.width = width
+        copy.height = height
+        copy.points = points.map((point) => ({ x: point.x - minX, y: point.y - minY }))
+        copy.layers = (copy.layers ?? []).map((layer) => ({
+            ...layer,
+            x: layer.x - minX,
+            y: layer.y - minY,
+        }))
+        return copy
+    }
+
+    function applyKnifeSplit(
+        panelId: string,
+        firstPoints: MangaPanelPoint[],
+        secondPoints: MangaPanelPoint[],
+    ): void {
+        if (!manga || !page) return
+        const source = page.panels.find((panel) => panel.id === panelId)
+        if (!source) return
+        const first = halfPanel(source, firstPoints)
+        const second = halfPanel(source, secondPoints)
+        finishKnifeSplit()
+        patchPage(pageIndex, (current) => {
+            const panels: MangaPanel[] = []
+            for (const panel of current.panels) {
+                if (panel.id === panelId) panels.push(first, second)
+                else panels.push(panel)
+            }
+            return { ...current, panels }
+        })
+        selectedId = first.id
+        markPageDirty()
+        error = ''
+    }
+
+    function updatePanelPoints(
+        panelId: string,
+        points: MangaPanelPoint[] | undefined,
+    ): void {
+        if (!manga || !page) return
+        const panel = page.panels.find((entry) => entry.id === panelId)
+        if (!panel) return
+        if (sameOutline(panel.points, points)) return
+        patchPage(pageIndex, (current) => ({
+            ...current,
+            panels: current.panels.map((entry) =>
+                entry.id === panelId
+                    ? {
+                          ...entry,
+                          points: points
+                              ? points.map((point) => ({ x: point.x, y: point.y }))
+                              : undefined,
+                      }
+                    : entry,
+            ),
+        }))
+        error = ''
+        markPageDirty()
+    }
+
+    function resizePanel(id: string, width: number, height: number): void {
+        const panel = page?.panels.find((entry) => entry.id === id)
+        if (!panel) return
+        updatePanel(id, {
+            width,
+            height,
+            points: panel.points
+                ? scalePanelPoints(panel.points, panel.width, panel.height, width, height)
+                : undefined,
+        })
     }
 
     function updateCrop(
@@ -525,6 +675,8 @@
         if (!manga || manga.pages.length === 0) return
         const next = Math.max(0, Math.min(manga.pages.length - 1, pageIndex + delta))
         if (next === pageIndex) return
+        finishVertexEdit()
+        finishKnifeSplit()
         pageIndex = next
         selectedId = manga.pages[next]?.panels[0]?.id
     }
@@ -564,6 +716,8 @@
             event.preventDefault()
             void save()
         } else if (event.key === 'Delete' || event.key === 'Backspace') {
+            // In geometry modes PageCanvas owns Delete; never remove the panel.
+            if (vertexMode || knifeMode) return
             if (!selected) return
             event.preventDefault()
             removePanel(selected.id)
@@ -608,6 +762,10 @@
 
     function splitPanel(direction: 'horizontal' | 'vertical'): void {
         if (!page || !selected) return
+        if (selected.points && selected.points.length >= 3) {
+            error = '多边形分格需要刀具切分，暂不支持按比例切分。'
+            return
+        }
         const gap = 8
         if (direction === 'vertical' && selected.width < 80) {
             error = '分格太窄，无法左右切分。'
@@ -797,6 +955,15 @@
                               ? {
                                     ...panel,
                                     ...geometry,
+                                    points: panel.points
+                                        ? scalePanelPoints(
+                                              panel.points,
+                                              panel.width,
+                                              panel.height,
+                                              geometry.width,
+                                              geometry.height,
+                                          )
+                                        : undefined,
                                     layers: (panel.layers ?? []).map((layer) => ({
                                         ...layer,
                                         x: (layer.x / Math.max(1, panel.width)) * geometry.width,
@@ -1154,7 +1321,16 @@
             <button class="toolbar" onclick={redoPage} disabled={!canRedoPage}>↷ 页</button>
             <button class="toolbar" onclick={() => (linksOpen = true)} disabled={!current}>关联 Atlas</button>
             <button class="toolbar" onclick={() => (stylesOpen = true)}>Styles</button>
-            <button class="toolbar" onclick={() => selected && openStudio(selected.id)} disabled={!selected || busy}>编辑分格</button>
+            <button class="toolbar" onclick={() => selected && openStudio(selected.id)} disabled={!selected || busy || vertexMode || knifeMode}>编辑分格</button>
+            {#if vertexMode}
+                <button class="toolbar primary" onclick={finishVertexEdit}>完成顶点</button>
+                <button class="toolbar" onclick={cancelVertexEdit}>取消顶点</button>
+            {:else if knifeMode}
+                <button class="toolbar primary" onclick={cancelKnifeSplit}>取消切分</button>
+            {:else}
+                <button class="toolbar" onclick={startVertexEdit} disabled={!selected || busy}>顶点编辑</button>
+                <button class="toolbar" onclick={startKnifeSplit} disabled={!selected || busy}>刀具切分</button>
+            {/if}
             <button class="toolbar" onclick={chooseImage} disabled={!selected}>上传图片</button>
             <button class="toolbar" onclick={exportPng} disabled={!manga || exporting}>导出 PNG</button>
             <button class="toolbar" onclick={exportCbz} disabled={!manga || exporting}>{exporting ? (exportProgress || '导出中…') : '导出 CBZ'}</button>
@@ -1205,9 +1381,17 @@
                         {api}
                         selectedId={selectedId}
                         zoomMode={pageZoom}
+                        {vertexMode}
+                        {knifeMode}
                         onselect={(panelId) => (selectedId = panelId)}
                         onopen={openStudio}
                         onchange={changePanelGeometry}
+                        onpoints={updatePanelPoints}
+                        onvertexcancel={cancelVertexEdit}
+                        onvertexerror={(message) => (error = message)}
+                        onknife={applyKnifeSplit}
+                        onknifecancel={cancelKnifeSplit}
+                        onknifeerror={(message) => (error = message)}
                     />
                 {:else}
                     <div class="flex h-full items-center justify-center text-center text-sm text-[#6b6375]">
@@ -1336,8 +1520,8 @@
                     <div class="grid grid-cols-2 gap-2">
                         <label class="field">X<input type="number" value={selected.x} onchange={(event) => updatePanel(selected.id, { x: Number((event.target as HTMLInputElement).value) })} /></label>
                         <label class="field">Y<input type="number" value={selected.y} onchange={(event) => updatePanel(selected.id, { y: Number((event.target as HTMLInputElement).value) })} /></label>
-                        <label class="field">宽<input type="number" value={selected.width} onchange={(event) => updatePanel(selected.id, { width: Math.max(40, Number((event.target as HTMLInputElement).value)) })} /></label>
-                        <label class="field">高<input type="number" value={selected.height} onchange={(event) => updatePanel(selected.id, { height: Math.max(40, Number((event.target as HTMLInputElement).value)) })} /></label>
+                        <label class="field">宽<input type="number" disabled={vertexMode || knifeMode} value={Math.round(selected.width)} onchange={(event) => resizePanel(selected.id, Math.max(40, Number((event.target as HTMLInputElement).value)), selected.height)} /></label>
+                        <label class="field">高<input type="number" disabled={vertexMode || knifeMode} value={Math.round(selected.height)} onchange={(event) => resizePanel(selected.id, selected.width, Math.max(40, Number((event.target as HTMLInputElement).value)))} /></label>
                     </div>
                     <label class="field">
                         切分比例 {Math.round(splitRatio * 100)}%
@@ -1355,12 +1539,18 @@
                         <button class="toolbar" onclick={() => updatePanel(selected.id, { imageX: 0, imageY: 0, imageScale: 1, imageRotation: 0, imageFlipX: false, imageFlipY: false, imageCropX: 0, imageCropY: 0, imageCropWidth: 1, imageCropHeight: 1, imageFilter: 'none' })}>重置图片</button>
                         <button class="toolbar text-red-700" onclick={() => removePanel(selected.id)}>删除分格</button>
                         <button class="toolbar" onclick={duplicatePanel}>复制分格</button>
-                        <button class="toolbar" onclick={() => splitPanel('vertical')}>左右切分</button>
-                        <button class="toolbar" onclick={() => splitPanel('horizontal')}>上下切分</button>
+                        <button class="toolbar" onclick={() => splitPanel('vertical')} disabled={vertexMode || knifeMode}>左右切分</button>
+                        <button class="toolbar" onclick={() => splitPanel('horizontal')} disabled={vertexMode || knifeMode}>上下切分</button>
                         <button class="toolbar" onclick={() => (selectedId = undefined)}>取消选择</button>
                     </div>
                     <p class="mt-4 leading-relaxed text-[#6b6375]">
-                        拖动分格移动；拖动紫色手柄改大小；拖动图片平移；上传图片后可用滑块缩放。
+                        {#if vertexMode}
+                            拖动橙色顶点移动；拖动蓝色中点新增顶点；点击顶点后按 Delete 删除；Esc 取消本次顶点编辑；完成后点「完成顶点」。
+                        {:else if knifeMode}
+                            在选中分格上拖出一条直线进行切分；线不能穿过顶点，且必须恰好穿过轮廓两次；Esc 取消切分。
+                        {:else}
+                            拖动分格移动；拖动紫色手柄改大小；拖动图片平移；上传图片后可用滑块缩放。使用「顶点编辑」改轮廓，或用「刀具切分」直线切分。
+                        {/if}
                     </p>
                 </aside>
             {/if}

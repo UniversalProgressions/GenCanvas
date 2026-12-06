@@ -99,7 +99,15 @@ export interface MangaPanelLayer {
   tailY?: number | undefined
 }
 
-/** One rectangular panel on a page, in page pixels. */
+export interface MangaPanelPoint {
+  x: number
+  y: number
+}
+
+export const MANGA_PANEL_POINTS_MIN = 3
+export const MANGA_PANEL_POINTS_MAX = 64
+
+/** One panel on a page, in page pixels. */
 export interface MangaPanel {
   id: string
   x: number
@@ -124,6 +132,12 @@ export interface MangaPanel {
   imageCropHeight?: number | undefined
   /** Base-image filter preset. */
   imageFilter?: MangaImageFilter | undefined
+  /**
+   * Optional panel-local outline in panel pixels, ordered clockwise (normalized by the parser).
+   * Absent means the panel is its `x`/`y`/`width`/`height` rectangle. Points stay inside the
+   * bounding box; moving the panel leaves them alone, resizing scales them with the box.
+   */
+  points?: MangaPanelPoint[] | undefined
   /** Panel-internal layers above the base image; absent in v1 documents. */
   layers?: MangaPanelLayer[]
 }
@@ -193,6 +207,170 @@ function boolean(value: unknown, field: string, fallback: boolean): boolean {
 function list(value: unknown, field: string): unknown[] {
   if (!Array.isArray(value)) throw new Malformed(`${field} is not a list`)
   return value
+}
+
+/** Signed area of an ordered polygon; positive is clockwise in screen coordinates (y down). */
+export function polygonArea(points: MangaPanelPoint[]): number {
+  let sum = 0
+  for (const [index, point] of points.entries()) {
+    const next = points[(index + 1) % points.length]!
+    sum += point.x * next.y - next.x * point.y
+  }
+  return sum / 2
+}
+
+function cross(
+  origin: MangaPanelPoint,
+  a: MangaPanelPoint,
+  b: MangaPanelPoint,
+): number {
+  return (a.x - origin.x) * (b.y - origin.y) - (a.y - origin.y) * (b.x - origin.x)
+}
+
+function onSegment(a: MangaPanelPoint, b: MangaPanelPoint, point: MangaPanelPoint): boolean {
+  const epsilon = 1e-9
+  return (
+    point.x >= Math.min(a.x, b.x) - epsilon &&
+    point.x <= Math.max(a.x, b.x) + epsilon &&
+    point.y >= Math.min(a.y, b.y) - epsilon &&
+    point.y <= Math.max(a.y, b.y) + epsilon
+  )
+}
+
+function segmentsIntersect(
+  a: MangaPanelPoint,
+  b: MangaPanelPoint,
+  c: MangaPanelPoint,
+  d: MangaPanelPoint,
+): boolean {
+  const epsilon = 1e-9
+  const d1 = cross(a, b, c)
+  const d2 = cross(a, b, d)
+  const d3 = cross(c, d, a)
+  const d4 = cross(c, d, b)
+  const straddles = (first: number, second: number): boolean =>
+    (first > epsilon && second < -epsilon) || (first < -epsilon && second > epsilon)
+  if (straddles(d1, d2) && straddles(d3, d4)) return true
+  if (Math.abs(d1) <= epsilon && onSegment(a, b, c)) return true
+  if (Math.abs(d2) <= epsilon && onSegment(a, b, d)) return true
+  if (Math.abs(d3) <= epsilon && onSegment(c, d, a)) return true
+  if (Math.abs(d4) <= epsilon && onSegment(c, d, b)) return true
+  return false
+}
+
+/** True when two non-adjacent polygon edges cross or touch. */
+export function polygonSelfIntersects(points: MangaPanelPoint[]): boolean {
+  if (points.length < 4) return false
+  for (let first = 0; first < points.length; first += 1) {
+    const firstNext = (first + 1) % points.length
+    for (let second = first + 1; second < points.length; second += 1) {
+      const secondNext = (second + 1) % points.length
+      // Adjacent edges share a vertex by construction; skip them (both directions).
+      if (
+        first === second ||
+        firstNext === second ||
+        secondNext === first ||
+        (first === 0 && secondNext === 0)
+      ) {
+        continue
+      }
+      if (
+        segmentsIntersect(
+          points[first]!,
+          points[firstNext]!,
+          points[second]!,
+          points[secondNext]!,
+        )
+      ) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
+/**
+ * Validate, bound and normalize a hand-authored panel outline.
+ *
+ * Coordinates are clamped to the panel bounding box, consecutive duplicates are removed, the ring
+ * is oriented clockwise and rotated to start at its top-left-most point. A ring that collapses or
+ * crosses itself is rejected: the format only supports simple polygons.
+ */
+function parsePanelPoints(
+  value: unknown,
+  field: string,
+  width: number,
+  height: number,
+): MangaPanelPoint[] | undefined {
+  if (value === undefined || value === null) return undefined
+  const raw = list(value, field)
+  if (raw.length < MANGA_PANEL_POINTS_MIN || raw.length > MANGA_PANEL_POINTS_MAX) {
+    throw new Malformed(
+      `${field} must have between ${MANGA_PANEL_POINTS_MIN} and ${MANGA_PANEL_POINTS_MAX} points`,
+    )
+  }
+  const points: MangaPanelPoint[] = []
+  for (const [index, entry] of raw.entries()) {
+    const point = object(entry, `${field}[${index}]`)
+    const x = Math.max(0, Math.min(width, finite(point.x, `${field}[${index}].x`)))
+    const y = Math.max(0, Math.min(height, finite(point.y, `${field}[${index}].y`)))
+    const previous = points[points.length - 1]
+    if (previous && Math.hypot(previous.x - x, previous.y - y) < 1e-6) continue
+    points.push({ x, y })
+  }
+  if (points.length >= 2) {
+    const first = points[0]!
+    const last = points[points.length - 1]!
+    if (Math.hypot(first.x - last.x, first.y - last.y) < 1e-6) points.pop()
+  }
+  if (points.length < MANGA_PANEL_POINTS_MIN) {
+    throw new Malformed(`${field} collapses to fewer than ${MANGA_PANEL_POINTS_MIN} points`)
+  }
+  if (polygonSelfIntersects(points)) {
+    throw new Malformed(`${field} is self-intersecting`)
+  }
+  const area = polygonArea(points)
+  if (Math.abs(area) < 1e-6) throw new Malformed(`${field} has no area`)
+  if (area < 0) points.reverse()
+  let start = 0
+  for (const [index, point] of points.entries()) {
+    const best = points[start]!
+    if (point.x < best.x || (point.x === best.x && point.y < best.y)) start = index
+  }
+  return [...points.slice(start), ...points.slice(0, start)]
+}
+
+/** The ordered panel-local outline: custom points, or the bounding rectangle. */
+export function panelOutline(
+  panel: Pick<MangaPanel, 'width' | 'height' | 'points'>,
+): MangaPanelPoint[] {
+  if ((panel.points?.length ?? 0) >= MANGA_PANEL_POINTS_MIN) {
+    return panel.points!.map((point) => ({ x: point.x, y: point.y }))
+  }
+  return [
+    { x: 0, y: 0 },
+    { x: panel.width, y: 0 },
+    { x: panel.width, y: panel.height },
+    { x: 0, y: panel.height },
+  ]
+}
+
+/** Whether a panel uses a custom outline rather than its bounding rectangle. */
+export function panelHasCustomOutline(panel: Pick<MangaPanel, 'points'>): boolean {
+  return (panel.points?.length ?? 0) >= MANGA_PANEL_POINTS_MIN
+}
+
+/** Scale panel-local points from one bounding box to another. */
+export function scalePanelPoints(
+  points: MangaPanelPoint[],
+  fromWidth: number,
+  fromHeight: number,
+  toWidth: number,
+  toHeight: number,
+): MangaPanelPoint[] {
+  const scaleX = fromWidth > 0 ? toWidth / fromWidth : 1
+  const scaleY = fromHeight > 0 ? toHeight / fromHeight : 1
+  return points.map((point) => ({ x: point.x * scaleX, y: point.y * scaleY }))
 }
 
 function alignment(value: unknown, field: string): 'left' | 'center' | 'right' {
@@ -402,12 +580,21 @@ export function parseMangaDocument(value: unknown): MangaRead {
             }
           }
 
+          const panelWidth = positive(
+            panel.width,
+            `pages[${pageIndex}].panels[${panelIndex}].width`,
+          )
+          const panelHeight = positive(
+            panel.height,
+            `pages[${pageIndex}].panels[${panelIndex}].height`,
+          )
+
           return {
             id: panelId,
             x: finite(panel.x, `pages[${pageIndex}].panels[${panelIndex}].x`),
             y: finite(panel.y, `pages[${pageIndex}].panels[${panelIndex}].y`),
-            width: positive(panel.width, `pages[${pageIndex}].panels[${panelIndex}].width`),
-            height: positive(panel.height, `pages[${pageIndex}].panels[${panelIndex}].height`),
+            width: panelWidth,
+            height: panelHeight,
             imageHash: maybeImageHash(
               panel.imageHash,
               `pages[${pageIndex}].panels[${panelIndex}].imageHash`,
@@ -451,6 +638,12 @@ export function parseMangaDocument(value: unknown): MangaRead {
             imageFilter: imageFilter(
               panel.imageFilter,
               `pages[${pageIndex}].panels[${panelIndex}].imageFilter`,
+            ),
+            points: parsePanelPoints(
+              panel.points,
+              `pages[${pageIndex}].panels[${panelIndex}].points`,
+              panelWidth,
+              panelHeight,
             ),
             layers,
           } satisfies MangaPanel

@@ -1,4 +1,10 @@
-import type { MangaPage, MangaPanel, MangaPanelLayer } from '@sdtoolbox/shared'
+import {
+    panelHasCustomOutline,
+    panelOutline,
+    type MangaPage,
+    type MangaPanel,
+    type MangaPanelLayer,
+} from '@sdtoolbox/shared'
 
 export interface RenderPanelOptions {
     assetUrl: (hash: string) => string
@@ -15,6 +21,39 @@ export function loadImage(src: string): Promise<HTMLImageElement | undefined> {
         image.onerror = () => resolve(undefined)
         image.src = src
     })
+}
+
+/** Add the panel outline (custom polygon or bounding rectangle) to the current path. */
+export function tracePanelOutline(
+    context: CanvasRenderingContext2D,
+    panel: MangaPanel,
+): void {
+    const points = panelOutline(panel)
+    context.beginPath()
+    for (const [index, point] of points.entries()) {
+        if (index === 0) context.moveTo(point.x, point.y)
+        else context.lineTo(point.x, point.y)
+    }
+    context.closePath()
+}
+
+/** Stroke the panel outline for page rasterization (PNG/CBZ/PDF). */
+export function drawPanelBorder(
+    context: CanvasRenderingContext2D,
+    panel: MangaPanel,
+    color = '#1c1b22',
+    lineWidth = 4,
+    offsetX = 0,
+    offsetY = 0,
+): void {
+    context.save()
+    context.translate(offsetX, offsetY)
+    context.strokeStyle = color
+    context.lineWidth = lineWidth
+    context.lineJoin = 'miter'
+    tracePanelOutline(context, panel)
+    context.stroke()
+    context.restore()
 }
 
 async function applyCanvasMask(
@@ -452,6 +491,12 @@ export async function renderPanelToCanvas(
     const context = canvas.getContext('2d')
     if (!context) return canvas
     context.scale(scale, scale)
+    const clipped = panelHasCustomOutline(panel)
+    if (clipped) {
+        context.save()
+        tracePanelOutline(context, panel)
+        context.clip()
+    }
     if (panel.imageHash) {
         const image = await loadImage(options.assetUrl(panel.imageHash))
         if (image) {
@@ -487,6 +532,7 @@ export async function renderPanelToCanvas(
         }
     }
     await drawLayerTree(context, panel.layers ?? [], null, options)
+    if (clipped) context.restore()
     return canvas
 }
 
@@ -506,9 +552,13 @@ export async function renderPageToCanvas(
     for (const panel of page.panels) {
         const panelCanvas = await renderPanelToCanvas(panel, options)
         context.drawImage(panelCanvas, panel.x, panel.y, panel.width, panel.height)
-        context.strokeStyle = '#1c1b22'
-        context.lineWidth = 4
-        context.strokeRect(panel.x, panel.y, panel.width, panel.height)
+        if (panelHasCustomOutline(panel)) {
+            drawPanelBorder(context, panel, '#1c1b22', 4, panel.x, panel.y)
+        } else {
+            context.strokeStyle = '#1c1b22'
+            context.lineWidth = 4
+            context.strokeRect(panel.x, panel.y, panel.width, panel.height)
+        }
     }
     return canvas
 }

@@ -1,6 +1,6 @@
 # Manga: the document, M1 editor, and the road to M2
 
-**Status: M1 and the M2 Fabric page layout + Panel Studio core implemented 2026-12-06, including inline CJK text and a browser smoke test; advanced typography remains M3.** M0 (project kind + placeholder) shipped with Phase 1b.
+**Status: M1 and the M2 Fabric page layout + Panel Studio core implemented 2026-12-06, including inline CJK text and a browser smoke test; Stage A polygon panels, the Stage B vertex editor and the Stage C straight-line knife split landed 2026-12-06; advanced typography remains M3.** M0 (project kind + placeholder) shipped with Phase 1b.
 This document records the Manga document model and the M1 editor so the next step does not have to
 reverse-engineer either.
 
@@ -34,7 +34,12 @@ effects, references, AI providers, PWA and multi-page export stay M3.
           "x": 80, "y": 90, "width": 1040, "height": 620,
           "imageHash": "sha256…",     // null = empty panel
           "imageX": 0, "imageY": 0,   // panel-centre offsets, page pixels
-          "imageScale": 1             // relative to a cover fit
+          "imageScale": 1,            // relative to a cover fit
+          "points": [                 // optional polygon outline, panel pixels
+            { "x": 0, "y": 0 },
+            { "x": 1040, "y": 0 },
+            { "x": 0, "y": 620 }
+          ]
         }
       ]
     }
@@ -46,6 +51,9 @@ effects, references, AI providers, PWA and multi-page export stay M3.
 - Panel geometry is in page pixels. The image is always cover-fitted to the panel, then translated
   by `imageX`/`imageY` and scaled by `imageScale` around the panel centre. This means resizing a panel
   never needs to rewrite the image transform.
+- `points` is optional: absent means the panel is its `x`/`y`/`width`/`height` rectangle. A polygon
+  outline is panel-local, kept inside that bounding box, normalized to clockwise by the parser, and
+  may not self-intersect. Moving translates `x`/`y`; resizing scales the outline with the box.
 - `imageHash` is an asset hash, not a path. Missing blobs render as empty panels.
 - Unknown keys are dropped by the parser; a newer `version` is refused, not guessed.
 - `root`, `savedAt` and the project name live on `projects`, not in the Manga document. The backup
@@ -75,6 +83,8 @@ manga_panels
   image_hash text null
   image_x/image_y real default 0
   image_scale real default 1
+  image_rotation/image_flip/image_crop/image_filter …
+  panel_points text null            -- ordered panel-local outline JSON; null = rectangle
   created_at/updated_at integer
   unique(page_id, position)
 ```
@@ -130,12 +140,23 @@ client, not a Manga zip.
 ## 7. M2 design decisions
 
 **Rendering engine:** Canvas 2D + Fabric.js, with a shared canvas renderer for preview/export. WebGL
-is not a replacement; see [rendering-engine.md](rendering-engine.md). Polygon panels/vertex editing/knife splits are
-planned in [panel-geometry-upgrade.md](panel-geometry-upgrade.md).
+is not a replacement; see [rendering-engine.md](rendering-engine.md). Polygon panel outlines, the
+vertex editor and the straight-line knife split (Stages A/B/C) are implemented; freehand knife paths
+and the other deferred geometry work are listed in
+[panel-geometry-upgrade.md](panel-geometry-upgrade.md).
 
 - **Canvas engine: Fabric.js.** It is the upstream choice, and it covers the combination M2 needs:
   Textbox/groups/selection/transform, image objects, PencilBrush/Eraser and `toDataURL` export.
   Both the **page layout** and the **Panel Studio** are Fabric now.
+- **Vertex editing is page-level.** The toolbar's 顶点编辑 mode adds amber vertex handles and blue
+  midpoint (add) handles on the selected panel, with edge/page/grid snapping. Each completed drag,
+  insert or delete is one document commit, so page history/autosave stay per-edit rather than
+  per-pointer. The Studio keeps painting the full panel rectangle; the outline is a page-render clip.
+- **Knife split is page-level.** 刀具切分 locks panel selection and lets a straight drag cut the
+  selected outline into two panels. The split copies the layer stack to both halves with fresh ids,
+  translates layers into each tight bounding box, and is one document commit. Cuts through a vertex
+  or cuts that would make more than two pieces are rejected in this milestone; freehand cutting is
+  deferred.
 - **Panel Studio is modal, one panel at a time.** Clicking a panel opens a dark Krita-like floating
   editor over the dimmed page: brush toolbar left, panel canvas center, layer stack right. Only one
   Studio is open; the page is inert behind it. Full UX in [`panel-studio.md`](panel-studio.md).

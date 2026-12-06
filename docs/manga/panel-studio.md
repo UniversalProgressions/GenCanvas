@@ -85,7 +85,11 @@ Layer behavior:
 - Layer operations: add paint layer, add text, add bubble, delete, duplicate, reorder, rename,
   visibility, lock, opacity, blend mode (`source-over`/`multiply`/`screen`/`overlay`/`darken`/
   `lighten`), active layer. The base image cannot be deleted.
-- Layers are panel-local; they move/resize with the panel. Layer coordinates are panel pixels.
+- Layers are panel-local; they move/resize with the panel. Layer coordinates are panel pixels
+  relative to the panel's bounding box. If the panel has a custom outline, the page renderer clips
+  the base image and the layer stack to that outline; the Studio still paints on the full rectangle
+  because the outline is a clip, not a separate paint model. Outlines are edited on the page canvas
+  with **顶点编辑** (Stage B) and split with **刀具切分** (Stage C), not inside the Studio.
 - The page renderer and the Studio share the same layer stack; the page does not have a separate
   copy.
 
@@ -100,6 +104,9 @@ Document v2:
     "panels": [{
       "id": "panel-…", "x": 80, "y": 90, "width": 1040, "height": 620,
       "imageHash": "…", "imageX": 0, "imageY": 0, "imageScale": 1,
+      // Optional: polygon outline in panel pixels. Absent = the rectangle above.
+      // The parser normalizes the ring to clockwise and rejects self-intersections.
+      "points": [{ "x": 0, "y": 0 }, { "x": 1040, "y": 0 }, { "x": 0, "y": 620 }],
       "layers": [
         { "id": "layer-…", "kind": "paint", "name": "Paint 1",
           "position": 0, "visible": true, "locked": false,
@@ -118,7 +125,8 @@ Document v2:
 ```
 
 `parseMangaDocument` accepts v1 (panels only) and produces v2 with `layers: []`; a v2 save writes
-the stack. Unknown keys are dropped.
+the stack. Unknown keys are dropped. `points` is optional at both versions: old rectangles have no
+`points`, and a polygon panel keeps `x`/`y`/`width`/`height` as its selection bounding box.
 
 ## 4. Brush toolbar
 

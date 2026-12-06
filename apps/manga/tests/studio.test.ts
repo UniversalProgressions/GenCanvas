@@ -118,8 +118,24 @@ async function projectId(name: string): Promise<string> {
 async function projectDocument(name: string): Promise<{
     document: {
         pages: {
+            background?: string
             panels: {
-                layers: { id: string; kind: string; text?: string; assetHash?: string }[]
+                id: string
+                x: number
+                y: number
+                width: number
+                height: number
+                points?: { x: number; y: number }[]
+                layers: {
+                    id: string
+                    kind: string
+                    x: number
+                    y: number
+                    width: number
+                    height: number
+                    text?: string
+                    assetHash?: string
+                }[]
             }[]
         }[]
     }
@@ -134,6 +150,32 @@ async function projectDocument(name: string): Promise<{
         const response = await fetch(`/api/manga/projects/${id}`)
         return response.json()
     }, project.id) as never
+}
+
+/** Create a Manga project from a hand-authored document through the API. */
+async function createMangaProject(
+    name: string,
+    document: unknown,
+): Promise<{ id: string; revision: number }> {
+    return page.evaluate(
+        async ({ name, document }: { name: string; document: unknown }) => {
+            const created = await fetch('/api/projects', {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ kind: 'manga', name }),
+            })
+            if (!created.ok) throw new Error(`create failed: ${await created.text()}`)
+            const project = (await created.json()) as { id: string; revision: number }
+            const saved = await fetch(`/api/manga/projects/${project.id}`, {
+                method: 'PUT',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ document, revision: project.revision }),
+            })
+            if (!saved.ok) throw new Error(`save failed: ${await saved.text()}`)
+            return project
+        },
+        { name, document },
+    )
 }
 
 test('Panel Studio edits, saves, rejects unsaved changes, and preserves the page', async () => {
@@ -613,3 +655,845 @@ test('splits the selected panel into two', async () => {
     const after = await projectDocument('Manga Studio test')
     expect(after.document.pages[0]?.panels.length).toBe(count + 1)
 }, 30_000)
+
+test('clips triangle and concave polygon panels in the shared renderer', async () => {
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'networkidle' })
+    const result = await page.evaluate(async () => {
+        const { renderPanelToCanvas, renderPageToCanvas } = await import(
+            '/src/lib/render-panel.ts'
+        )
+        const source = document.createElement('canvas')
+        source.width = 200
+        source.height = 100
+        const sourceContext = source.getContext('2d')
+        if (!sourceContext) throw new Error('no source context')
+        sourceContext.fillStyle = '#ff0000'
+        sourceContext.fillRect(0, 0, 200, 100)
+        const layer = {
+            id: 'layer-paint',
+            kind: 'paint',
+            name: 'Paint',
+            visible: true,
+            locked: false,
+            includeInModel: true,
+            opacity: 1,
+            x: 0,
+            y: 0,
+            width: 200,
+            height: 100,
+            assetHash: 'inline',
+        }
+        const options = { assetUrl: (hash: string) => hash, layerCanvas: () => source }
+        const panel = (points: { x: number; y: number }[]) => ({
+            id: 'panel',
+            x: 0,
+            y: 0,
+            width: 200,
+            height: 100,
+            imageX: 0,
+            imageY: 0,
+            imageScale: 1,
+            points,
+            layers: [layer],
+        })
+        const pixel = (canvas: HTMLCanvasElement, x: number, y: number): number[] => {
+            const context = canvas.getContext('2d')
+            if (!context) throw new Error('no canvas context')
+            return Array.from(context.getImageData(x, y, 1, 1).data)
+        }
+        const triangle = await renderPanelToCanvas(
+            panel([
+                { x: 0, y: 0 },
+                { x: 200, y: 0 },
+                { x: 0, y: 100 },
+            ]),
+            options,
+        )
+        const concave = await renderPanelToCanvas(
+            panel([
+                { x: 0, y: 0 },
+                { x: 200, y: 0 },
+                { x: 100, y: 50 },
+                { x: 200, y: 100 },
+                { x: 0, y: 100 },
+            ]),
+            options,
+        )
+        const page = {
+            id: 'page',
+            width: 400,
+            height: 300,
+            background: '#ffffff',
+            panels: [
+                {
+                    ...panel([
+                        { x: 0, y: 0 },
+                        { x: 200, y: 0 },
+                        { x: 0, y: 100 },
+                    ]),
+                    x: 50,
+                    y: 50,
+                },
+            ],
+        }
+        const pageCanvas = await renderPageToCanvas(page, options)
+        return {
+            triangleInside: pixel(triangle, 10, 10),
+            triangleOutside: pixel(triangle, 190, 90),
+            concaveInside: pixel(concave, 50, 50),
+            concaveOutside: pixel(concave, 150, 50),
+            pageOutside: pixel(pageCanvas, 240, 140),
+            pageBorder: pixel(pageCanvas, 150, 100),
+        }
+    })
+    expect(result.triangleInside[3]).toBe(255)
+    expect(result.triangleInside[0]).toBeGreaterThan(200)
+    expect(result.triangleOutside[3]).toBe(0)
+    expect(result.concaveInside[3]).toBe(255)
+    expect(result.concaveOutside[3]).toBe(0)
+    expect(result.pageOutside.slice(0, 3)).toEqual([255, 255, 255])
+    expect(result.pageBorder[0]).toBeLessThan(100)
+}, 30_000)
+
+test('opens, saves, previews and exports a hand-authored polygon panel', async () => {
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'networkidle' })
+    const document = {
+        format: 'sdtoolbox-manga',
+        version: 2,
+        pages: [
+            {
+                id: 'page-polygon',
+                width: 400,
+                height: 300,
+                background: '#ffffff',
+                panels: [
+                    {
+                        id: 'panel-polygon',
+                        x: 50,
+                        y: 50,
+                        width: 200,
+                        height: 100,
+                        imageX: 0,
+                        imageY: 0,
+                        imageScale: 1,
+                        // Counter-clockwise input; the server normalizes it.
+                        points: [
+                            { x: 0, y: 0 },
+                            { x: 0, y: 100 },
+                            { x: 200, y: 0 },
+                        ],
+                        layers: [
+                            {
+                                id: 'layer-fill',
+                                kind: 'bubble',
+                                name: 'Fill',
+                                visible: true,
+                                locked: false,
+                                includeInModel: false,
+                                opacity: 1,
+                                x: 0,
+                                y: 0,
+                                width: 200,
+                                height: 100,
+                                text: '',
+                                bubbleStyle: 'rectangle',
+                                tailStyle: 'none',
+                                background: '#ff0000',
+                                borderColor: '#ff0000',
+                                borderWidth: 0,
+                                cornerRadius: 0,
+                            },
+                        ],
+                    },
+                ],
+            },
+        ],
+    }
+    const project = await createMangaProject('Polygon page test', document)
+    const samplePreview = (): Promise<Record<string, number[]>> =>
+        page.evaluate(() => {
+            const canvas = document.querySelector<HTMLCanvasElement>('canvas.lower-canvas')
+            if (!canvas) throw new Error('page canvas missing')
+            const context = canvas.getContext('2d')
+            if (!context) throw new Error('page context missing')
+            const ratio = canvas.width / 400
+            const pixel = (x: number, y: number): number[] =>
+                Array.from(
+                    context.getImageData(Math.round(x * ratio), Math.round(y * ratio), 1, 1).data,
+                )
+            return {
+                inside: pixel(60, 60),
+                outside: pixel(240, 140),
+                borderScan: Array.from({ length: 11 }, (_, index) =>
+                    pixel(150 + index - 5, 100 + (index - 5) * 2),
+                ),
+            }
+        })
+
+    await page.goto(`http://127.0.0.1:${vitePort}/?project=${project.id}`, {
+        waitUntil: 'networkidle',
+    })
+    await page.waitForTimeout(1_200)
+    const preview = await samplePreview()
+    expect(preview.inside[0]).toBeGreaterThan(200)
+    expect(preview.inside[1]).toBeLessThan(80)
+    expect(preview.outside.slice(0, 3)).toEqual([255, 255, 255])
+    // The first panel is selected, so the Fabric polygon border is the selection purple.
+    // Fabric positions a stroked Polygon by its stroke-inclusive bounds, so scan
+    // perpendicular to the hypotenuse for the stroke instead of assuming the exact midpoint.
+    const strongestBorder = preview.borderScan.reduce((best, sample) =>
+        sample[2]! - sample[0]! > best[2]! - best[0]! ? sample : best,
+    )
+    expect(strongestBorder[2]).toBeGreaterThan(150)
+    expect(strongestBorder[0]).toBeLessThan(180)
+
+    await page.getByRole('button', { name: '保存' }).click()
+    await page.waitForTimeout(800)
+    const saved = await projectDocument('Polygon page test')
+    expect(saved.document.pages[0]?.panels[0]?.points).toEqual([
+        { x: 0, y: 0 },
+        { x: 200, y: 0 },
+        { x: 0, y: 100 },
+    ])
+
+    await page.getByRole('button', { name: '取消选择' }).click()
+    await page.waitForTimeout(400)
+    const downloadPromise = page.waitForEvent('download')
+    await page.getByRole('button', { name: '导出 PNG' }).click()
+    const download = await downloadPromise
+    const path = await download.path()
+    if (!path) throw new Error('PNG download has no path')
+    const exported = readFileSync(path).toString('base64')
+
+    const exportSamples = await page.evaluate(async (base64: string) => {
+        const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+            const element = new Image()
+            element.onload = () => resolve(element)
+            element.onerror = reject
+            element.src = `data:image/png;base64,${base64}`
+        })
+        const canvas = document.createElement('canvas')
+        canvas.width = image.width
+        canvas.height = image.height
+        const context = canvas.getContext('2d')
+        if (!context) throw new Error('export context missing')
+        context.drawImage(image, 0, 0)
+        const pixel = (x: number, y: number): number[] =>
+            Array.from(context.getImageData(x, y, 1, 1).data)
+        return {
+            width: image.width,
+            height: image.height,
+            inside: pixel(60, 60),
+            outside: pixel(240, 140),
+            border: pixel(150, 100),
+        }
+    }, exported)
+    expect(exportSamples.width).toBe(400)
+    expect(exportSamples.height).toBe(300)
+    expect(exportSamples.inside[0]).toBeGreaterThan(200)
+    expect(exportSamples.inside[1]).toBeLessThan(80)
+    expect(exportSamples.outside.slice(0, 3)).toEqual([255, 255, 255])
+    expect(exportSamples.border[0]).toBeLessThan(100)
+
+    await page.goto(`http://127.0.0.1:${vitePort}/?project=${project.id}`, {
+        waitUntil: 'networkidle',
+    })
+    await page.waitForTimeout(1_200)
+    const restored = await samplePreview()
+    expect(restored.inside[0]).toBeGreaterThan(200)
+    expect(restored.outside.slice(0, 3)).toEqual([255, 255, 255])
+}, 60_000)
+
+async function openMangaProject(id: string): Promise<void> {
+    await page.goto(`http://127.0.0.1:${vitePort}/?project=${id}`, {
+        waitUntil: 'networkidle',
+    })
+    await page.waitForTimeout(1_200)
+}
+
+async function canvasScreenPoint(
+    pageWidth: number,
+    pageHeight: number,
+    x: number,
+    y: number,
+): Promise<{ x: number; y: number }> {
+    const canvas = page.locator('canvas.upper-canvas').first()
+    const box = await canvas.boundingBox()
+    if (!box) throw new Error('page canvas has no box')
+    return {
+        x: box.x + (x / pageWidth) * box.width,
+        y: box.y + (y / pageHeight) * box.height,
+    }
+}
+
+function vertexTestDocument(
+    points?: { x: number; y: number }[],
+    panel = { x: 100, y: 100, width: 600, height: 500 },
+): unknown {
+    return {
+        format: 'sdtoolbox-manga',
+        version: 2,
+        pages: [
+            {
+                id: `page-${Math.random().toString(36).slice(2)}`,
+                width: 1200,
+                height: 1800,
+                background: '#ffffff',
+                panels: [
+                    {
+                        id: `panel-${Math.random().toString(36).slice(2)}`,
+                        ...panel,
+                        imageX: 0,
+                        imageY: 0,
+                        imageScale: 1,
+                        ...(points ? { points } : {}),
+                        layers: [
+                            {
+                                id: `layer-${Math.random().toString(36).slice(2)}`,
+                                kind: 'bubble',
+                                name: 'Fill',
+                                visible: true,
+                                locked: false,
+                                includeInModel: false,
+                                opacity: 1,
+                                x: 0,
+                                y: 0,
+                                width: panel.width,
+                                height: panel.height,
+                                text: '',
+                                bubbleStyle: 'rectangle',
+                                tailStyle: 'none',
+                                background: '#ff0000',
+                                borderColor: '#ff0000',
+                                borderWidth: 0,
+                                cornerRadius: 0,
+                            },
+                        ],
+                    },
+                ],
+            },
+        ],
+    }
+}
+
+test('vertex editor turns a rectangle into a trapezoid with one undo step', async () => {
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'networkidle' })
+    const project = await createMangaProject('Vertex edit test', vertexTestDocument())
+    await openMangaProject(project.id)
+    await page.getByRole('button', { name: '顶点编辑' }).click()
+    await page.waitForTimeout(300)
+
+    const start = await canvasScreenPoint(1200, 1800, 100, 100)
+    await page.mouse.move(start.x, start.y)
+    await page.mouse.down()
+    await page.mouse.move(start.x + 80, start.y + 4, { steps: 8 })
+    await page.mouse.up()
+    await page.waitForTimeout(500)
+
+    // One undo must remove the whole drag, not one pointer-move slice.
+    await page.keyboard.press('Control+z')
+    await page.waitForTimeout(400)
+    await page.getByRole('button', { name: '保存' }).click()
+    await page.waitForTimeout(800)
+    let saved = await projectDocument('Vertex edit test')
+    expect(saved.document.pages[0]?.panels[0]?.points).toBeUndefined()
+
+    await page.keyboard.press('Control+y')
+    await page.waitForTimeout(400)
+    await page.getByRole('button', { name: '保存' }).click()
+    await page.waitForTimeout(800)
+    saved = await projectDocument('Vertex edit test')
+    const points = saved.document.pages[0]?.panels[0]?.points
+    expect(points).toHaveLength(4)
+    const top = points!.filter((point) => Math.abs(point.y) < 0.001)
+    expect(top).toHaveLength(2)
+    const cut = Math.min(...top.map((point) => point.x))
+    expect(cut).toBeGreaterThan(0)
+    expect(cut).toBeLessThan(600)
+
+    // Reopen, preview and export use the same clipped polygon.
+    await openMangaProject(project.id)
+    const outsideLocal = { x: Math.max(1, cut * 0.2), y: 10 }
+    const insideLocal = { x: Math.min(590, cut + 20), y: 10 }
+    const preview = await page.evaluate(
+        ({ inside, outside }: { inside: { x: number; y: number }; outside: { x: number; y: number } }) => {
+            const canvas = document.querySelector<HTMLCanvasElement>('canvas.lower-canvas')
+            if (!canvas) throw new Error('page canvas missing')
+            const context = canvas.getContext('2d')
+            if (!context) throw new Error('page context missing')
+            const ratio = canvas.width / 1200
+            const pixel = (point: { x: number; y: number }): number[] =>
+                Array.from(
+                    context.getImageData(
+                        Math.round(point.x * ratio),
+                        Math.round(point.y * ratio),
+                        1,
+                        1,
+                    ).data,
+                )
+            return { inside: pixel(inside), outside: pixel(outside) }
+        },
+        {
+            inside: { x: 100 + insideLocal.x, y: 100 + insideLocal.y },
+            outside: { x: 100 + outsideLocal.x, y: 100 + outsideLocal.y },
+        },
+    )
+    expect(preview.inside[0]).toBeGreaterThan(200)
+    expect(preview.outside.slice(0, 3)).toEqual([255, 255, 255])
+
+    await page.getByRole('button', { name: '取消选择' }).click()
+    await page.waitForTimeout(400)
+    const downloadPromise = page.waitForEvent('download')
+    await page.getByRole('button', { name: '导出 PNG' }).click()
+    const download = await downloadPromise
+    const path = await download.path()
+    if (!path) throw new Error('PNG download has no path')
+    const exported = readFileSync(path).toString('base64')
+    const exportSamples = await page.evaluate(
+        async ({ base64, inside, outside }: { base64: string; inside: { x: number; y: number }; outside: { x: number; y: number } }) => {
+            const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+                const element = new Image()
+                element.onload = () => resolve(element)
+                element.onerror = reject
+                element.src = `data:image/png;base64,${base64}`
+            })
+            const canvas = document.createElement('canvas')
+            canvas.width = image.width
+            canvas.height = image.height
+            const context = canvas.getContext('2d')
+            if (!context) throw new Error('export context missing')
+            context.drawImage(image, 0, 0)
+            const pixel = (point: { x: number; y: number }): number[] =>
+                Array.from(context.getImageData(point.x, point.y, 1, 1).data)
+            return {
+                width: image.width,
+                height: image.height,
+                inside: pixel(inside),
+                outside: pixel(outside),
+            }
+        },
+        {
+            base64: exported,
+            inside: { x: 100 + insideLocal.x, y: 100 + insideLocal.y },
+            outside: { x: 100 + outsideLocal.x, y: 100 + outsideLocal.y },
+        },
+    )
+    expect(exportSamples.width).toBe(1200)
+    expect(exportSamples.height).toBe(1800)
+    expect(exportSamples.inside[0]).toBeGreaterThan(200)
+    expect(exportSamples.outside.slice(0, 3)).toEqual([255, 255, 255])
+}, 60_000)
+
+test('vertex snapping prefers panel edges, page grid and bounds', async () => {
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'networkidle' })
+    const result = await page.evaluate(async () => {
+        const { snapVertexPoint } = await import('/src/lib/vertex-edit.ts')
+        const options = {
+            panel: { x: 100, y: 100, width: 600, height: 500 },
+            page: { width: 1200, height: 1800 },
+            zoom: 1,
+        }
+        return {
+            edge: snapVertexPoint({ x: 2, y: 498 }, options),
+            grid: snapVertexPoint({ x: 203, y: 251 }, options),
+            clamped: snapVertexPoint({ x: -40, y: 900 }, options),
+        }
+    })
+    expect(result.edge).toEqual({ x: 0, y: 500 })
+    expect(result.grid.x).toBe(200)
+    expect(result.clamped).toEqual({ x: 0, y: 500 })
+}, 30_000)
+
+test('vertex editor inserts a midpoint vertex and deletes it again', async () => {
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'networkidle' })
+    const project = await createMangaProject('Vertex add test', vertexTestDocument())
+    await openMangaProject(project.id)
+    await page.getByRole('button', { name: '顶点编辑' }).click()
+    await page.waitForTimeout(300)
+
+    const midpoint = await canvasScreenPoint(1200, 1800, 400, 100)
+    await page.mouse.move(midpoint.x, midpoint.y)
+    await page.mouse.down()
+    await page.mouse.move(midpoint.x, midpoint.y + 40, { steps: 8 })
+    await page.mouse.up()
+    await page.waitForTimeout(500)
+    await page.getByRole('button', { name: '保存' }).click()
+    await page.waitForTimeout(800)
+
+    let saved = await projectDocument('Vertex add test')
+    let points = saved.document.pages[0]?.panels[0]?.points
+    expect(points).toHaveLength(5)
+    const added = points!.find((point) => point.y > 1 && point.y < 499)
+    expect(added).toBeTruthy()
+
+    const target = await canvasScreenPoint(1200, 1800, 100 + added!.x, 100 + added!.y)
+    await page.mouse.click(target.x, target.y)
+    await page.waitForTimeout(300)
+    await page.keyboard.press('Delete')
+    await page.waitForTimeout(400)
+    await page.getByRole('button', { name: '保存' }).click()
+    await page.waitForTimeout(800)
+
+    saved = await projectDocument('Vertex add test')
+    points = saved.document.pages[0]?.panels[0]?.points
+    expect(points).toHaveLength(4)
+}, 60_000)
+
+test('vertex editor keeps at least three vertices', async () => {
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'networkidle' })
+    const project = await createMangaProject(
+        'Vertex guard test',
+        vertexTestDocument([
+            { x: 0, y: 0 },
+            { x: 600, y: 0 },
+            { x: 0, y: 500 },
+        ]),
+    )
+    await openMangaProject(project.id)
+    await page.getByRole('button', { name: '顶点编辑' }).click()
+    await page.waitForTimeout(300)
+
+    const first = await canvasScreenPoint(1200, 1800, 100, 100)
+    await page.mouse.click(first.x, first.y)
+    await page.waitForTimeout(200)
+    await page.keyboard.press('Delete')
+    await page.waitForTimeout(400)
+
+    await page.getByText('至少保留 3 个顶点', { exact: false }).waitFor()
+    const saved = await projectDocument('Vertex guard test')
+    expect(saved.document.pages[0]?.panels).toHaveLength(1)
+    expect(saved.document.pages[0]?.panels[0]?.points).toHaveLength(3)
+}, 40_000)
+
+test('vertex editor Escape restores the outline from before the session', async () => {
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'networkidle' })
+    const project = await createMangaProject('Vertex cancel test', vertexTestDocument())
+    await openMangaProject(project.id)
+    await page.getByRole('button', { name: '顶点编辑' }).click()
+    await page.waitForTimeout(300)
+
+    const start = await canvasScreenPoint(1200, 1800, 100, 100)
+    await page.mouse.move(start.x, start.y)
+    await page.mouse.down()
+    await page.mouse.move(start.x + 60, start.y + 4, { steps: 6 })
+    await page.mouse.up()
+    await page.waitForTimeout(400)
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(400)
+    await page.getByRole('button', { name: '保存' }).click()
+    await page.waitForTimeout(800)
+
+    const saved = await projectDocument('Vertex cancel test')
+    expect(saved.document.pages[0]?.panels[0]?.points).toBeUndefined()
+
+    // Escape while the pointer is still down cancels only the drag; the mode stays open.
+    await page.getByRole('button', { name: '顶点编辑' }).click()
+    await page.waitForTimeout(300)
+    const again = await canvasScreenPoint(1200, 1800, 100, 100)
+    await page.mouse.move(again.x, again.y)
+    await page.mouse.down()
+    await page.mouse.move(again.x + 60, again.y + 4, { steps: 6 })
+    await page.keyboard.press('Escape')
+    await page.mouse.up()
+    await page.waitForTimeout(300)
+    await page.getByRole('button', { name: '完成顶点' }).click()
+    await page.waitForTimeout(300)
+    await page.getByRole('button', { name: '保存' }).click()
+    await page.waitForTimeout(800)
+
+    const afterDragCancel = await projectDocument('Vertex cancel test')
+    expect(afterDragCancel.document.pages[0]?.panels[0]?.points).toBeUndefined()
+}, 60_000)
+
+test('knife geometry splits rectangles and concave outlines and rejects degenerate cuts', async () => {
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'networkidle' })
+    const result = await page.evaluate(async () => {
+        const { clipLineToBounds, splitOutlineByLine } = await import('/src/lib/knife.ts')
+        const area = (points: { x: number; y: number }[]): number => {
+            let sum = 0
+            for (let index = 0; index < points.length; index += 1) {
+                const point = points[index]!
+                const next = points[(index + 1) % points.length]!
+                sum += point.x * next.y - next.x * point.y
+            }
+            return sum / 2
+        }
+        const rectangle = [
+            { x: 0, y: 0 },
+            { x: 600, y: 0 },
+            { x: 600, y: 500 },
+            { x: 0, y: 500 },
+        ]
+        const concave = [
+            { x: 0, y: 0 },
+            { x: 600, y: 0 },
+            { x: 300, y: 200 },
+            { x: 600, y: 400 },
+            { x: 0, y: 400 },
+        ]
+        const uShape = [
+            { x: 0, y: 0 },
+            { x: 600, y: 0 },
+            { x: 600, y: 400 },
+            { x: 450, y: 400 },
+            { x: 450, y: 100 },
+            { x: 150, y: 100 },
+            { x: 150, y: 400 },
+            { x: 0, y: 400 },
+        ]
+        const rectangleSplit = splitOutlineByLine(rectangle, {
+            start: { x: 300, y: -100 },
+            end: { x: 300, y: 600 },
+        })
+        const concaveSplit = splitOutlineByLine(concave, {
+            start: { x: 150, y: -100 },
+            end: { x: 150, y: 500 },
+        })
+        const missed = splitOutlineByLine(rectangle, {
+            start: { x: -100, y: -100 },
+            end: { x: -100, y: 700 },
+        })
+        const throughVertex = splitOutlineByLine(rectangle, {
+            start: { x: 0, y: -100 },
+            end: { x: 0, y: 600 },
+        })
+        const disconnected = splitOutlineByLine(uShape, {
+            start: { x: -10, y: 250 },
+            end: { x: 610, y: 250 },
+        })
+        return {
+            rectangle: rectangleSplit.ok
+                ? {
+                      first: rectangleSplit.first.length,
+                      second: rectangleSplit.second.length,
+                      sum: area(rectangleSplit.first) + area(rectangleSplit.second),
+                      original: area(rectangle),
+                  }
+                : rectangleSplit,
+            concave: concaveSplit.ok
+                ? {
+                      first: concaveSplit.first.length,
+                      second: concaveSplit.second.length,
+                      sum: area(concaveSplit.first) + area(concaveSplit.second),
+                      original: area(concave),
+                  }
+                : concaveSplit,
+            missed,
+            throughVertex,
+            disconnected,
+            preview: clipLineToBounds(
+                { start: { x: 300, y: -100 }, end: { x: 300, y: 600 } },
+                600,
+                500,
+            ),
+        }
+    })
+    expect(result.rectangle).toMatchObject({
+        first: 4,
+        second: 4,
+        original: 300_000,
+    })
+    expect(result.rectangle.sum).toBeCloseTo(300_000, 3)
+    expect(result.concave).toMatchObject({ original: 180_000 })
+    expect(result.concave.sum).toBeCloseTo(180_000, 3)
+    expect(result.missed.ok).toBe(false)
+    expect(result.throughVertex.ok).toBe(false)
+    expect(result.disconnected.ok).toBe(false)
+    expect(result.preview).toEqual({
+        start: { x: 300, y: 0 },
+        end: { x: 300, y: 500 },
+    })
+}, 30_000)
+
+function outlineArea(points: { x: number; y: number }[]): number {
+    let sum = 0
+    for (let index = 0; index < points.length; index += 1) {
+        const point = points[index]!
+        const next = points[(index + 1) % points.length]!
+        sum += point.x * next.y - next.x * point.y
+    }
+    return Math.abs(sum / 2)
+}
+
+test('knife split creates two panels, copies layers and undo restores the source', async () => {
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'networkidle' })
+    const project = await createMangaProject('Knife split test', vertexTestDocument())
+    await openMangaProject(project.id)
+    const before = await projectDocument('Knife split test')
+    const source = before.document.pages[0]!.panels[0]!
+    const sourceId = source.id
+    const sourceLayerId = source.layers[0]!.id
+
+    await page.getByRole('button', { name: '刀具切分' }).click()
+    await page.waitForTimeout(300)
+    const start = await canvasScreenPoint(1200, 1800, 400, 40)
+    const end = await canvasScreenPoint(1200, 1800, 400, 760)
+    await page.mouse.move(start.x, start.y)
+    await page.mouse.down()
+    await page.mouse.move(end.x, end.y, { steps: 8 })
+    await page.mouse.up()
+    await page.waitForTimeout(600)
+    await page.getByRole('button', { name: '保存' }).click()
+    await page.waitForTimeout(800)
+
+    let saved = await projectDocument('Knife split test')
+    let panels = saved.document.pages[0]?.panels ?? []
+    expect(panels).toHaveLength(2)
+    const [left, right] = panels
+    expect(left!.id).not.toBe(sourceId)
+    expect(right!.id).not.toBe(sourceId)
+    expect(left!.id).not.toBe(right!.id)
+    expect(left!.points).toHaveLength(4)
+    expect(right!.points).toHaveLength(4)
+    const leftArea = outlineArea(left!.points!)
+    const rightArea = outlineArea(right!.points!)
+    expect(leftArea).toBeGreaterThan(140_000)
+    expect(rightArea).toBeGreaterThan(140_000)
+    expect(leftArea + rightArea).toBeCloseTo(300_000, 0)
+    expect(left!.layers).toHaveLength(1)
+    expect(right!.layers).toHaveLength(1)
+    expect(left!.layers[0]!.id).not.toBe(sourceLayerId)
+    expect(right!.layers[0]!.id).not.toBe(sourceLayerId)
+    expect(left!.layers[0]!.id).not.toBe(right!.layers[0]!.id)
+    expect(left!.layers[0]!.x).toBeCloseTo(0, 3)
+    expect(right!.layers[0]!.x).toBeCloseTo(-left!.width, 3)
+    expect(left!.x).toBeCloseTo(100, 0)
+    expect(left!.y).toBeCloseTo(100, 0)
+    expect(left!.width).toBeGreaterThan(280)
+    expect(left!.width).toBeLessThan(320)
+    expect(left!.height).toBeCloseTo(500, 0)
+    expect(right!.x).toBeCloseTo(100 + left!.width, 3)
+    expect(right!.x + right!.width).toBeCloseTo(700, 3)
+
+    // One split is one history entry: one undo restores the source panel.
+    await page.keyboard.press('Control+z')
+    await page.waitForTimeout(400)
+    await page.getByRole('button', { name: '保存' }).click()
+    await page.waitForTimeout(800)
+    saved = await projectDocument('Knife split test')
+    expect(saved.document.pages[0]?.panels).toHaveLength(1)
+    expect(saved.document.pages[0]?.panels[0]?.points).toBeUndefined()
+
+    await page.keyboard.press('Control+y')
+    await page.waitForTimeout(400)
+    await page.getByRole('button', { name: '保存' }).click()
+    await page.waitForTimeout(800)
+    saved = await projectDocument('Knife split test')
+    panels = saved.document.pages[0]?.panels ?? []
+    expect(panels).toHaveLength(2)
+
+    await openMangaProject(project.id)
+    const samples = {
+        left: { x: 250, y: 250 },
+        right: { x: 500, y: 250 },
+        outside: { x: 1000, y: 1000 },
+    }
+    const preview = await page.evaluate((points) => {
+        const canvas = document.querySelector<HTMLCanvasElement>('canvas.lower-canvas')
+        if (!canvas) throw new Error('page canvas missing')
+        const context = canvas.getContext('2d')
+        if (!context) throw new Error('page context missing')
+        const ratio = canvas.width / 1200
+        const pixel = (point: { x: number; y: number }): number[] =>
+            Array.from(
+                context.getImageData(
+                    Math.round(point.x * ratio),
+                    Math.round(point.y * ratio),
+                    1,
+                    1,
+                ).data,
+            )
+        return {
+            left: pixel(points.left),
+            right: pixel(points.right),
+            outside: pixel(points.outside),
+        }
+    }, samples)
+    expect(preview.left[0]).toBeGreaterThan(200)
+    expect(preview.right[0]).toBeGreaterThan(200)
+    expect(preview.outside.slice(0, 3)).toEqual([255, 255, 255])
+
+    await page.getByRole('button', { name: '取消选择' }).click()
+    await page.waitForTimeout(400)
+    const downloadPromise = page.waitForEvent('download')
+    await page.getByRole('button', { name: '导出 PNG' }).click()
+    const download = await downloadPromise
+    const path = await download.path()
+    if (!path) throw new Error('PNG download has no path')
+    const exported = readFileSync(path).toString('base64')
+    const exportSamples = await page.evaluate(
+        async ({ base64, points }) => {
+            const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+                const element = new Image()
+                element.onload = () => resolve(element)
+                element.onerror = reject
+                element.src = `data:image/png;base64,${base64}`
+            })
+            const canvas = document.createElement('canvas')
+            canvas.width = image.width
+            canvas.height = image.height
+            const context = canvas.getContext('2d')
+            if (!context) throw new Error('export context missing')
+            context.drawImage(image, 0, 0)
+            const pixel = (point: { x: number; y: number }): number[] =>
+                Array.from(context.getImageData(point.x, point.y, 1, 1).data)
+            return {
+                width: image.width,
+                height: image.height,
+                left: pixel(points.left),
+                right: pixel(points.right),
+                outside: pixel(points.outside),
+            }
+        },
+        { base64: exported, points: samples },
+    )
+    expect(exportSamples.width).toBe(1200)
+    expect(exportSamples.height).toBe(1800)
+    expect(exportSamples.left[0]).toBeGreaterThan(200)
+    expect(exportSamples.right[0]).toBeGreaterThan(200)
+    expect(exportSamples.outside.slice(0, 3)).toEqual([255, 255, 255])
+}, 60_000)
+
+test('knife split handles a concave panel and restores both outputs', async () => {
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'networkidle' })
+    const concave = [
+        { x: 0, y: 0 },
+        { x: 600, y: 0 },
+        { x: 300, y: 200 },
+        { x: 600, y: 400 },
+        { x: 0, y: 400 },
+    ]
+    const project = await createMangaProject(
+        'Knife concave test',
+        vertexTestDocument(concave, { x: 100, y: 100, width: 600, height: 400 }),
+    )
+    await openMangaProject(project.id)
+    await page.getByRole('button', { name: '刀具切分' }).click()
+    await page.waitForTimeout(300)
+    const start = await canvasScreenPoint(1200, 1800, 250, 40)
+    const end = await canvasScreenPoint(1200, 1800, 250, 560)
+    await page.mouse.move(start.x, start.y)
+    await page.mouse.down()
+    await page.mouse.move(end.x, end.y, { steps: 8 })
+    await page.mouse.up()
+    await page.waitForTimeout(600)
+    await page.getByRole('button', { name: '保存' }).click()
+    await page.waitForTimeout(800)
+
+    const saved = await projectDocument('Knife concave test')
+    const panels = saved.document.pages[0]?.panels ?? []
+    expect(panels).toHaveLength(2)
+    for (const panel of panels) {
+        expect(panel.points?.length ?? 0).toBeGreaterThanOrEqual(3)
+    }
+    expect(
+        outlineArea(panels[0]!.points!) + outlineArea(panels[1]!.points!),
+    ).toBeCloseTo(180_000, 0)
+
+    await openMangaProject(project.id)
+    const restored = await projectDocument('Knife concave test')
+    const restoredPanels = restored.document.pages[0]?.panels ?? []
+    expect(restoredPanels).toHaveLength(2)
+    expect(restoredPanels[0]?.points).toEqual(panels[0]?.points)
+    expect(restoredPanels[1]?.points).toEqual(panels[1]?.points)
+}, 60_000)
