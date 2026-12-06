@@ -428,3 +428,17 @@ test('duplicates a page and a panel with fresh ids', async () => {
     const panelIds = duplicated?.panels.map((panel) => panel.id) ?? []
     expect(new Set(panelIds).size).toBe(2)
 }, 30_000)
+
+test('adds a page using the selected size preset', async () => {
+    await page.getByRole('button', { name: 'Manga Studio test' }).first().click()
+    await page.getByLabel('新页面尺寸').selectOption('webtoon')
+    await page.getByRole('button', { name: /添加页面/ }).click()
+    await page.waitForTimeout(400)
+    await page.getByRole('button', { name: '保存' }).click()
+    await page.waitForTimeout(600)
+
+    const project = await projectDocument('Manga Studio test')
+    const last = project.document.pages.at(-1)
+    expect(last?.width).toBe(800)
+    expect(last?.height).toBe(1200)
+}, 30_000)

@@ -19,6 +19,14 @@
 
     const api = createClient()
 
+    const PAGE_PRESETS = {
+        manga: { label: 'Manga 1200×1800', width: 1200, height: 1800 },
+        b5: { label: 'B5 300dpi 2150×3035', width: 2150, height: 3035 },
+        a4: { label: 'A4 300dpi 2480×3508', width: 2480, height: 3508 },
+        webtoon: { label: 'Webtoon 800×1200', width: 800, height: 1200 },
+    } as const
+    type PagePreset = keyof typeof PAGE_PRESETS
+
     let projects = $state<ProjectSummary[]>([])
     let current = $state<ProjectSummary>()
     let manga = $state.raw<MangaDocument>()
@@ -36,6 +44,7 @@
     let pdfDpi = $state(150)
     let pdfBleed = $state(0)
     let pageZoom = $state<'fit' | 'actual'>('fit')
+    let pagePreset = $state<PagePreset>('manga')
     let thumbs = $state<Record<string, string>>({})
     let draggingPageId = $state<string>()
     let pageDropId = $state<string>()
@@ -144,18 +153,19 @@
         return `${prefix}-${crypto.randomUUID()}`
     }
 
-    function defaultPage(): MangaPage {
+    function defaultPage(width = 1200, height = 1800): MangaPage {
+        const panelWidth = Math.min(1040, Math.max(320, width - 160))
         return {
             id: newId('page'),
-            width: 1200,
-            height: 1800,
+            width,
+            height,
             background: '#ffffff',
             panels: [
                 {
                     id: newId('panel'),
                     x: 80,
                     y: 90,
-                    width: 1040,
+                    width: panelWidth,
                     height: 620,
                     imageHash: null,
                     imageX: 0,
@@ -228,9 +238,20 @@
         markPageDirty()
     }
 
+    function updatePageSize(width: number, height: number): void {
+        if (!page) return
+        patchPage(pageIndex, (current) => ({
+            ...current,
+            width: Math.max(320, Math.round(width)),
+            height: Math.max(320, Math.round(height)),
+        }))
+        markPageDirty()
+    }
+
     function addPage(): void {
         if (!manga) return
-        const next = defaultPage()
+        const preset = PAGE_PRESETS[pagePreset]
+        const next = defaultPage(preset.width, preset.height)
         manga = { ...manga, pages: [...manga.pages, next] }
         markPageDirty()
         pageIndex = manga.pages.length - 1
@@ -691,10 +712,39 @@
                             </span>
                         </button>
                     {/each}
+                    <select
+                        class="w-full rounded-md border border-[#e2e2e8] bg-white px-2 py-1.5 text-xs"
+                        bind:value={pagePreset}
+                        aria-label="新页面尺寸"
+                    >
+                        {#each Object.entries(PAGE_PRESETS) as [key, preset] (key)}
+                            <option value={key}>{preset.label}</option>
+                        {/each}
+                    </select>
                     <button
                         class="w-full rounded-md border border-dashed border-[#d8d8e2] px-2 py-1.5 text-xs text-[#6b6375]"
                         onclick={addPage}
                     >+ 添加页面</button>
+                    {#if page}
+                        <div class="grid grid-cols-2 gap-1 pt-1">
+                            <label class="text-[10px] text-[#6b6375]">宽
+                                <input
+                                    class="w-full rounded border border-[#e2e2e8] bg-white px-1 py-0.5 text-xs"
+                                    type="number"
+                                    value={page.width}
+                                    onchange={(event) => updatePageSize(Number((event.target as HTMLInputElement).value), page?.height ?? 1800)}
+                                />
+                            </label>
+                            <label class="text-[10px] text-[#6b6375]">高
+                                <input
+                                    class="w-full rounded border border-[#e2e2e8] bg-white px-1 py-0.5 text-xs"
+                                    type="number"
+                                    value={page.height}
+                                    onchange={(event) => updatePageSize(page?.width ?? 1200, Number((event.target as HTMLInputElement).value))}
+                                />
+                            </label>
+                        </div>
+                    {/if}
                 </div>
             {/if}
         </div>
