@@ -127,7 +127,8 @@ Krita-like, but M2-small:
 - size, color, opacity, hardness (soft shadow edge);
 - one-click tone dots and speed-line raster layers;
 - reference layers (upload, opacity, shown in the editor, excluded from export/model input);
-- layer groups (visibility/opacity inherited) and optional image masks for paint/model/reference layers;
+- layer groups (visibility/opacity inherited; a group moves with all descendants) and optional image
+  masks for paint/model/reference layers (add, replace or remove);
 - pan/zoom;
 - undo/redo;
 - mask mode (for model repaint).

@@ -164,7 +164,8 @@ asset-URL/direct-heavy-fetch are follow-ups. These are cleanup items, not blocke
 - [x] M3B first slice: current-page PNG, multi-page CBZ (`ComicInfo.xml` + page PNGs), and PDF with
       configurable 72/150/300 DPI + bleed, verified in the browser smoke test.
 - [x] M3 first paint slice: raster brush opacity/hardness, layer blend modes, tone/speed-line
-      layers, reference layers, collapsible tree groups with cycle guard, and image masks. Remaining M3:
+      layers, reference layers, collapsible tree groups with cycle guard/block moves, and removable image
+      masks. Remaining M3:
       richer brushes/effects, text masks/group blend compositing, PWA/offline.
 - [x] `project_links` API + both UIs: a Manga project links Atlas experiments; Manga opens Atlas;
       Atlas shows “Used in” and opens Manga; Manga Styles searches Atlas annotations.

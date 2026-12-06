@@ -761,15 +761,56 @@
         void renderLayers()
     }
 
+    function treeOrderedLayers(): MangaPanelLayer[] {
+        const ordered: MangaPanelLayer[] = []
+        const seen = new Set<string>()
+        const visit = (parentId: string | null | undefined): void => {
+            for (const layer of layers) {
+                if ((layer.groupId ?? null) !== (parentId ?? null) || seen.has(layer.id)) continue
+                seen.add(layer.id)
+                ordered.push(layer)
+                if (layer.kind === 'group') visit(layer.id)
+            }
+        }
+        visit(null)
+        for (const layer of layers) if (!seen.has(layer.id)) ordered.push(layer)
+        return ordered
+    }
+
+    function blockIds(ordered: MangaPanelLayer[], layer: MangaPanelLayer): string[] {
+        if (layer.kind !== 'group') return [layer.id]
+        const ids = [layer.id]
+        const visit = (groupId: string): void => {
+            for (const child of ordered) {
+                if (child.groupId === groupId && !ids.includes(child.id)) {
+                    ids.push(child.id)
+                    if (child.kind === 'group') visit(child.id)
+                }
+            }
+        }
+        visit(layer.id)
+        return ids
+    }
+
     function moveLayer(id: string, delta: number): void {
-        const index = layers.findIndex((layer) => layer.id === id)
-        const next = index + delta
-        if (index < 0 || next < 0 || next >= layers.length) return
-        const copy = [...layers]
-        const [entry] = copy.splice(index, 1)
-        if (!entry) return
-        copy.splice(next, 0, entry)
-        layers = copy
+        const ordered = treeOrderedLayers()
+        const layer = ordered.find((entry) => entry.id === id)
+        if (!layer) return
+        const parent = layer.groupId ?? null
+        const siblings = ordered.filter((entry) => (entry.groupId ?? null) === parent)
+        const index = siblings.findIndex((entry) => entry.id === id)
+        const target = siblings[index + delta]
+        if (!target) return
+
+        const moving = new Set(blockIds(ordered, layer))
+        const targetIds = new Set(blockIds(ordered, target))
+        const remaining = ordered.filter((entry) => !moving.has(entry.id))
+        const targetIndex = remaining.findIndex((entry) => targetIds.has(entry.id))
+        if (targetIndex < 0) return
+        const insertAt = delta > 0 ? targetIndex + targetIds.size : targetIndex
+        const block = ordered.filter((entry) => moving.has(entry.id))
+        remaining.splice(insertAt, 0, ...block)
+        layers = remaining
         remember()
         markDirty()
         void renderLayers()
@@ -1357,9 +1398,14 @@
                             </label>
                         {/if}
                         {#if activeLayer.kind === 'paint' || activeLayer.kind === 'model' || activeLayer.kind === 'reference'}
-                            <button class="mini mb-2" onclick={() => maskInput?.click()}>
-                                {activeLayer.maskHash ? '替换遮罩' : '添加遮罩'}
-                            </button>
+                            <div class="mb-2 flex gap-1">
+                                <button class="mini" onclick={() => maskInput?.click()}>
+                                    {activeLayer.maskHash ? '替换遮罩' : '添加遮罩'}
+                                </button>
+                                {#if activeLayer.maskHash}
+                                    <button class="mini" onclick={() => patchActive({ maskHash: null })}>移除遮罩</button>
+                                {/if}
+                            </div>
                         {/if}
                         {#if activeLayer.kind === 'text' || activeLayer.kind === 'bubble'}
                             <label class="field">
