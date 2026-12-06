@@ -5,6 +5,7 @@ import {
     type MangaPanel,
     type MangaPanelLayer,
 } from '@sdtoolbox/shared'
+import { wrapTextLines } from './text-layout'
 
 export interface RenderPanelOptions {
     assetUrl: (hash: string) => string
@@ -246,66 +247,70 @@ export function drawLayerText(
     if (text.length === 0) return
     const size = layer.fontSize ?? 32
     const padding = 12
-    context.fillStyle = layer.color ?? '#111111'
-    context.font = `${layer.fontWeight ?? 400} ${size}px ${layer.fontFamily ?? 'sans-serif'}`
-    context.textBaseline = 'top'
-    if (layer.writingMode === 'vertical') {
-        const glyphs = [...text.replaceAll('\n', '')]
+    context.save()
+    try {
+        context.fillStyle = layer.color ?? '#111111'
+        context.font = `${layer.fontWeight ?? 400} ${size}px ${layer.fontFamily ?? 'sans-serif'}`
+        context.textBaseline = 'top'
+        const spacingContext = context as CanvasRenderingContext2D & {
+            letterSpacing?: string
+        }
+        if (layer.writingMode === 'vertical') {
+            const glyphs = [...text.replaceAll('\n', '')]
+            const lineHeight = size * (layer.lineHeight ?? 1.2)
+            const perColumn = Math.max(1, Math.floor((layer.height - padding * 2) / lineHeight))
+            const columns = Math.max(1, Math.ceil(glyphs.length / perColumn))
+            const columnWidth = size * 1.15
+            context.textAlign = 'center'
+            glyphs.forEach((glyph, index) => {
+                const column = Math.floor(index / perColumn)
+                const row = index % perColumn
+                const cx =
+                    x +
+                    layer.width / 2 +
+                    ((columns - 1) / 2) * columnWidth -
+                    column * columnWidth
+                const cy = y + padding + row * lineHeight
+                if ((layer.strokeWidth ?? 0) > 0) {
+                    context.strokeStyle = layer.strokeColor ?? '#111111'
+                    context.lineWidth = layer.strokeWidth ?? 0
+                    context.strokeText(glyph, cx, cy)
+                }
+                context.fillText(glyph, cx, cy)
+            })
+            return
+        }
+        context.textAlign = layer.align ?? 'left'
+        const maxWidth = Math.max(1, layer.width - padding * 2)
+        const letterSpacing = layer.letterSpacing ?? 0
+        // Measure without the browser's letter-spacing so the helper can account for it itself.
+        spacingContext.letterSpacing = '0px'
+        const lines = wrapTextLines(text, {
+            maxWidth,
+            letterSpacing,
+            measure: (value) => context.measureText(value).width,
+        })
+        spacingContext.letterSpacing = `${letterSpacing}px`
+        const alignX =
+            layer.align === 'center'
+                ? x + layer.width / 2
+                : layer.align === 'right'
+                  ? x + layer.width - padding
+                  : x + padding
         const lineHeight = size * (layer.lineHeight ?? 1.2)
-        const perColumn = Math.max(1, Math.floor((layer.height - padding * 2) / lineHeight))
-        const columns = Math.max(1, Math.ceil(glyphs.length / perColumn))
-        const columnWidth = size * 1.15
-        context.textAlign = 'center'
-        glyphs.forEach((glyph, index) => {
-            const column = Math.floor(index / perColumn)
-            const row = index % perColumn
-            const cx =
-                x +
-                layer.width / 2 +
-                ((columns - 1) / 2) * columnWidth -
-                column * columnWidth
-            const cy = y + padding + row * lineHeight
+        lines.forEach((line, index) => {
+            const lineY = y + padding + index * lineHeight
             if ((layer.strokeWidth ?? 0) > 0) {
                 context.strokeStyle = layer.strokeColor ?? '#111111'
                 context.lineWidth = layer.strokeWidth ?? 0
-                context.strokeText(glyph, cx, cy)
+                context.strokeText(line, alignX, lineY)
             }
-            context.fillText(glyph, cx, cy)
+            context.fillText(line, alignX, lineY)
         })
-        return
+    } finally {
+        ;(context as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = '0px'
+        context.restore()
     }
-    context.textAlign = layer.align ?? 'left'
-    const maxWidth = Math.max(1, layer.width - padding * 2)
-    const lines: string[] = []
-    for (const paragraph of text.split('\n')) {
-        let line = ''
-        for (const character of paragraph) {
-            const candidate = line + character
-            if (line.length > 0 && context.measureText(candidate).width > maxWidth) {
-                lines.push(line)
-                line = character
-            } else {
-                line = candidate
-            }
-        }
-        lines.push(line)
-    }
-    const alignX =
-        layer.align === 'center'
-            ? x + layer.width / 2
-            : layer.align === 'right'
-              ? x + layer.width - padding
-              : x + padding
-    const lineHeight = size * (layer.lineHeight ?? 1.2)
-    lines.forEach((line, index) => {
-        const lineY = y + padding + index * lineHeight
-        if ((layer.strokeWidth ?? 0) > 0) {
-            context.strokeStyle = layer.strokeColor ?? '#111111'
-            context.lineWidth = layer.strokeWidth ?? 0
-            context.strokeText(line, alignX, lineY)
-        }
-        context.fillText(line, alignX, lineY)
-    })
 }
 
 export function drawBubble(

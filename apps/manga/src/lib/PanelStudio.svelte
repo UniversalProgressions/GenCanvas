@@ -521,17 +521,23 @@
         }
     }
 
+    /** Fabric measures charSpacing in 1/1000 em; the document stores panel pixels. */
+    function fabricCharSpacing(layer: MangaPanelLayer, fontSize: number): number {
+        return fontSize > 0 ? ((layer.letterSpacing ?? 0) / fontSize) * 1000 : 0
+    }
+
     function activeLayerStyle(layer: MangaPanelLayer): Record<string, unknown> {
         if (layer.kind === 'text') {
+            const fontSize = layer.fontSize ?? 32
             return {
                 left: layer.x,
                 top: layer.y,
                 width: layer.width,
                 fontFamily: layer.fontFamily ?? 'sans-serif',
-                fontSize: layer.fontSize ?? 32,
+                fontSize,
                 fontWeight: layer.fontWeight ?? 400,
                 lineHeight: layer.lineHeight ?? 1.2,
-                charSpacing: layer.letterSpacing ?? 0,
+                charSpacing: fabricCharSpacing(layer, fontSize),
                 fill: layer.color ?? '#111111',
                 ...((layer.strokeWidth ?? 0) > 0
                     ? { stroke: layer.strokeColor ?? '#111111', strokeWidth: layer.strokeWidth as number }
@@ -833,6 +839,7 @@
                     fontWeight: layer.fontWeight ?? 400,
                     fontSize: layer.fontSize ?? 28,
                     lineHeight: layer.lineHeight ?? 1.2,
+                    charSpacing: fabricCharSpacing(layer, layer.fontSize ?? 28),
                     fill: layer.color ?? '#111111',
                     textAlign: 'center',
                     originX: 'left',

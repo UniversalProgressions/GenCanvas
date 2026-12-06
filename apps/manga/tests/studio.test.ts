@@ -1635,3 +1635,25 @@ test('autosave skips no-op changes, saves real edits and pauses on conflict', as
         await clockPage.close()
     }
 }, 60_000)
+
+test('CJK-aware text layout keeps words, kinsoku punctuation and letter spacing', async () => {
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'networkidle' })
+    const result = await page.evaluate(async () => {
+        const { wrapTextLines } = await import('/src/lib/text-layout.ts')
+        const measure = (value: string): number => [...value].length * 10
+        return {
+            latin: wrapTextLines('hello world again', { maxWidth: 110, measure }),
+            cjk: wrapTextLines('你好。世界', { maxWidth: 20, measure }),
+            opening: wrapTextLines('（你', { maxWidth: 10, measure }),
+            spacing: wrapTextLines('abcd', { maxWidth: 45, measure, letterSpacing: 5 }),
+            newlines: wrapTextLines('one\n\ntwo', { maxWidth: 100, measure }),
+            long: wrapTextLines('abcdefgh', { maxWidth: 25, measure }),
+        }
+    })
+    expect(result.latin).toEqual(['hello world', 'again'])
+    expect(result.cjk).toEqual(['你好。', '世界'])
+    expect(result.opening.every((line) => !line.endsWith('（'))).toBe(true)
+    expect(result.spacing).toEqual(['abc', 'd'])
+    expect(result.newlines).toEqual(['one', '', 'two'])
+    expect(result.long).toEqual(['ab', 'cd', 'ef', 'gh'])
+}, 30_000)
