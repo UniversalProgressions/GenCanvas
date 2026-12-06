@@ -23,6 +23,12 @@
         type MangaLayerKind,
     } from '@sdtoolbox/shared'
     import { imageFilterCss, renderPanelToCanvas, verticalText } from './render-panel'
+    import {
+        deleteStudioDraft,
+        loadStudioDraft,
+        saveStudioDraft,
+        type StudioDraft,
+    } from './studio-draft'
 
     let {
         projectId,
@@ -174,6 +180,8 @@
     let layerListEl = $state<HTMLDivElement>()
     let groupPreview = $state(false)
     let previewUrl = $state<string>()
+    let draftAvailable = $state<StudioDraft>()
+    let studioDraftTimer: ReturnType<typeof setTimeout> | undefined
     const groups = $derived(layers.filter((layer) => layer.kind === 'group'))
     const displayLayers = $derived.by(() => {
         const visiting = new Set<string>()
@@ -277,6 +285,7 @@
             strokeRedo = []
             dirtyPaint.add(id)
             dirty = true
+            scheduleStudioDraft()
         })
         fabric = instance
         activeLayerId = layers.at(-1)?.id
@@ -284,7 +293,9 @@
         historyIndex = 0
         void loadBase()
         void renderLayers()
+        void checkStudioDraft()
         return () => {
+            if (studioDraftTimer) clearTimeout(studioDraftTimer)
             instance.dispose()
         }
     })
@@ -845,8 +856,82 @@
         fabric.requestRenderAll()
     }
 
+    async function checkStudioDraft(): Promise<void> {
+        const draft = await loadStudioDraft(projectId, panel.id)
+        if (draft) draftAvailable = draft
+    }
+
+    function scheduleStudioDraft(): void {
+        if (!dirty) return
+        if (studioDraftTimer) clearTimeout(studioDraftTimer)
+        studioDraftTimer = setTimeout(() => {
+            studioDraftTimer = undefined
+            void persistStudioDraft()
+        }, 700)
+    }
+
+    function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob | undefined> {
+        return new Promise((resolve) => {
+            canvas.toBlob((blob) => resolve(blob ?? undefined), 'image/png')
+        })
+    }
+
+    async function persistStudioDraft(): Promise<void> {
+        if (!dirty) return
+        try {
+            const paints: Record<string, Blob> = {}
+            for (const [id, canvas] of paintCanvases) {
+                const blob = await canvasToBlob(canvas)
+                if (blob) paints[id] = blob
+            }
+            const cloned = JSON.parse(JSON.stringify(layers)) as MangaPanelLayer[]
+            await saveStudioDraft({
+                id: `${projectId}:${panel.id}`,
+                projectId,
+                panelId: panel.id,
+                savedAt: new Date().toISOString(),
+                layers: cloned,
+                paints,
+            })
+        } catch {
+            // Autosave is best-effort; the page draft and server save still apply.
+        }
+    }
+
+    async function restoreStudioDraft(): Promise<void> {
+        const draft = draftAvailable
+        if (!draft) return
+        draftAvailable = undefined
+        for (const [id, blob] of Object.entries(draft.paints)) {
+            const url = URL.createObjectURL(blob)
+            try {
+                const image = await loadCanvasImage(url)
+                const canvas = document.createElement('canvas')
+                canvas.width = Math.round(panel.width)
+                canvas.height = Math.round(panel.height)
+                canvas.getContext('2d')?.drawImage(image, 0, 0, canvas.width, canvas.height)
+                paintCanvases.set(id, canvas)
+                dirtyPaint.add(id)
+            } finally {
+                URL.revokeObjectURL(url)
+            }
+        }
+        layers = draft.layers
+        activeLayerId = layers.at(-1)?.id
+        dirty = true
+        remember()
+        scheduleStudioDraft()
+        await renderLayers()
+    }
+
+    async function discardStudioDraft(): Promise<void> {
+        draftAvailable = undefined
+        await deleteStudioDraft(projectId, panel.id)
+    }
+
     function markDirty(): void {
         dirty = true
+        scheduleStudioDraft()
     }
 
     function selectLayer(id: string): void {
@@ -1490,6 +1575,8 @@
             strokeRedo = []
             remember()
             dirty = false
+            if (studioDraftTimer) clearTimeout(studioDraftTimer)
+            await deleteStudioDraft(projectId, panel.id)
             if (closeAfter) onclose()
             else {
                 await renderLayers()
@@ -1503,6 +1590,7 @@
     }
 
     function requestClose(): void {
+        if (dirty) void persistStudioDraft()
         if (!dirty) {
             onclose()
             return
@@ -1557,6 +1645,16 @@
             <button class="toolbar" onclick={() => apply(false)} disabled={busy || modelBusy}>应用</button>
             <button class="toolbar" onclick={requestClose} disabled={busy}>关闭</button>
         </header>
+
+        {#if draftAvailable}
+            <div class="flex flex-wrap items-center gap-2 border-b border-amber-400/30 bg-amber-950/30 px-3 py-2 text-xs text-amber-100">
+                <span class="mr-auto">
+                    发现未应用的 Panel Studio 编辑 · {new Date(draftAvailable.savedAt).toLocaleString()}
+                </span>
+                <button class="toolbar" onclick={() => void restoreStudioDraft()}>恢复编辑</button>
+                <button class="toolbar" onclick={() => void discardStudioDraft()}>丢弃草稿</button>
+            </div>
+        {/if}
 
         {#if error}
             <div class="border-b border-red-400/30 bg-red-950/40 px-3 py-2 text-xs text-red-200">
@@ -2221,6 +2319,7 @@
                     class="toolbar danger"
                     onclick={() => {
                         dirty = false
+                        void deleteStudioDraft(projectId, panel.id)
                         onclose()
                     }}
                     disabled={busy}

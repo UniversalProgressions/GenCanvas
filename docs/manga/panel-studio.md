@@ -149,6 +149,9 @@ edited through the layer panel, not painted by hand.
 
 ## 5. Dirty state and exit
 
+Unapplied Studio edits also autosave to IndexedDB (layers plus unsaved paint PNG blobs). Reopening the
+same panel offers 恢复编辑 / 丢弃草稿. Applying or choosing 不保存退出 deletes the Studio draft.
+
 The Studio keeps a working copy. Page and server are not mutated on every stroke.
 
 - Any layer/brush/text/style change marks the Studio dirty.

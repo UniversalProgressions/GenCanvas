@@ -536,3 +536,33 @@ test('undoes a page edit from the page history', async () => {
     const after = await projectDocument('Manga Studio test')
     expect(after.document.pages[0]?.panels.length).toBe(count)
 }, 30_000)
+
+test('restores an unapplied Panel Studio draft', async () => {
+    await page.getByRole('button', { name: 'Manga Studio test' }).first().click()
+    await page.getByRole('button', { name: '适应' }).click()
+    await page.waitForTimeout(300)
+    await openStudio()
+    await page.getByRole('button', { name: '+ 字' }).click()
+    await page.locator('textarea').first().fill('studio draft recovery')
+    await page.waitForTimeout(1_200)
+
+    await page.reload({ waitUntil: 'networkidle' })
+    await page.getByRole('button', { name: 'Manga Studio test' }).first().click()
+    await page.getByRole('button', { name: '适应' }).click()
+    await page.waitForTimeout(400)
+    await openStudio()
+    await page.getByText('发现未应用的 Panel Studio 编辑').waitFor()
+    await page.getByRole('button', { name: '恢复编辑' }).click()
+    await page.waitForTimeout(400)
+    await page.getByRole('button', { name: '应用' }).click()
+    await page.waitForTimeout(800)
+    await page.getByRole('button', { name: '关闭' }).click()
+    await page.waitForTimeout(400)
+
+    const project = await projectDocument('Manga Studio test')
+    expect(
+        project.document.pages[0]?.panels[0]?.layers?.some(
+            (layer) => layer.kind === 'text' && layer.text?.includes('studio draft recovery'),
+        ),
+    ).toBe(true)
+}, 40_000)
