@@ -123,6 +123,48 @@ If the server runs in a container, `backups/` is a host bind mount, not a contai
 The directory is gitignored and sits outside `data/`. If the host uses a single disk, a disk failure still takes the
 database and the snapshots together; an optional external copy is §6.
 
+## 3.1 External backup runbook
+
+Project snapshots protect against a bad save; they are not an external copy. Run the external
+backup script periodically, ideally after a meaningful editing session:
+
+```bash
+bun run backup:external --to /mnt/d/sdtoolbox-backups
+```
+
+It creates:
+
+```text
+/mnt/d/sdtoolbox-backups/sdtoolbox-<timestamp>/
+├── sdtoolbox.sqlite     # VACUUM INTO copy; WAL included
+├── assets/              # content-addressed image bytes
+├── projects/            # project JSON snapshots
+└── manifest.json        # sizes and DB SHA-256
+```
+
+The script verifies the copy by default (`project:verify --hash`, using the copied DB/assets/projects).
+Use `--no-verify` only when debugging.
+
+Full restore from an external copy:
+
+1. stop the server;
+2. copy `sdtoolbox.sqlite` to `data/sdtoolbox.sqlite`;
+3. copy `assets/` to `data/assets`;
+4. copy `projects/` to `backups/projects`;
+5. run `bun run project:verify --dir <copy>/projects --assets <copy>/assets --hash`;
+6. restart the server and open a project.
+
+Partial restore from the external snapshots:
+
+```bash
+DATABASE_PATH="$PWD/data/restore.sqlite" bun run db:migrate
+DATABASE_PATH="$PWD/data/restore.sqlite" ASSET_DIR="$PWD/external/assets"   bun run project:restore --dir "$PWD/external/projects" --force
+```
+
+The recovery drill is not a Windows scheduled task: run it manually, or copy it to the external
+disk with the user's normal backup tool. Do not point `--to` inside `data/` or `backups/`; the script
+refuses that to avoid recursive copies.
+
 ## 4. Restore
 
 The first restore path is a CLI, because it must work when the app or a project page cannot.
