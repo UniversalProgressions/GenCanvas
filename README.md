@@ -62,7 +62,8 @@ owns the SQLite file and assembles `.atlas.json`; there is no document JSON colu
     Forge Classic `/sdapi/v1/img2img`; the result becomes a new model layer.
 - Export: current page PNG or all pages as CBZ (`ComicInfo.xml` + page PNGs).
 - Cross-tool: link Atlas projects from a Manga project; the Styles panel searches Atlas annotations.
-  `VITE_ATLAS_URL` points at the Atlas dev origin (default `http://127.0.0.1:5173`).
+  `VITE_ATLAS_URL` points at the Atlas dev origin (default `http://127.0.0.1:5173`); Atlas shows
+  “Used in” backlinks and opens the Manga project.
 - Forge Classic is vendored at `repos/sd-webui-forge-classic` for reference. The bridge never calls
   Forge from the browser; credentials stay in the server environment.
 

@@ -16,6 +16,7 @@ import {
   type AnnotationSummary,
   type CollectionSummary,
   type ProjectKind,
+  type ProjectBacklink,
   type ProjectLinkSummary,
   type ProjectSummary,
   type StyleAnnotation,
@@ -1661,6 +1662,23 @@ export function replaceProjectLinks(
     }
   })
   return restored
+}
+
+export function listProjectBacklinks(projectId: string): ProjectBacklink[] {
+  getProjectRow(projectId)
+  return db
+    .select({
+      sourceProjectId: schema.projectLinks.sourceId,
+      label: schema.projectLinks.label,
+      name: schema.projects.name,
+      kind: schema.projects.kind,
+      revision: schema.projects.revision,
+    })
+    .from(schema.projectLinks)
+    .innerJoin(schema.projects, eq(schema.projects.id, schema.projectLinks.sourceId))
+    .where(eq(schema.projectLinks.targetId, projectId))
+    .orderBy(asc(schema.projects.name))
+    .all() as ProjectBacklink[]
 }
 
 export function listProjectLinks(projectId: string): ProjectLinkSummary[] {

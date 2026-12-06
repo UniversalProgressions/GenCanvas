@@ -10,6 +10,7 @@ import type {
   MangaProjectResponse,
   PanelPaintInput,
   PanelPaintResponse,
+  ProjectBacklink,
   ProjectLinkSummary,
   ProjectKind,
   ProjectSummary,
@@ -55,6 +56,7 @@ export interface ApiClient {
   ): Promise<ProjectSummary>
   deleteProject(id: string): Promise<{ ok: boolean }>
   getProjectLinks(id: string): Promise<ProjectLinkSummary[]>
+  getProjectBacklinks(id: string): Promise<ProjectBacklink[]>
   saveProjectLinks(
     id: string,
     links: { targetProjectId: string; label?: string }[],
@@ -169,6 +171,12 @@ export function createClient(baseUrl = ''): ApiClient {
       const { data, error, status } = await api.api.projects({ id }).links.get()
       if (error) fail(status, error)
       return data as ProjectLinkSummary[]
+    },
+
+    async getProjectBacklinks(id) {
+      const { data, error, status } = await api.api.projects({ id }).backlinks.get()
+      if (error) fail(status, error)
+      return data as ProjectBacklink[]
     },
 
     async saveProjectLinks(id, links) {

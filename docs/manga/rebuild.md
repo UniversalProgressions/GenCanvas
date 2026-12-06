@@ -151,4 +151,5 @@ client, not a Manga zip.
 - **Export:** current-page PNG + all-pages CBZ (`ComicInfo.xml` and page PNGs) are in place;
   PDF, per-page DPI and bleed remain.
 - **Links to Atlas:** Manga project-link API/UI and a Styles panel are in place; clicking a link or
-  result opens the Atlas app with `?project=…&node=…`. Atlas-side “used in” is still to do.
+  result opens the Atlas app with `?project=…&node=…`; Atlas shows “Used in” and opens the Manga
+  project via `?project=…`.

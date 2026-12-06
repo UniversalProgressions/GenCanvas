@@ -11,8 +11,8 @@ One Bun + Elysia process for SD Toolbox.
   project/collection-scoped Styles counts.
 - **Vocabulary import** (`src/import`): merged Danbooru+e621 CSV, source/category, aliases,
   provenance. `bun run vocab:import --file …`.
-- **Project links** (`src/platform`): `GET/PUT /api/projects/:id/links`; Manga sources can link
-  Atlas targets.
+- **Project links** (`src/platform`): `GET/PUT /api/projects/:id/links` and
+  `GET /api/projects/:id/backlinks`; Manga sources can link Atlas targets.
 - **Manga plugin** (`src/manga`): Manga document open/save with revision, panel-layer storage and
   the Forge Classic img2img proxy; no annotations. Forge config is `FORGE_API_URL`,
   `FORGE_API_AUTH` and `FORGE_TIMEOUT_MS`.

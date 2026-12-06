@@ -341,6 +341,8 @@ describe('platform + atlas', () => {
     expect(((await linked.json()) as { name: string }[])[0]?.name).toBe('Oil study')
     const links = await call(`/api/projects/${project.id}/links`)
     expect(((await links.json()) as { label: string }[])[0]?.label).toBe('Style source')
+    const backlinks = await call(`/api/projects/${projectId}/backlinks`)
+    expect(((await backlinks.json()) as { name: string }[])[0]?.name).toBe('Manga smoke')
 
     const document: MangaDocument = {
       format: 'sdtoolbox-manga',

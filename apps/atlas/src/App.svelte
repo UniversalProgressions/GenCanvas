@@ -3,6 +3,7 @@
     import type {
         AnnotationSummary,
         AtlasProjectRecord,
+        ProjectBacklink,
         ProjectSummary,
         SkippedFile,
     } from '@sdtoolbox/shared'
@@ -42,6 +43,7 @@
     let busy = $state<'open' | 'save'>()
     let notice = $state<{ kind: 'error' | 'ok'; text: string }>()
     let annotations = $state.raw<Record<string, AnnotationSummary>>({})
+    let backlinks = $state<ProjectBacklink[]>([])
     let annotationOpen = $state(false)
     let styles = $state(false)
     let importing = $state(false)
@@ -82,7 +84,11 @@
         busy = 'open'
         notice = undefined
         try {
-            const opened = await openAtlasProject(api, project.id)
+            const [opened, incoming] = await Promise.all([
+                openAtlasProject(api, project.id),
+                api.getProjectBacklinks(project.id),
+            ])
+            backlinks = incoming
             releaseBatches(nodes.map((node) => node.data.batch))
             current = project
             record = opened.record
@@ -106,6 +112,13 @@
         } finally {
             busy = undefined
         }
+    }
+
+    function openManga(projectId: string): void {
+        const base =
+            (import.meta.env.VITE_MANGA_URL as string | undefined) ??
+            `${location.protocol}//${location.hostname}:5174`
+        window.open(`${base}/?project=${encodeURIComponent(projectId)}`, '_blank')
     }
 
     async function newProject(): Promise<void> {
@@ -277,6 +290,14 @@
             <div class="project-title">
                 <span>{current.name}</span>
                 <span class="revision">r{revision}</span>
+                {#if backlinks.length > 0}
+                    <span class="used-in">Used in</span>
+                    {#each backlinks as link (link.sourceProjectId)}
+                        <button class="backlink" onclick={() => openManga(link.sourceProjectId)}>
+                            {link.name}
+                        </button>
+                    {/each}
+                {/if}
             </div>
         {:else}
             <div class="project-title dim">未打开项目 / No project open</div>
@@ -458,6 +479,22 @@
     .brand .sub {
         color: var(--text-dim);
         font-size: 12px;
+    }
+
+    .used-in {
+        color: var(--text-dim);
+        font-size: 10px;
+        margin-left: 8px;
+    }
+
+    .backlink {
+        border: 1px solid var(--border);
+        border-radius: 5px;
+        background: var(--surface-2);
+        color: var(--text);
+        padding: 2px 6px;
+        font-size: 10px;
+        cursor: pointer;
     }
 
     .project-title {

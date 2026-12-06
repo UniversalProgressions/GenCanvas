@@ -63,6 +63,15 @@
     async function load(): Promise<void> {
         try {
             projects = await api.listProjects('manga')
+            const requested = new URLSearchParams(window.location.search).get('project')
+            if (requested) {
+                let target = projects.find((project) => project.id === requested)
+                if (!target) {
+                    target = await api.getProject(requested)
+                    projects = [...projects, target]
+                }
+                await openProject(target)
+            }
         } catch (cause) {
             error = message(cause)
         }

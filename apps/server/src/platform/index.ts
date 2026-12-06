@@ -10,6 +10,7 @@ import {
   getProjectSummary,
   linkProjectAsset,
   listCollections,
+  listProjectBacklinks,
   listProjectLinks,
   listProjects,
   searchStyles,
@@ -114,6 +115,7 @@ export const platform = new Elysia({ name: 'platform' })
     },
   )
   .get('/projects/:id/links', ({ params }) => listProjectLinks(params.id))
+  .get('/projects/:id/backlinks', ({ params }) => listProjectBacklinks(params.id))
   .put(
     '/projects/:id/links',
     ({ body, params }) => {
