@@ -12,6 +12,7 @@ import {
   type AtlasProjectRecord,
   type AnnotationSubject,
   type MangaDocument,
+  type MangaPanel,
   type MangaPanelLayer,
   type AnnotationSummary,
   type CollectionSummary,
@@ -865,6 +866,7 @@ export function getMangaDocument(projectId: string): {
         imageCropY: panel.imageCropY,
         imageCropWidth: panel.imageCropWidth,
         imageCropHeight: panel.imageCropHeight,
+        imageFilter: panel.imageFilter as MangaPanel['imageFilter'],
         layers: layersByPanel.get(panel.id) ?? [],
       })),
     })),
@@ -967,6 +969,7 @@ export function saveMangaDocument(
             imageCropY: panel.imageCropY ?? 0,
             imageCropWidth: panel.imageCropWidth ?? 1,
             imageCropHeight: panel.imageCropHeight ?? 1,
+            imageFilter: panel.imageFilter ?? 'none',
             createdAt: timestamp,
             updatedAt: timestamp,
           })

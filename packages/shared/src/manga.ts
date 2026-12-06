@@ -27,6 +27,17 @@ export const MANGA_BUBBLE_STYLES = [
 ] as const
 export type MangaBubbleStyle = (typeof MANGA_BUBBLE_STYLES)[number]
 
+export const MANGA_IMAGE_FILTERS = [
+  'none',
+  'mono',
+  'mono-soft',
+  'mono-hard',
+  'ink',
+  'noir',
+  'sepia',
+] as const
+export type MangaImageFilter = (typeof MANGA_IMAGE_FILTERS)[number]
+
 /** One layer inside a panel, above its implicit base image. */
 export interface MangaPanelLayer {
   id: string
@@ -94,6 +105,8 @@ export interface MangaPanel {
   imageCropY?: number | undefined
   imageCropWidth?: number | undefined
   imageCropHeight?: number | undefined
+  /** Base-image filter preset. */
+  imageFilter?: MangaImageFilter | undefined
   /** Panel-internal layers above the base image; absent in v1 documents. */
   layers?: MangaPanelLayer[]
 }
@@ -180,6 +193,14 @@ function writingMode(value: unknown, field: string): MangaWritingMode {
   if (value === undefined || value === null) return 'horizontal'
   if (value === 'horizontal' || value === 'vertical') return value
   throw new Malformed(`${field} is not a writing mode`)
+}
+
+function imageFilter(value: unknown, field: string): MangaImageFilter {
+  if (value === undefined || value === null) return 'none'
+  if (typeof value === 'string' && (MANGA_IMAGE_FILTERS as readonly string[]).includes(value)) {
+    return value as MangaImageFilter
+  }
+  throw new Malformed(`${field} is not an image filter`)
 }
 
 function bubbleStyle(value: unknown, field: string): MangaBubbleStyle {
@@ -392,6 +413,10 @@ export function parseMangaDocument(value: unknown): MangaRead {
             imageCropHeight: Math.max(
               0.01,
               Math.min(1, finite(panel.imageCropHeight ?? 1, `pages[${pageIndex}].panels[${panelIndex}].imageCropHeight`)),
+            ),
+            imageFilter: imageFilter(
+              panel.imageFilter,
+              `pages[${pageIndex}].panels[${panelIndex}].imageFilter`,
             ),
             layers,
           } satisfies MangaPanel

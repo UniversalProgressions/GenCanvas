@@ -1,0 +1,1 @@
+ALTER TABLE `manga_panels` ADD `image_filter` text DEFAULT 'none' NOT NULL;

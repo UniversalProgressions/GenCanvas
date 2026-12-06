@@ -112,6 +112,25 @@ async function loadLayerImage(
     return canvas
 }
 
+export function imageFilterCss(filter: MangaPanel['imageFilter']): string {
+    switch (filter) {
+        case 'mono':
+            return 'grayscale(1)'
+        case 'mono-soft':
+            return 'grayscale(1) contrast(0.9) brightness(1.08)'
+        case 'mono-hard':
+            return 'grayscale(1) contrast(1.45)'
+        case 'ink':
+            return 'grayscale(1) contrast(1.7) brightness(0.92)'
+        case 'noir':
+            return 'grayscale(1) contrast(1.35) brightness(0.82)'
+        case 'sepia':
+            return 'sepia(0.55) saturate(1.15)'
+        default:
+            return 'none'
+    }
+}
+
 export function verticalText(value: string): string {
     return [...value.replaceAll('\n', '')].join('\n')
 }
@@ -373,6 +392,7 @@ export async function renderPanelToCanvas(
             context.translate(panel.width / 2 + panel.imageX, panel.height / 2 + panel.imageY)
             context.rotate(((panel.imageRotation ?? 0) * Math.PI) / 180)
             context.scale(panel.imageFlipX ? -1 : 1, panel.imageFlipY ? -1 : 1)
+            context.filter = imageFilterCss(panel.imageFilter)
             context.drawImage(
                 image,
                 sourceX,

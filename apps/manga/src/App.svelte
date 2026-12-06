@@ -1026,6 +1026,25 @@
                                 updatePanel(selected.id, { imageFlipY: !(selected.imageFlipY ?? false) })}
                         >垂直翻转</button>
                     </div>
+                    <label class="field">
+                        滤镜
+                        <select
+                            value={selected.imageFilter ?? 'none'}
+                            onchange={(event) =>
+                                updatePanel(selected.id, {
+                                    imageFilter: (event.target as HTMLSelectElement)
+                                        .value as MangaPanel['imageFilter'],
+                                })}
+                        >
+                            <option value="none">无</option>
+                            <option value="mono">单色</option>
+                            <option value="mono-soft">柔和单色</option>
+                            <option value="mono-hard">强对比单色</option>
+                            <option value="ink">墨线</option>
+                            <option value="noir">黑色电影</option>
+                            <option value="sepia">棕褐</option>
+                        </select>
+                    </label>
                     <div class="mb-1 text-[10px] text-[#6b6375]">裁剪（%）</div>
                     <div class="grid grid-cols-4 gap-1">
                         <label class="field">X
@@ -1072,7 +1091,7 @@
                         <label class="field">高<input type="number" value={selected.height} onchange={(event) => updatePanel(selected.id, { height: Math.max(40, Number((event.target as HTMLInputElement).value)) })} /></label>
                     </div>
                     <div class="mt-3 grid grid-cols-2 gap-2">
-                        <button class="toolbar" onclick={() => updatePanel(selected.id, { imageX: 0, imageY: 0, imageScale: 1, imageRotation: 0, imageFlipX: false, imageFlipY: false, imageCropX: 0, imageCropY: 0, imageCropWidth: 1, imageCropHeight: 1 })}>重置图片</button>
+                        <button class="toolbar" onclick={() => updatePanel(selected.id, { imageX: 0, imageY: 0, imageScale: 1, imageRotation: 0, imageFlipX: false, imageFlipY: false, imageCropX: 0, imageCropY: 0, imageCropWidth: 1, imageCropHeight: 1, imageFilter: 'none' })}>重置图片</button>
                         <button class="toolbar text-red-700" onclick={() => removePanel(selected.id)}>删除分格</button>
                         <button class="toolbar" onclick={duplicatePanel}>复制分格</button>
                         <button class="toolbar" onclick={() => (selectedId = undefined)}>取消选择</button>

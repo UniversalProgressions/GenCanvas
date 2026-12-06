@@ -203,6 +203,7 @@ export const mangaPanels = sqliteTable(
     imageCropY: real('image_crop_y').notNull().default(0),
     imageCropWidth: real('image_crop_width').notNull().default(1),
     imageCropHeight: real('image_crop_height').notNull().default(1),
+    imageFilter: text('image_filter').notNull().default('none'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().$defaultFn(now),
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().$defaultFn(now),
   },
