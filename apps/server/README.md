@@ -44,3 +44,12 @@ bun run project:import --root /path/to/old/projects --collection "Legacy" --writ
 The importer scans for `*.atlas.json` folders, verifies asset hashes, uploads the bytes, saves the
 Atlas document and imports `annotations.json`. Legacy assets that are missing or fail hash
 verification are reported and left as missing references.
+
+## Verify backups
+
+```bash
+bun run project:verify --hash
+```
+
+Checks the latest snapshot of each project, document parse, asset links, asset files/sizes/hashes,
+and link targets present in the backup set.

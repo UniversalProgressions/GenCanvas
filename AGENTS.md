@@ -78,7 +78,7 @@ Manga project does not create annotations in v1.
   `bun run db:generate`, `bun run db:migrate`, `bun run server:test`, `bun run atlas:check`,
   `bun run manga:check`, `bun run manga:test`, `bun run forge:check`, `bun run vocab:import`,
   `bun run project:import`, `bun run project:export-all`,
-  `bun run project:restore`. Development needs no database service;
+  `bun run project:restore`, `bun run project:verify`. Development needs no database service;
   `.env` sets `DATABASE_PATH`, `ASSET_DIR` and `BACKUP_DIR`.
 - Current design docs are still under `prompt-atlas/docs/`; moving them to `docs/platform`,
   `docs/atlas`, `docs/manga` and `docs/vocabulary.md` is a cleanup. The new

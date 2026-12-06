@@ -219,7 +219,7 @@ cheap addition. It is not required for the project-data recovery in this documen
 - `BACKUP_DIR` in `.env.example`; host `backups/` directory; `.gitignore` entry.
 - Server: envelope builder, parser validation, atomic writer, retention, per-project lock; hook
   before project save and before annotation save/delete; fail closed.
-- CLI: `project:restore` (also `--dir`), `project:export-all`, `project:import`, `project:verify` (planned).
+- CLI: `project:restore` (also `--dir`), `project:export-all`, `project:import`, `project:verify --hash`.
 - `db:migrate` wrapper runs `project:export-all` first.
 - Tests:
   - envelope round-trip for Atlas and Manga;

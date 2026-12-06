@@ -178,7 +178,8 @@ asset-URL/direct-heavy-fetch are follow-ups. These are cleanup items, not blocke
       Running it against the user's real old-project root is still to do.
 - [x] Recovery drill at integration-test level: restore one project and a `restoreAll` directory
       into a scratch DB. Also drilled: 3 imported Atlas projects restored into a scratch DB with
-      their asset links. Still to do: `project:verify` and a periodic external-copy runbook.
+      their asset links. `project:verify --hash` now checks snapshots, assets and links. Still to
+      do: a periodic external-copy runbook.
 - [ ] E2E: create, drop images, save, annotate, search, open node, export, import; Manga M1 flow.
 - [ ] Performance pass on an Atlas project with a few hundred images; decide whether the server-side
       metadata cache is needed; lazy-load the Manga feature.

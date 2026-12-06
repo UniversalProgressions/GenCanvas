@@ -18,7 +18,8 @@
     "check": "tsc --noEmit -p tsconfig.json",
     "vocab:import": "bun run src/import/vocabulary-cli.ts",
     "forge:check": "bun run src/forge/check.ts",
-    "project:import": "bun run src/import/atlas-cli.ts"
+    "project:import": "bun run src/import/atlas-cli.ts",
+    "project:verify": "bun run src/backup/verify-cli.ts"
   },
   "dependencies": {
     "@sdtoolbox/shared": "workspace:*",
