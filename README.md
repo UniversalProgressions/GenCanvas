@@ -8,8 +8,8 @@ document; they share the platform underneath.
 > **Status, 2026-12-06.** Phase 1b is in place (annotations, Styles, vocabulary, legacy import/export,
 > FSA retirement, Manga M1). Manga M2 is also in place: a Fabric.js page layout plus a modal
 > per-panel editor with panel-internal paint/model/text/bubble layers, raster brush/eraser,
-> dirty-exit prompt, inline CJK text editing, automated browser coverage, and a Forge Classic
-> img2img proxy. Advanced typography and M3 remain.
+> dirty-exit prompt, inline CJK text editing, multi-page CBZ export, automated browser coverage,
+> and a Forge Classic img2img proxy. PDF and advanced typography remain M3.
 >
 > Design: [`structure.md`](docs/platform/structure.md) · [`central-storage.md`](prompt-atlas/docs/central-storage.md) ·
 > [`backups.md`](docs/platform/backups.md) · [`style-annotations.md`](prompt-atlas/docs/style-annotations.md) ·

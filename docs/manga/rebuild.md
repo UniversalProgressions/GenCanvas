@@ -148,6 +148,7 @@ client, not a Manga zip.
 - **Text:** font embedding, line breaking, CJK shaping, bubble tails; Fabric Textbox is the base,
   with an HTML overlay for IME if its hidden textarea is insufficient.
 - **Assets:** page thumbnails and large image caching; server-side heavy fetch if pages get large.
-- **Export:** multi-page PNG/CBZ/PDF; per-page DPI and bleed.
+- **Export:** current-page PNG + all-pages CBZ (`ComicInfo.xml` and page PNGs) are in place;
+  PDF, per-page DPI and bleed remain.
 - **Links to Atlas:** `project_links` routes/UI; “used in” from Atlas, “open style exploration” from
   Manga.

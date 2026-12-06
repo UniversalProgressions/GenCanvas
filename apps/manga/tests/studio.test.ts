@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { chromium, type Browser, type Page } from 'playwright'
+import { unzipSync } from 'fflate'
 
 const root = resolve(import.meta.dir, '../../..')
 const serverDir = join(root, 'apps/server')
@@ -78,7 +79,7 @@ beforeAll(async () => {
     await waitFor(`http://127.0.0.1:${vitePort}/`)
 
     browser = await chromium.launch({ headless: true })
-    page = await browser.newPage()
+    page = await browser.newPage({ acceptDownloads: true })
     page.setDefaultTimeout(15_000)
 })
 
@@ -168,4 +169,16 @@ test('Panel Studio edits, saves, rejects unsaved changes, and preserves the page
 
     const afterDiscard = await projectDocument('Manga Studio test')
     expect(afterDiscard.document.pages[0]?.panels[0]?.layers).toHaveLength(layers.length)
+
+    await page.getByRole('button', { name: /添加页面/ }).click()
+    const downloadPromise = page.waitForEvent('download')
+    await page.getByRole('button', { name: '导出 CBZ' }).click()
+    const download = await downloadPromise
+    expect(download.suggestedFilename()).toEndWith('.cbz')
+    const path = await download.path()
+    if (!path) throw new Error('CBZ download has no path')
+    const entries = Object.keys(unzipSync(new Uint8Array(readFileSync(path))))
+    expect(entries).toContain('ComicInfo.xml')
+    expect(entries).toContain('page-001.png')
+    expect(entries).toContain('page-002.png')
 }, 120_000)

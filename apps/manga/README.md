@@ -20,7 +20,7 @@ VITE_API_TARGET=http://127.0.0.1:3001 bun run dev -- --port 5175
 ```
 
 M2 core is in place: Fabric page layout, Panel Studio, panel layers, raster brush/eraser, layer
-history, inline CJK text and Forge model paint, with a browser smoke test. Advanced typography and
+history, inline CJK text, current-page PNG / all-pages CBZ export and Forge model paint, with a browser smoke test. Advanced typography and
 brushes/tones/effects are M3. The old `sd-manga-editor/app` FSA prototype is retired and kept as historical source.
 
 ## Browser test

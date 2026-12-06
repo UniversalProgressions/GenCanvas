@@ -9,6 +9,7 @@
     } from '@sdtoolbox/shared'
     import { createClient, ApiError } from '@sdtoolbox/web-common'
     import PanelStudio from './lib/PanelStudio.svelte'
+    import { zipSync } from 'fflate'
     import PageCanvas from './lib/PageCanvas.svelte'
 
     const api = createClient()
@@ -22,6 +23,7 @@
     let studioPanelId = $state<string>()
     let busy = $state(false)
     let saving = $state(false)
+    let exporting = $state(false)
     let error = $state('')
     let pageDirty = $state(false)
     let fileInput = $state<HTMLInputElement>()
@@ -299,17 +301,16 @@
         pageDirty = true
     }
 
-    async function exportPng(): Promise<void> {
-        if (!page) return
+    async function renderPage(target: MangaPage): Promise<Blob | undefined> {
         const canvas = document.createElement('canvas')
-        canvas.width = Math.round(page.width)
-        canvas.height = Math.round(page.height)
+        canvas.width = Math.round(target.width)
+        canvas.height = Math.round(target.height)
         const context = canvas.getContext('2d')
-        if (!context) return
-        context.fillStyle = page.background
+        if (!context) return undefined
+        context.fillStyle = target.background
         context.fillRect(0, 0, canvas.width, canvas.height)
 
-        for (const panel of page.panels) {
+        for (const panel of target.panels) {
             context.save()
             context.beginPath()
             context.rect(panel.x, panel.y, panel.width, panel.height)
@@ -367,12 +368,65 @@
             context.strokeRect(panel.x, panel.y, panel.width, panel.height)
         }
 
-        const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
+        return new Promise<Blob | undefined>((resolve) =>
+            canvas.toBlob((blob) => resolve(blob ?? undefined), 'image/png'),
+        )
+    }
+
+    async function exportPng(): Promise<void> {
+        if (!page) return
+        const blob = await renderPage(page)
         if (!blob) return
+        downloadBlob(blob, `${current?.name ?? 'manga'}.png`)
+    }
+
+    async function exportCbz(): Promise<void> {
+        if (!manga || exporting) return
+        exporting = true
+        try {
+            const files: Record<string, Uint8Array> = {}
+            const pageNames: string[] = []
+            for (const [index, target] of manga.pages.entries()) {
+                const blob = await renderPage(target)
+                if (!blob) continue
+                const name = `page-${String(index + 1).padStart(3, '0')}.png`
+                files[name] = new Uint8Array(await blob.arrayBuffer())
+                pageNames.push(name)
+            }
+            if (pageNames.length === 0) return
+            const title = escapeXml(current?.name ?? 'Manga')
+            const pagesXml = pageNames
+                .map((_, index) => `    <Page Image="${index}" />`)
+                .join('\n')
+            files['ComicInfo.xml'] = new TextEncoder().encode(
+                `<?xml version="1.0" encoding="utf-8"?>\n<ComicInfo>\n  <Title>${title}</Title>\n  <Pages>\n${pagesXml}\n  </Pages>\n</ComicInfo>\n`,
+            )
+            const zipped = zipSync(files, { level: 6 })
+            downloadBlob(
+                new Blob([zipped as Uint8Array<ArrayBuffer>], {
+                    type: 'application/vnd.comicbook+zip',
+                }),
+                `${current?.name ?? 'manga'}.cbz`,
+            )
+        } finally {
+            exporting = false
+        }
+    }
+
+    function escapeXml(value: string): string {
+        return value
+            .replaceAll('&', '&amp;')
+            .replaceAll('<', '&lt;')
+            .replaceAll('>', '&gt;')
+            .replaceAll('"', '&quot;')
+            .replaceAll("'", '&apos;')
+    }
+
+    function downloadBlob(blob: Blob, name: string): void {
         const url = URL.createObjectURL(blob)
         const link = document.createElement('a')
         link.href = url
-        link.download = `${current?.name ?? 'manga'}.png`
+        link.download = name
         link.click()
         URL.revokeObjectURL(url)
     }
@@ -503,7 +557,8 @@
             <button class="toolbar" onclick={addPanel} disabled={!manga}>+ 分格</button>
             <button class="toolbar" onclick={() => selected && openStudio(selected.id)} disabled={!selected || busy}>编辑分格</button>
             <button class="toolbar" onclick={chooseImage} disabled={!selected}>上传图片</button>
-            <button class="toolbar" onclick={exportPng} disabled={!manga}>导出 PNG</button>
+            <button class="toolbar" onclick={exportPng} disabled={!manga || exporting}>导出 PNG</button>
+            <button class="toolbar" onclick={exportCbz} disabled={!manga || exporting}>{exporting ? '导出中…' : '导出 CBZ'}</button>
             <button
                 class="rounded-md bg-[#7c3aed] px-3 py-1.5 text-xs text-white disabled:opacity-50"
                 onclick={save}
