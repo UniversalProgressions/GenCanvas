@@ -105,6 +105,16 @@ async function openStudio(): Promise<void> {
     await page.getByText('Panel Studio').waitFor()
 }
 
+async function projectId(name: string): Promise<string> {
+    const projects = (await page.evaluate(async () => {
+        const response = await fetch('/api/projects')
+        return response.json()
+    })) as { id: string; name: string }[]
+    const project = projects.find((entry) => entry.name === name)
+    if (!project) throw new Error(`project ${name} not found`)
+    return project.id
+}
+
 async function projectDocument(name: string): Promise<{
     document: {
         pages: {
@@ -158,6 +168,28 @@ test('Panel Studio edits, saves, rejects unsaved changes, and preserves the page
     const layers = saved.document.pages[0]?.panels[0]?.layers ?? []
     expect(layers.some((layer) => layer.kind === 'paint' && layer.assetHash)).toBe(true)
     expect(layers.some((layer) => layer.kind === 'text' && layer.text?.includes('中文'))).toBe(true)
+
+    await page.evaluate(async () => {
+        await fetch('/api/projects', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ kind: 'atlas', name: 'Linked Atlas' }),
+        })
+    })
+    await page.getByRole('button', { name: '关联 Atlas' }).click()
+    await page.getByRole('button', { name: '关联', exact: true }).click()
+    await page.waitForTimeout(500)
+    const mangaId = await projectId('Manga Studio test')
+    const links = (await page.evaluate(async (id) => {
+        const response = await fetch(`/api/projects/${id}/links`)
+        return response.json()
+    }, mangaId)) as { name: string; label: string }[]
+    expect(links[0]?.name).toBe('Linked Atlas')
+    await page.getByRole('button', { name: '关闭' }).click()
+
+    await page.getByRole('button', { name: 'Styles' }).click()
+    await page.getByRole('dialog', { name: 'Manga Styles' }).waitFor()
+    await page.getByRole('button', { name: '关闭' }).click()
 
     await openStudio()
     await page.getByRole('button', { name: '+ 字' }).click()

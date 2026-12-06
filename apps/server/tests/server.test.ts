@@ -333,6 +333,15 @@ describe('platform + atlas', () => {
     expect(created.status).toBe(200)
     const project = (await created.json()) as { id: string; revision: number }
 
+    const linked = await call(
+      `/api/projects/${project.id}/links`,
+      json({ links: [{ targetProjectId: projectId, label: 'Style source' }] }, 'PUT'),
+    )
+    expect(linked.status).toBe(200)
+    expect(((await linked.json()) as { name: string }[])[0]?.name).toBe('Oil study')
+    const links = await call(`/api/projects/${project.id}/links`)
+    expect(((await links.json()) as { label: string }[])[0]?.label).toBe('Style source')
+
     const document: MangaDocument = {
       format: 'sdtoolbox-manga',
       version: 2,

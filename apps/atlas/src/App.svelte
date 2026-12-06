@@ -53,6 +53,16 @@
     async function loadProjects(): Promise<void> {
         try {
             projects = await api.listProjects('atlas')
+            const params = new URLSearchParams(window.location.search)
+            const projectId = params.get('project')
+            if (projectId !== null) {
+                let target = projects.find((project) => project.id === projectId)
+                if (target === undefined) {
+                    target = await api.getProject(projectId)
+                    projects = [...projects, target]
+                }
+                await openProject(target, params.get('node') ?? undefined)
+            }
         } catch (error) {
             notify('error', message(error))
         }

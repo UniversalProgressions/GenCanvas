@@ -11,6 +11,8 @@
     import PanelStudio from './lib/PanelStudio.svelte'
     import { zipSync } from 'fflate'
     import PageCanvas from './lib/PageCanvas.svelte'
+    import ProjectLinksPanel from './lib/ProjectLinksPanel.svelte'
+    import StylesPanel from './lib/StylesPanel.svelte'
 
     const api = createClient()
 
@@ -21,6 +23,8 @@
     let pageIndex = $state(0)
     let selectedId = $state<string>()
     let studioPanelId = $state<string>()
+    let linksOpen = $state(false)
+    let stylesOpen = $state(false)
     let busy = $state(false)
     let saving = $state(false)
     let exporting = $state(false)
@@ -39,6 +43,16 @@
     onDestroy(() => {
         window.removeEventListener('beforeunload', beforeUnload)
     })
+
+    function openAtlasNode(projectId: string, nodeId: string): void {
+        const base =
+            (import.meta.env.VITE_ATLAS_URL as string | undefined) ??
+            `${location.protocol}//${location.hostname}:5173`
+        window.open(
+            `${base}/?project=${encodeURIComponent(projectId)}&node=${encodeURIComponent(nodeId)}`,
+            '_blank',
+        )
+    }
 
     function beforeUnload(event: BeforeUnloadEvent): void {
         if (!pageDirty) return
@@ -555,6 +569,8 @@
                 {#if pageDirty}<span class="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-normal text-amber-800">未保存</span>{/if}
             </div>
             <button class="toolbar" onclick={addPanel} disabled={!manga}>+ 分格</button>
+            <button class="toolbar" onclick={() => (linksOpen = true)} disabled={!current}>关联 Atlas</button>
+            <button class="toolbar" onclick={() => (stylesOpen = true)}>Styles</button>
             <button class="toolbar" onclick={() => selected && openStudio(selected.id)} disabled={!selected || busy}>编辑分格</button>
             <button class="toolbar" onclick={chooseImage} disabled={!selected}>上传图片</button>
             <button class="toolbar" onclick={exportPng} disabled={!manga || exporting}>导出 PNG</button>
@@ -635,6 +651,14 @@
             {/if}
         </div>
     </main>
+    {#if linksOpen && current}
+        <ProjectLinksPanel project={current} {api} onclose={() => (linksOpen = false)} />
+    {/if}
+
+    {#if stylesOpen}
+        <StylesPanel {api} onopen={openAtlasNode} onclose={() => (stylesOpen = false)} />
+    {/if}
+
     {#if studioPanel && current}
         <PanelStudio
             projectId={current.id}

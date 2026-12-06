@@ -16,6 +16,7 @@ import {
   type AnnotationSummary,
   type CollectionSummary,
   type ProjectKind,
+  type ProjectLinkSummary,
   type ProjectSummary,
   type StyleAnnotation,
   type StyleProjectCount,
@@ -1660,6 +1661,23 @@ export function replaceProjectLinks(
     }
   })
   return restored
+}
+
+export function listProjectLinks(projectId: string): ProjectLinkSummary[] {
+  getProjectRow(projectId)
+  return db
+    .select({
+      targetProjectId: schema.projectLinks.targetId,
+      label: schema.projectLinks.label,
+      name: schema.projects.name,
+      kind: schema.projects.kind,
+      revision: schema.projects.revision,
+    })
+    .from(schema.projectLinks)
+    .innerJoin(schema.projects, eq(schema.projects.id, schema.projectLinks.targetId))
+    .where(eq(schema.projectLinks.sourceId, projectId))
+    .orderBy(asc(schema.projects.name))
+    .all() as ProjectLinkSummary[]
 }
 
 export function storedNameFor(asset: AtlasAsset): string {

@@ -10,8 +10,10 @@ import {
   getProjectSummary,
   linkProjectAsset,
   listCollections,
+  listProjectLinks,
   listProjects,
   searchStyles,
+  replaceProjectLinks,
   searchTags,
   softDeleteProject,
   styleProjectCounts,
@@ -108,6 +110,39 @@ export const platform = new Elysia({ name: 'platform' })
         kind,
         name: t.String({ minLength: 1 }),
         collectionId: idOrNull,
+      }),
+    },
+  )
+  .get('/projects/:id/links', ({ params }) => listProjectLinks(params.id))
+  .put(
+    '/projects/:id/links',
+    ({ body, params }) => {
+      const source = getProjectSummary(params.id)
+      if (source.kind !== 'manga') {
+        throw new RepoError('VALIDATION_FAILED', 'only Manga projects can link Atlas projects')
+      }
+      const links = body.links.map((link) => {
+        if (link.targetProjectId === params.id) {
+          throw new RepoError('VALIDATION_FAILED', 'a project cannot link itself')
+        }
+        const target = getProjectSummary(link.targetProjectId)
+        if (target.kind !== 'atlas') {
+          throw new RepoError('VALIDATION_FAILED', 'a Manga project can only link Atlas projects')
+        }
+        return { targetProjectId: link.targetProjectId, label: link.label?.trim() ?? '' }
+      })
+      replaceProjectLinks(params.id, links)
+      return listProjectLinks(params.id)
+    },
+    {
+      body: t.Object({
+        links: t.Array(
+          t.Object({
+            targetProjectId: t.String({ minLength: 1 }),
+            label: t.Optional(t.String({ maxLength: 200 })),
+          }),
+          { maxItems: 100 },
+        ),
       }),
     },
   )

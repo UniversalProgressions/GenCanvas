@@ -164,10 +164,10 @@ asset-URL/direct-heavy-fetch are follow-ups. These are cleanup items, not blocke
 - [x] M3B first slice: current-page PNG and multi-page CBZ export (`ComicInfo.xml` + page PNGs),
       verified in the browser smoke test. PDF/DPI/bleed remain.
 - [ ] M3: brushes/tones/effects, references, AI providers, PWA/offline.
-- [ ] `project_links` routes/UI: a Manga project links the Atlas explorations it used; "open style
-      exploration" from Manga; "used in" from Atlas.
+- [x] `project_links` API + Manga UI: a Manga project links Atlas experiments, can open them, and
+      the Manga Styles panel searches Atlas annotations. Atlas-side “used in” remains.
 - [ ] Cross-tool capture: from a Manga page, create/link an Atlas exploration without leaving the
-      shell.
+      shell. (Linking an existing Atlas project and opening it is done.)
 - [ ] Tests: Manga document, canvas, history, links; cross-tool browser flow.
 
 ## Phase 4 — migration, operations, cleanup

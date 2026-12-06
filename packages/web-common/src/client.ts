@@ -10,6 +10,7 @@ import type {
   MangaProjectResponse,
   PanelPaintInput,
   PanelPaintResponse,
+  ProjectLinkSummary,
   ProjectKind,
   ProjectSummary,
   StyleAnnotation,
@@ -53,6 +54,11 @@ export interface ApiClient {
     patch: { name?: string; collectionId?: string | null },
   ): Promise<ProjectSummary>
   deleteProject(id: string): Promise<{ ok: boolean }>
+  getProjectLinks(id: string): Promise<ProjectLinkSummary[]>
+  saveProjectLinks(
+    id: string,
+    links: { targetProjectId: string; label?: string }[],
+  ): Promise<ProjectLinkSummary[]>
   listCollections(): Promise<CollectionSummary[]>
   getAtlasProject(id: string): Promise<AtlasProjectResponse>
   getMangaProject(id: string): Promise<MangaProjectResponse>
@@ -157,6 +163,23 @@ export function createClient(baseUrl = ''): ApiClient {
       const { data, error, status } = await api.api.collections.get()
       if (error) fail(status, error)
       return data as CollectionSummary[]
+    },
+
+    async getProjectLinks(id) {
+      const { data, error, status } = await api.api.projects({ id }).links.get()
+      if (error) fail(status, error)
+      return data as ProjectLinkSummary[]
+    },
+
+    async saveProjectLinks(id, links) {
+      const { data, error, status } = await api.api.projects({ id }).links.put({
+        links: links.map((link) => ({
+          targetProjectId: link.targetProjectId,
+          ...(link.label === undefined ? {} : { label: link.label }),
+        })),
+      })
+      if (error) fail(status, error)
+      return data as ProjectLinkSummary[]
     },
 
     async getAtlasProject(id) {

@@ -33,3 +33,12 @@ bun run test
 
 The test starts an isolated SQLite server (`3107`) and Vite (`5187`); it does not need Forge. Set
 `PLAYWRIGHT_BROWSERS_PATH` if Chromium is installed outside the default cache.
+
+## Cross-tool URL
+
+The Manga link manager and Styles panel open Atlas projects with a URL such as
+`http://127.0.0.1:5173/?project=<id>&node=<nodeId>`. Override the Atlas origin with:
+
+```bash
+VITE_ATLAS_URL=http://127.0.0.1:5173 bun run dev
+```

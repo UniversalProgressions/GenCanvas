@@ -150,5 +150,5 @@ client, not a Manga zip.
 - **Assets:** page thumbnails and large image caching; server-side heavy fetch if pages get large.
 - **Export:** current-page PNG + all-pages CBZ (`ComicInfo.xml` and page PNGs) are in place;
   PDF, per-page DPI and bleed remain.
-- **Links to Atlas:** `project_links` routes/UI; “used in” from Atlas, “open style exploration” from
-  Manga.
+- **Links to Atlas:** Manga project-link API/UI and a Styles panel are in place; clicking a link or
+  result opens the Atlas app with `?project=…&node=…`. Atlas-side “used in” is still to do.
