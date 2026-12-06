@@ -32,6 +32,7 @@
     let busy = $state(false)
     let saving = $state(false)
     let exporting = $state(false)
+    let exportProgress = $state('')
     const pageRasterCache = new WeakMap<MangaPage, Blob>()
     let pdfDpi = $state(150)
     let pdfBleed = $state(0)
@@ -349,14 +350,39 @@
         downloadBlob(blob, `${current?.name ?? 'manga'}.png`)
     }
 
+    async function renderPages(
+        targets: MangaPage[],
+        concurrency = 1,
+        onProgress?: (done: number, total: number) => void,
+    ): Promise<(Blob | undefined)[]> {
+        const results: (Blob | undefined)[] = new Array(targets.length)
+        let next = 0
+        const worker = async (): Promise<void> => {
+            while (true) {
+                const index = next
+                next += 1
+                const target = targets[index]
+                if (!target) return
+                results[index] = await renderPage(target)
+                onProgress?.(results.filter(Boolean).length, targets.length)
+            }
+        }
+        await Promise.all(
+            Array.from({ length: Math.min(concurrency, targets.length) }, () => worker()),
+        )
+        return results
+    }
+
     async function exportCbz(): Promise<void> {
         if (!manga || exporting) return
         exporting = true
         try {
             const files: Record<string, Uint8Array> = {}
             const pageNames: string[] = []
-            for (const [index, target] of manga.pages.entries()) {
-                const blob = await renderPage(target)
+            const blobs = await renderPages(manga.pages, 1, (done, total) => {
+                exportProgress = `CBZ ${done}/${total}`
+            })
+            for (const [index, blob] of blobs.entries()) {
                 if (!blob) continue
                 const name = `page-${String(index + 1).padStart(3, '0')}.png`
                 files[name] = new Uint8Array(await blob.arrayBuffer())
@@ -379,6 +405,7 @@
             )
         } finally {
             exporting = false
+            exportProgress = ''
         }
     }
 
@@ -392,9 +419,12 @@
             const scale = 72 / pdfDpi
             const bleed = (pdfBleed / 25.4) * 72
             let pages = 0
-            for (const target of manga.pages) {
-                const blob = await renderPage(target)
-                if (!blob) continue
+            const blobs = await renderPages(manga.pages, 2, (done, total) => {
+                exportProgress = `PDF ${done}/${total}`
+            })
+            for (const [index, blob] of blobs.entries()) {
+                const target = manga.pages[index]
+                if (!blob || !target) continue
                 const image = await pdf.embedPng(new Uint8Array(await blob.arrayBuffer()))
                 const width = target.width * scale
                 const height = target.height * scale
@@ -410,6 +440,7 @@
             )
         } finally {
             exporting = false
+            exportProgress = ''
         }
     }
 
@@ -505,7 +536,7 @@
             <button class="toolbar" onclick={() => selected && openStudio(selected.id)} disabled={!selected || busy}>编辑分格</button>
             <button class="toolbar" onclick={chooseImage} disabled={!selected}>上传图片</button>
             <button class="toolbar" onclick={exportPng} disabled={!manga || exporting}>导出 PNG</button>
-            <button class="toolbar" onclick={exportCbz} disabled={!manga || exporting}>{exporting ? '导出中…' : '导出 CBZ'}</button>
+            <button class="toolbar" onclick={exportCbz} disabled={!manga || exporting}>{exporting ? (exportProgress || '导出中…') : '导出 CBZ'}</button>
             <label class="toolbar flex items-center gap-1">DPI
                 <select bind:value={pdfDpi} aria-label="PDF DPI">
                     <option value={72}>72</option>
@@ -516,7 +547,7 @@
             <label class="toolbar flex items-center gap-1">Bleed
                 <input class="w-10" type="number" min="0" max="20" bind:value={pdfBleed} aria-label="PDF bleed mm" />mm
             </label>
-            <button class="toolbar" onclick={exportPdf} disabled={!manga || exporting}>导出 PDF</button>
+            <button class="toolbar" onclick={exportPdf} disabled={!manga || exporting}>{exporting ? (exportProgress || '导出中…') : '导出 PDF'}</button>
             <button
                 class="rounded-md bg-[#7c3aed] px-3 py-1.5 text-xs text-white disabled:opacity-50"
                 onclick={save}

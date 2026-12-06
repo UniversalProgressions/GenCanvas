@@ -183,6 +183,16 @@ test('measures Fabric page, studio and export timings', async () => {
     await pdfPromise
     const pdfMs = performance.now() - pdfStart
 
+    await page.reload({ waitUntil: 'networkidle' })
+    await page.getByRole('button', { name: 'Fabric Perf' }).click()
+    await page.locator('canvas').first().waitFor()
+    await page.waitForTimeout(400)
+    const coldPdfStart = performance.now()
+    const coldPdfPromise = page.waitForEvent('download')
+    await page.getByRole('button', { name: '导出 PDF' }).click()
+    await coldPdfPromise
+    const coldPdfMs = performance.now() - coldPdfStart
+
     console.log(JSON.stringify({
         projectOpenMs: Math.round(openMs),
         pageSwitchMs: Math.round(switchMs),
@@ -190,6 +200,7 @@ test('measures Fabric page, studio and export timings', async () => {
         saveMs: Math.round(saveMs),
         cbzExportMs: Math.round(cbzMs),
         pdfExportMs: Math.round(pdfMs),
+        coldPdfExportMs: Math.round(coldPdfMs),
         pages: 20,
         panels: 180,
         layers: 20 * 9 * 4 + 96,
