@@ -77,3 +77,12 @@ bun run backup:external --to /mnt/d/sdtoolbox-backups
 
 Copies a consistent SQLite database, `data/assets/`, `backups/projects/` and a manifest, then
 verifies the copy. The detailed runbook is in `docs/platform/backups.md`.
+
+## Performance baseline
+
+```bash
+bun run perf:baseline
+```
+
+Seeds a temporary DB with 500 Atlas nodes and a 30-page Manga project, then measures repository
+save/open. It does not touch the real database.

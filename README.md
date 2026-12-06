@@ -14,7 +14,7 @@ document; they share the platform underneath.
 > Design: [`structure.md`](docs/platform/structure.md) · [`central-storage.md`](prompt-atlas/docs/central-storage.md) ·
 > [`backups.md`](docs/platform/backups.md) · [`style-annotations.md`](prompt-atlas/docs/style-annotations.md) ·
 > [`vocabulary.md`](prompt-atlas/docs/vocabulary.md) · [`manga/rebuild.md`](docs/manga/rebuild.md) ·
-> [`manga/panel-studio.md`](docs/manga/panel-studio.md) · [`manga/forge-paint.md`](docs/manga/forge-paint.md).
+> [`manga/panel-studio.md`](docs/manga/panel-studio.md) · [`manga/forge-paint.md`](docs/manga/forge-paint.md) · [`performance-baseline.md`](docs/platform/performance-baseline.md).
 
 ## Packages
 
