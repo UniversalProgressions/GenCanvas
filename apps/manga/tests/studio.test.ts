@@ -168,8 +168,6 @@ test('Panel Studio edits, saves, rejects unsaved changes, and preserves the page
     await inline.fill('中文 Panel Studio 测试')
     await inline.press('Control+Enter')
     await page.getByLabel('方向').selectOption('vertical')
-    await page.getByRole('button', { name: '+ 泡' }).click()
-    await page.getByLabel('气泡').selectOption('cloud')
     const pixel = Buffer.from(
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
         'base64',
@@ -201,7 +199,6 @@ test('Panel Studio edits, saves, rejects unsaved changes, and preserves the page
     expect(layers.some((layer) => layer.kind === 'paint' && layer.assetHash)).toBe(true)
     expect(layers.some((layer) => layer.kind === 'text' && layer.text?.includes('中文'))).toBe(true)
     expect(layers.some((layer) => layer.kind === 'text' && layer.writingMode === 'vertical')).toBe(true)
-    expect(layers.some((layer) => layer.kind === 'bubble' && layer.bubbleStyle === 'cloud')).toBe(true)
     expect(layers.some((layer) => layer.kind === 'group')).toBe(true)
     expect(layers.some((layer) => layer.kind === 'reference')).toBe(true)
     expect(layers.some((layer) => layer.kind === 'reference' && layer.maskHash)).toBe(true)
@@ -392,6 +389,26 @@ test('100% page preview is close to the exported PNG', async () => {
     expect(diff.ratio).toBeLessThan(0.04)
 }, 30_000)
 
+test('applies a bubble preset with a hidden tail', async () => {
+    await page.getByRole('button', { name: 'Manga Studio test' }).first().click()
+    await page.getByRole('button', { name: '适应' }).click()
+    await page.waitForTimeout(300)
+    await openStudio()
+    await page.getByRole('button', { name: '+ 泡' }).click()
+    await page.getByRole('button', { name: '旁白' }).click()
+    await page.getByRole('button', { name: '应用' }).click()
+    await page.waitForTimeout(700)
+    await page.getByRole('button', { name: '关闭' }).click()
+    await page.waitForTimeout(400)
+
+    const project = await projectDocument('Manga Studio test')
+    const bubble = project.document.pages[0]?.panels[0]?.layers?.find(
+        (layer) => layer.kind === 'bubble',
+    )
+    expect(bubble?.bubbleStyle).toBe('rectangle')
+    expect(bubble?.tailStyle).toBe('none')
+}, 30_000)
+
 test('reorders pages by drag and saves the new order', async () => {
     await page.getByRole('button', { name: /添加页面/ }).click()
     await page.getByRole('button', { name: '保存' }).click()
@@ -476,4 +493,30 @@ test('adds a page from a layout template', async () => {
 
     const project = await projectDocument('Manga Studio test')
     expect(project.document.pages.some((page) => page.panels.length === 4)).toBe(true)
+}, 30_000)
+
+test('autosaves and restores an unsaved page draft', async () => {
+    await page.getByRole('button', { name: 'Manga Studio test' }).first().click()
+    await page.waitForTimeout(400)
+    const before = await projectDocument('Manga Studio test')
+    const panelCount = before.document.pages[0]?.panels.length ?? 0
+    await page.getByRole('button', { name: '+ 分格' }).click()
+    await page.waitForTimeout(1_200)
+
+    const id = await projectId('Manga Studio test')
+    const stored = await page.evaluate((projectId) => {
+        return localStorage.getItem(`sdtoolbox:manga:draft:${projectId}`)
+    }, id)
+    expect(stored).toBeTruthy()
+
+    await page.reload({ waitUntil: 'networkidle' })
+    await page.getByRole('button', { name: 'Manga Studio test' }).first().click()
+    await page.getByText('发现未保存草稿').waitFor()
+    await page.getByRole('button', { name: '恢复草稿' }).click()
+    await page.waitForTimeout(400)
+    await page.getByRole('button', { name: '保存' }).click()
+    await page.waitForTimeout(700)
+
+    const after = await projectDocument('Manga Studio test')
+    expect(after.document.pages[0]?.panels.length).toBe(panelCount + 1)
 }, 30_000)

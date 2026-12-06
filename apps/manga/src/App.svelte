@@ -8,6 +8,7 @@
         type MangaPanel,
         type MangaPanelLayer,
         type ProjectSummary,
+        parseMangaDocument,
     } from '@sdtoolbox/shared'
     import { createClient, ApiError } from '@sdtoolbox/web-common'
     import PanelStudio from './lib/PanelStudio.svelte'
@@ -62,10 +63,82 @@
     const thumbJobs = new WeakSet<MangaPage>()
     let error = $state('')
     let pageDirty = $state(false)
+    let pendingDraft = $state<MangaDraft>()
+    let autosaveTimer: ReturnType<typeof setTimeout> | undefined
     let fileInput = $state<HTMLInputElement>()
     const page = $derived(manga?.pages[pageIndex])
     const selected = $derived(page?.panels.find((panel) => panel.id === selectedId))
     const studioPanel = $derived(page?.panels.find((panel) => panel.id === studioPanelId))
+
+    interface MangaDraft {
+        version: 1
+        projectId: string
+        revision: number
+        savedAt: string
+        pageIndex: number
+        document: MangaDocument
+    }
+
+    const DRAFT_PREFIX = 'sdtoolbox:manga:draft:'
+
+    function draftKey(projectId: string): string {
+        return `${DRAFT_PREFIX}${projectId}`
+    }
+
+    function clearDraft(projectId: string | undefined): void {
+        if (!projectId) return
+        try {
+            localStorage.removeItem(draftKey(projectId))
+        } catch {
+            // Private mode or quota failure; autosave is best-effort.
+        }
+    }
+
+    function loadDraft(projectId: string): MangaDraft | undefined {
+        try {
+            const raw = localStorage.getItem(draftKey(projectId))
+            if (!raw) return undefined
+            const value = JSON.parse(raw) as MangaDraft
+            if (value.version !== 1 || value.projectId !== projectId) return undefined
+            if (parseMangaDocument(value.document).ok === false) return undefined
+            return value
+        } catch {
+            return undefined
+        }
+    }
+
+    function saveDraft(): void {
+        if (!current || !manga || !pageDirty) return
+        const draft: MangaDraft = {
+            version: 1,
+            projectId: current.id,
+            revision,
+            savedAt: new Date().toISOString(),
+            pageIndex,
+            document: manga,
+        }
+        try {
+            localStorage.setItem(draftKey(current.id), JSON.stringify(draft))
+        } catch {
+            // Quota/private mode: the server save and beforeunload warning remain.
+        }
+    }
+
+    function restoreDraft(): void {
+        if (!pendingDraft) return
+        manga = pendingDraft.document
+        revision = pendingDraft.revision
+        pageIndex = Math.max(0, Math.min(pendingDraft.pageIndex, pendingDraft.document.pages.length - 1))
+        selectedId = pendingDraft.document.pages[pageIndex]?.panels[0]?.id
+        pageDirty = true
+        pendingDraft = undefined
+    }
+
+    function discardDraft(): void {
+        if (pendingDraft) clearDraft(pendingDraft.projectId)
+        pendingDraft = undefined
+        pageDirty = false
+    }
 
     async function ensureThumb(target: MangaPage): Promise<void> {
         const cached = thumbCache.get(target)
@@ -99,12 +172,25 @@
     onDestroy(() => {
         window.removeEventListener('beforeunload', beforeUnload)
         window.removeEventListener('keydown', handleShortcuts)
+        if (autosaveTimer) clearTimeout(autosaveTimer)
     })
 
     $effect(() => {
         const document = manga
         if (!document) return
         for (const target of document.pages) void ensureThumb(target)
+    })
+
+    $effect(() => {
+        const project = current
+        const document = manga
+        const dirty = pageDirty
+        if (!project || !document || !dirty || pendingDraft) return
+        if (autosaveTimer) clearTimeout(autosaveTimer)
+        autosaveTimer = setTimeout(saveDraft, 700)
+        return () => {
+            if (autosaveTimer) clearTimeout(autosaveTimer)
+        }
     })
 
     function reorderPages(fromId: string, toId: string): void {
@@ -273,6 +359,8 @@
             pageDirty = false
             pageIndex = 0
             selectedId = opened.document.pages[0]?.panels[0]?.id
+            const draft = loadDraft(project.id)
+            pendingDraft = draft && draft.revision >= opened.revision ? draft : undefined
         } catch (cause) {
             error = message(cause)
         } finally {
@@ -511,6 +599,8 @@
             manga = saved.document
             revision = saved.revision
             pageDirty = false
+            pendingDraft = undefined
+            clearDraft(current.id)
             current = { ...current, revision: saved.revision }
             projects = projects.map((project) =>
                 project.id === current!.id ? current! : project,
@@ -547,6 +637,8 @@
         manga = saved.document
         revision = saved.revision
         pageDirty = false
+        pendingDraft = undefined
+        clearDraft(current.id)
         current = { ...current, revision: saved.revision }
         projects = projects.map((project) =>
             project.id === current!.id ? current! : project,
@@ -954,6 +1046,16 @@
 
         {#if error}
             <div class="border-b border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{error}</div>
+        {/if}
+
+        {#if pendingDraft}
+            <div class="flex flex-wrap items-center gap-2 border-b border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                <span class="mr-auto">
+                    发现未保存草稿 · {new Date(pendingDraft.savedAt).toLocaleString()}
+                </span>
+                <button class="toolbar" onclick={restoreDraft}>恢复草稿</button>
+                <button class="toolbar" onclick={discardDraft}>丢弃草稿</button>
+            </div>
         {/if}
 
         <div class="flex min-h-0 flex-1">
