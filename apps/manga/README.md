@@ -48,3 +48,12 @@ VITE_ATLAS_URL=http://127.0.0.1:5173 bun run dev
 
 Production builds register a Workbox service worker and precache the app shell. API calls are
 intentionally network-only; this is an installable/offline-shell slice, not offline editing.
+
+## Performance
+
+```bash
+bun run perf:fabric
+```
+
+Headless Fabric baseline for a 20-page / 180-panel / 816-layer project. See
+`../docs/platform/performance-browser.md`.

@@ -86,3 +86,12 @@ bun run perf:baseline
 
 Seeds a temporary DB with 500 Atlas nodes and a 30-page Manga project, then measures repository
 save/open. It does not touch the real database.
+
+## Browser / Fabric baseline
+
+```bash
+bun run perf:fabric
+```
+
+Seeds 20 Manga pages / 180 panels / 816 layers in a temporary DB, then measures Fabric page,
+Panel Studio, save and CBZ/PDF export in headless Chromium.

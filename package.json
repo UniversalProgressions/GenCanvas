@@ -25,7 +25,8 @@
     "project:import": "cd apps/server && bun run project:import",
     "project:verify": "cd apps/server && bun run project:verify",
     "backup:external": "bun run scripts/external-backup.ts",
-    "perf:baseline": "bun run scripts/perf-baseline.ts"
+    "perf:baseline": "bun run scripts/perf-baseline.ts",
+    "perf:fabric": "cd apps/manga && ./perf.sh"
   },
   "devDependencies": {
     "@types/bun": "1.4.5"
