@@ -576,6 +576,7 @@
                     evented: false,
                 })
                 group.set('layerId', layer.id)
+                await applyTextMask(group, layer)
                 layerObjects.set(layer.id, [group])
                 objects.push(group)
             } else {
@@ -704,7 +705,7 @@
     async function addMask(file: File): Promise<void> {
         if (
             !activeLayer ||
-            !['paint', 'model', 'reference', 'text', 'bubble'].includes(activeLayer.kind)
+            !['paint', 'model', 'reference', 'text', 'bubble', 'group'].includes(activeLayer.kind)
         )
             return
         try {
@@ -1641,7 +1642,7 @@
                                 </select>
                             </label>
                         {/if}
-                        {#if ['paint', 'model', 'reference', 'text', 'bubble'].includes(activeLayer.kind)}
+                        {#if ['paint', 'model', 'reference', 'text', 'bubble', 'group'].includes(activeLayer.kind)}
                             <div class="mb-2 flex gap-1">
                                 <button class="mini" onclick={() => maskInput?.click()}>
                                     {activeLayer.maskHash ? '替换遮罩' : '添加遮罩'}

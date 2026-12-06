@@ -233,18 +233,18 @@
             if (layer.kind === 'group') {
                 const children = await makeLayerTree(layers, layer.id, panel)
                 if (children.length > 0) {
-                    objects.push(
-                        new Group(children, {
-                            left: 0,
-                            top: 0,
-                            originX: 'left',
-                            originY: 'top',
-                            opacity: layer.opacity,
-                            globalCompositeOperation: layer.blendMode ?? 'source-over',
-                            selectable: false,
-                            evented: false,
-                        }),
-                    )
+                    const group = new Group(children, {
+                        left: 0,
+                        top: 0,
+                        originX: 'left',
+                        originY: 'top',
+                        opacity: layer.opacity,
+                        globalCompositeOperation: layer.blendMode ?? 'source-over',
+                        selectable: false,
+                        evented: false,
+                    })
+                    await applyTextMask(group, layer, panel)
+                    objects.push(group)
                 }
             } else {
                 const object = await makeLayer(layer, layers, panel)
