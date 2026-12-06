@@ -65,6 +65,8 @@
     let prompt = $state('')
     let negativePrompt = $state('')
     let denoising = $state(0.55)
+    let modelSteps = $state(28)
+    let modelCfg = $state(7)
     let modelBusy = $state(false)
     let modelError = $state('')
     let layerObjects = new Map<string, FabricObject[]>()
@@ -699,8 +701,8 @@
                 width: Math.round(panel.width),
                 height: Math.round(panel.height),
                 denoisingStrength: denoising,
-                steps: 28,
-                cfgScale: 7,
+                steps: modelSteps,
+                cfgScale: modelCfg,
                 samplerName: 'Euler',
                 maskBlur: 4,
                 inpaintingFill: 1,
@@ -1048,6 +1050,16 @@
                             Denoising {denoising.toFixed(2)}
                             <input type="range" min="0.1" max="0.95" step="0.05" bind:value={denoising} />
                         </label>
+                        <div class="grid grid-cols-2 gap-2">
+                            <label class="field">
+                                Steps
+                                <input type="number" min="1" max="100" bind:value={modelSteps} />
+                            </label>
+                            <label class="field">
+                                CFG
+                                <input type="number" min="1" max="30" step="0.5" bind:value={modelCfg} />
+                            </label>
+                        </div>
                         {#if modelError}
                             <p class="mb-2 text-[10px] text-red-300">{modelError}</p>
                         {/if}

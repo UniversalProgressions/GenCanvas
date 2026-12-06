@@ -164,8 +164,8 @@ The Studio keeps a working copy. Page and server are not mutated on every stroke
 - Source = panel composed from base image + visible layers with `includeInModel = true`. Text and
   bubbles are excluded by default; the layer checkbox controls this.
 - Mask = white where painted, black elsewhere; no “invert” UI in v1.
-- Prompt, negative prompt, denoising, steps and other settings live in a compact popover; defaults
-  come from the server config. The request goes through the SD Toolbox server to Forge Classic
+- Prompt, negative prompt, denoising, steps and CFG live in the model-paint panel; defaults come
+  from the server config. The request goes through the SD Toolbox server to Forge Classic
   `/sdapi/v1/img2img`; the contract is [`forge-paint.md`](forge-paint.md).
 - On success, the returned PNG is stored as an asset and added as a new `model` layer above the
   active layer. It is selected, visible and included in future model inputs.
