@@ -123,7 +123,7 @@ the stack. Unknown keys are dropped.
 Krita-like, but M2-small:
 
 - brush / eraser (raster paint layer; eraser uses `destination-out`);
-- size, color;
+- size, color, opacity;
 - pan/zoom;
 - undo/redo;
 - mask mode (for model repaint).
