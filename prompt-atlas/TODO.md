@@ -184,7 +184,8 @@ asset-URL/direct-heavy-fetch are follow-ups. These are cleanup items, not blocke
 - [x] Server/repository performance baseline: 500 Atlas nodes save 44.7 ms/open 3.8 ms; 30 Manga
       pages (270 panels/1,080 layers) save 203 ms/open 9.4 ms. Browser/Fabric baseline: 20 pages /
       180 panels / 816 layers, project open 702 ms, page switch 355 ms, studio 594 ms, PDF 3.1 s.
-      Asset-heavy decode benchmark remains; see `../docs/platform/performance-browser.md`.
+      Asset-heavy decode benchmark is deferred until real usage/reported lag; see
+      `../docs/platform/performance-browser.md`. This is not an active main workstream.
 - [ ] Remove or archive the remaining FSA storage code/docs; update README/AGENTS one last time.
 - [ ] Exit: no storage path depends on FSA; backup/restore tested; the two apps are the only
       frontends.

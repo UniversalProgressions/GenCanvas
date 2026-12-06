@@ -37,8 +37,14 @@ Chromium, a temporary SQLite DB, and the Manga Vite dev server.
 1. PDF: reuse page canvases, render at target DPI once, consider a worker or incremental export.
 2. Page switching: cache rendered pages or avoid rebuilding every Fabric object.
 3. Panel Studio: keep large layer stacks virtualized if layer counts grow.
-4. Asset-heavy projects: measure object URLs, decode and memory; add thumbnails/lazy loading only
-   after measuring.
+4. Asset-heavy projects: **deferred until real usage shows a problem.** When that happens, benchmark
+   the actual project's object URLs, decode and memory; add thumbnails/lazy loading only after
+   measuring.
+
+## Status
+
+This is a baseline, not an active optimization workstream. The asset-decode benchmark is
+intentionally deferred: revisit it when a real project (or a reported lag) gives us actual data.
 
 ## Repeat
 
