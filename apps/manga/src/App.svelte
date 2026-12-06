@@ -1043,6 +1043,10 @@
                             <option value="ink">墨线</option>
                             <option value="noir">黑色电影</option>
                             <option value="sepia">棕褐</option>
+                            <option value="warm">暖色</option>
+                            <option value="cool">冷色</option>
+                            <option value="high-contrast">高对比</option>
+                            <option value="soft">柔和</option>
                         </select>
                     </label>
                     <div class="mb-1 text-[10px] text-[#6b6375]">裁剪（%）</div>

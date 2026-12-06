@@ -54,7 +54,7 @@ owns the SQLite file and assembles `.atlas.json`; there is no document JSON colu
   drag/resize a panel, double-click or use **编辑分格** to open the Studio.
 - Panel Studio: dark modal per-panel editor (flat editing + shared read-only composited preview); page
   预览支持适应/100%，并 rasterizes through the same renderer with panel-internal layers:
-  - base image with pan/zoom, rotation, horizontal/vertical flip, source crop and monochrome/filter presets;
+  - base image with pan/zoom, rotation, horizontal/vertical flip, source crop and monochrome/filter presets (warm/cool/contrast/soft);
   - paint/model raster layers, text and speech bubbles;
   - Krita-like brush toolbar and layer stack; raster brush/eraser with size/color/opacity/hardness, tone/speed-line layers, reference layers, groups/masks, layer opacity/blend modes and undo/redo;
   - text/bubbles support horizontal/vertical writing and several bubble shapes; they are visible on the page but excluded from the model input by default

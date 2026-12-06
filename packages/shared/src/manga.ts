@@ -35,6 +35,10 @@ export const MANGA_IMAGE_FILTERS = [
   'ink',
   'noir',
   'sepia',
+  'warm',
+  'cool',
+  'high-contrast',
+  'soft',
 ] as const
 export type MangaImageFilter = (typeof MANGA_IMAGE_FILTERS)[number]
 

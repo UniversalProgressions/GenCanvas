@@ -126,6 +126,14 @@ export function imageFilterCss(filter: MangaPanel['imageFilter']): string {
             return 'grayscale(1) contrast(1.35) brightness(0.82)'
         case 'sepia':
             return 'sepia(0.55) saturate(1.15)'
+        case 'warm':
+            return 'sepia(0.18) saturate(1.22) hue-rotate(-8deg)'
+        case 'cool':
+            return 'saturate(1.08) hue-rotate(12deg) brightness(1.02)'
+        case 'high-contrast':
+            return 'contrast(1.36) saturate(1.08)'
+        case 'soft':
+            return 'brightness(1.05) contrast(0.9) saturate(0.95)'
         default:
             return 'none'
     }
