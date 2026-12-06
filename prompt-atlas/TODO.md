@@ -169,7 +169,7 @@ asset-URL/direct-heavy-fetch are follow-ups. These are cleanup items, not blocke
       page/export, and a read-only Panel Studio preview/page preview backed by the shared canvas
       renderer, with an alpha-cutoff regression test, page-raster caching across exports, tree-indented drag
       lines, drag hints/auto-scroll, DPR supersampling for previews, and cold/warm PDF measurements
-      with export progress. Remaining M3: richer brushes/effects, PWA/offline.
+      with export progress and Worker-based PDF assembly. Remaining M3: richer brushes/effects, PWA/offline.
 - [x] `project_links` API + both UIs: a Manga project links Atlas experiments; Manga opens Atlas;
       Atlas shows “Used in” and opens Manga; Manga Styles searches Atlas annotations.
 - [x] Cross-tool capture: the Manga link panel can create a new Atlas exploration, link it, and

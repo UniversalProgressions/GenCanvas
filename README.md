@@ -62,7 +62,7 @@ owns the SQLite file and assembles `.atlas.json`; there is no document JSON colu
   - model paint: paint a mask with prompt/negative/denoise/steps/CFG, send the panel composite + mask to the server, which forwards to
     Forge Classic `/sdapi/v1/img2img`; the result becomes a new model layer.
 - Export: current page PNG, all pages as CBZ (`ComicInfo.xml` + page PNGs), or all pages as PDF
-  (DPI 72/150/300 and bleed mm options).
+  (DPI 72/150/300 and bleed mm options; assembly runs in a Web Worker).
 - Cross-tool: link Atlas projects from a Manga project; the shared `web-common` Styles panel
   searches Atlas annotations.
 - PWA shell: installable manifest + Workbox service worker caches the app shell; API requests stay

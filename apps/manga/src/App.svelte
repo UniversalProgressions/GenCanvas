@@ -12,7 +12,6 @@
     import { createClient, ApiError } from '@sdtoolbox/web-common'
     import PanelStudio from './lib/PanelStudio.svelte'
     import { zipSync } from 'fflate'
-    import { PDFDocument } from 'pdf-lib'
     import PageCanvas from './lib/PageCanvas.svelte'
     import ProjectLinksPanel from './lib/ProjectLinksPanel.svelte'
     import StylesView from '@sdtoolbox/web-common/styles'
@@ -409,31 +408,76 @@
         }
     }
 
+    interface PdfWorkerPage {
+        bytes: ArrayBuffer
+        width: number
+        height: number
+    }
+
+    function buildPdfInWorker(
+        pages: PdfWorkerPage[],
+        scale: number,
+        bleed: number,
+        title: string,
+    ): Promise<Uint8Array> {
+        return new Promise((resolve, reject) => {
+            const worker = new Worker(new URL('./lib/pdf.worker.ts', import.meta.url), {
+                type: 'module',
+            })
+            worker.onmessage = (event: MessageEvent<
+                | { type: 'progress'; done: number; total: number }
+                | { type: 'done'; bytes: ArrayBuffer }
+                | { type: 'error'; message: string }
+            >) => {
+                const message = event.data
+                if (message.type === 'progress') {
+                    exportProgress = `PDF ${message.done}/${message.total}`
+                } else if (message.type === 'done') {
+                    worker.terminate()
+                    resolve(new Uint8Array(message.bytes))
+                } else {
+                    worker.terminate()
+                    reject(new Error(message.message))
+                }
+            }
+            worker.onerror = (event) => {
+                worker.terminate()
+                reject(new Error(event.message))
+            }
+            worker.postMessage(
+                { type: 'render', pages, scale, bleed, title },
+                pages.map((page) => page.bytes),
+            )
+        })
+    }
+
     async function exportPdf(): Promise<void> {
         if (!manga || exporting) return
         exporting = true
         try {
-            const pdf = await PDFDocument.create()
-            pdf.setTitle(current?.name ?? 'Manga')
-            pdf.setCreator('SD Toolbox')
             const scale = 72 / pdfDpi
             const bleed = (pdfBleed / 25.4) * 72
-            let pages = 0
             const blobs = await renderPages(manga.pages, 2, (done, total) => {
-                exportProgress = `PDF ${done}/${total}`
+                exportProgress = `PDF 渲染 ${done}/${total}`
             })
+            const pages: PdfWorkerPage[] = []
             for (const [index, blob] of blobs.entries()) {
                 const target = manga.pages[index]
                 if (!blob || !target) continue
-                const image = await pdf.embedPng(new Uint8Array(await blob.arrayBuffer()))
-                const width = target.width * scale
-                const height = target.height * scale
-                const page = pdf.addPage([width + bleed * 2, height + bleed * 2])
-                page.drawImage(image, { x: bleed, y: bleed, width, height })
-                pages += 1
+                pages.push({
+                    bytes: await blob.arrayBuffer(),
+                    width: target.width,
+                    height: target.height,
+                })
             }
-            if (pages === 0) return
-            const bytes = await pdf.save()
+            if (pages.length === 0) return
+            exportProgress = 'PDF 组装中…'
+            const bytes = await buildPdfInWorker(
+                pages,
+                scale,
+                bleed,
+                current?.name ?? 'Manga',
+            )
             downloadBlob(
                 new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'application/pdf' }),
                 `${current?.name ?? 'manga'}.pdf`,
