@@ -166,7 +166,8 @@ asset-URL/direct-heavy-fetch are follow-ups. These are cleanup items, not blocke
 - [x] M3 first paint slice: raster brush opacity/hardness, layer blend modes, tone/speed-line
       layers, reference layers, collapsible tree groups with cycle guard/block moves, and removable image
       masks, text/bubble masks with feather, group masks, group-level blend compositing in
-      page/export, and a toggleable Panel Studio group preview. Remaining M3: richer brushes/effects, PWA/offline.
+      page/export, and a read-only Panel Studio preview backed by the shared canvas renderer.
+      Remaining M3: richer brushes/effects, PWA/offline.
 - [x] `project_links` API + both UIs: a Manga project links Atlas experiments; Manga opens Atlas;
       Atlas shows “Used in” and opens Manga; Manga Styles searches Atlas annotations.
 - [x] Cross-tool capture: the Manga link panel can create a new Atlas exploration, link it, and

@@ -177,6 +177,9 @@ test('Panel Studio edits, saves, rejects unsaved changes, and preserves the page
         buffer: pixel,
     })
     await page.waitForTimeout(300)
+    await page.getByRole('button', { name: '组预览' }).click()
+    await page.getByAltText('组混合预览').waitFor()
+    await page.getByRole('button', { name: '组预览' }).click()
     await page.getByRole('button', { name: '应用' }).click()
     await page.waitForTimeout(1_000)
     await page.getByRole('button', { name: '关闭' }).click()

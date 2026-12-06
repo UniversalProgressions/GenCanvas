@@ -19,6 +19,7 @@
         type MangaPanelLayer,
         type MangaLayerKind,
     } from '@sdtoolbox/shared'
+    import { renderPanelToCanvas } from './render-panel'
 
     let {
         projectId,
@@ -98,8 +99,8 @@
     let dragOverId = $state<string>()
     let dragPosition = $state<'before' | 'after' | 'inside'>()
     let rootDragOver = $state(false)
-    let groupPreview = $state(true)
-    let nestedRendering = false
+    let groupPreview = $state(false)
+    let previewUrl = $state<string>()
     const groups = $derived(layers.filter((layer) => layer.kind === 'group'))
     const displayLayers = $derived.by(() => {
         const visiting = new Set<string>()
@@ -369,9 +370,9 @@
                     ? { stroke: layer.strokeColor ?? '#111111', strokeWidth: layer.strokeWidth as number }
                     : {}),
                 textAlign: layer.align ?? 'left',
-                opacity: nestedRendering ? layer.opacity : effectiveLayerOpacity(layers, layer),
+                opacity: effectiveLayerOpacity(layers, layer),
                 globalCompositeOperation: layer.blendMode ?? 'source-over',
-                visible: nestedRendering ? layer.visible : layerVisible(layers, layer),
+                visible: layerVisible(layers, layer),
                 selectable: !layer.locked,
             }
         }
@@ -379,18 +380,18 @@
             return {
                 left: layer.x,
                 top: layer.y,
-                opacity: nestedRendering ? layer.opacity : effectiveLayerOpacity(layers, layer),
+                opacity: effectiveLayerOpacity(layers, layer),
                 globalCompositeOperation: layer.blendMode ?? 'source-over',
-                visible: nestedRendering ? layer.visible : layerVisible(layers, layer),
+                visible: layerVisible(layers, layer),
                 selectable: !layer.locked,
             }
         }
         return {
             left: layer.x,
             top: layer.y,
-            opacity: nestedRendering ? layer.opacity : effectiveLayerOpacity(layers, layer),
+            opacity: effectiveLayerOpacity(layers, layer),
             globalCompositeOperation: layer.blendMode ?? 'source-over',
-            visible: nestedRendering ? layer.visible : layerVisible(layers, layer),
+            visible: layerVisible(layers, layer),
             selectable: !layer.locked,
         }
     }
@@ -579,38 +580,21 @@
         return undefined
     }
 
-    async function makeLayerTree(
-        entries: MangaPanelLayer[],
-        parentId: string | null,
-    ): Promise<FabricObject[]> {
-        const objects: FabricObject[] = []
-        for (const layer of entries) {
-            if ((layer.groupId ?? null) !== parentId || !layer.visible) continue
-            if (layer.kind === 'group') {
-                const children = await makeLayerTree(entries, layer.id)
-                if (children.length === 0) continue
-                const group = new Group(children, {
-                    left: 0,
-                    top: 0,
-                    originX: 'left',
-                    originY: 'top',
-                    opacity: layer.opacity,
-                    globalCompositeOperation: layer.blendMode ?? 'source-over',
-                    selectable: false,
-                    evented: false,
-                })
-                group.set('layerId', layer.id)
-                await applyTextMask(group, layer)
-                layerObjects.set(layer.id, [group])
-                objects.push(group)
-            } else {
-                const object = await makeLayerObject(layer)
-                if (!object) continue
-                layerObjects.set(layer.id, [object])
-                objects.push(object)
-            }
+    async function refreshPreview(): Promise<void> {
+        if (!groupPreview) {
+            previewUrl = undefined
+            return
         }
-        return objects
+        commitTextEdit()
+        syncTextFromObjects()
+        const canvas = await renderPanelToCanvas(
+            { ...panel, layers },
+            {
+                assetUrl: api.assetUrl,
+                layerCanvas: (layer) => paintCanvases.get(layer.id),
+            },
+        )
+        previewUrl = canvas.toDataURL('image/png')
     }
 
     async function renderLayers(): Promise<void> {
@@ -620,21 +604,16 @@
         }
         layerObjects.clear()
         paintImages.clear()
-        nestedRendering = groupPreview
-        if (groupPreview) {
-            const objects = await makeLayerTree(layers, null)
-            for (const object of objects) fabric.add(object)
-        } else {
-            for (const layer of [...layers].sort((a, b) => layers.indexOf(a) - layers.indexOf(b))) {
-                const object = await makeLayerObject(layer)
-                if (!object) continue
-                layerObjects.set(layer.id, [object])
-                fabric.add(object)
-            }
+        for (const layer of [...layers].sort((a, b) => layers.indexOf(a) - layers.indexOf(b))) {
+            const object = await makeLayerObject(layer)
+            if (!object) continue
+            layerObjects.set(layer.id, [object])
+            fabric.add(object)
         }
-        nestedRendering = false
         fabric.requestRenderAll()
+        if (groupPreview) void refreshPreview()
     }
+
     function syncSelection(): void {
         const selected = fabric?.getActiveObject() as FabricObject | undefined
         const id = selected?.get('layerId') as string | undefined
@@ -654,6 +633,23 @@
         layer.height = Math.max(20, Math.round((target.height ?? 1) * (target.scaleY ?? 1)))
         remember()
         markDirty()
+    }
+
+    async function toggleGroupPreview(): Promise<void> {
+        if (!fabric) return
+        groupPreview = !groupPreview
+        brushOn = false
+        eraser = false
+        maskMode = false
+        fabric.isDrawingMode = false
+        fabric.selection = !groupPreview
+        fabric.discardActiveObject()
+        if (groupPreview) {
+            await refreshPreview()
+        } else {
+            previewUrl = undefined
+        }
+        fabric.requestRenderAll()
     }
 
     function markDirty(): void {
@@ -1349,10 +1345,7 @@
             <button class="toolbar" onclick={redoHistory} disabled={historyIndex >= history.length - 1}>↷</button>
             <button
                 class={`toolbar ${groupPreview ? 'primary' : ''}`}
-                onclick={() => {
-                    groupPreview = !groupPreview
-                    void renderLayers()
-                }}
+                onclick={() => void toggleGroupPreview()}
                 disabled={busy || modelBusy}
             >组预览</button>
             <button
@@ -1457,11 +1450,18 @@
                     ;(event.currentTarget as HTMLInputElement).value = ''
                 }}
             />
-            <div class="flex min-w-0 flex-1 items-center justify-center overflow-auto bg-[#0f0f13] p-5">
+            <div class="relative flex min-w-0 flex-1 items-center justify-center overflow-auto bg-[#0f0f13] p-5">
                 <canvas
                     bind:this={canvasEl}
-                    class="max-h-[70vh] max-w-full rounded-sm bg-white shadow-2xl"
+                    class={`max-h-[70vh] max-w-full rounded-sm bg-white shadow-2xl ${groupPreview ? 'hidden' : ''}`}
                 ></canvas>
+                {#if groupPreview && previewUrl}
+                    <img
+                        class="max-h-[70vh] max-w-full rounded-sm bg-white shadow-2xl"
+                        src={previewUrl}
+                        alt="组混合预览"
+                    />
+                {/if}
             </div>
 
             <aside class="flex w-64 shrink-0 flex-col border-l border-white/10">
