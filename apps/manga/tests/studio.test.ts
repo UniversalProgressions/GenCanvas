@@ -438,7 +438,25 @@ test('adds a page using the selected size preset', async () => {
     await page.waitForTimeout(600)
 
     const project = await projectDocument('Manga Studio test')
-    const last = project.document.pages.at(-1)
-    expect(last?.width).toBe(800)
-    expect(last?.height).toBe(1200)
+    const webtoon = project.document.pages.find(
+        (page) => page.width === 800 && page.height === 1200,
+    )
+    expect(webtoon).toBeTruthy()
+}, 30_000)
+
+test('keyboard shortcuts navigate, delete a panel and save', async () => {
+    await page.getByRole('button', { name: 'Manga Studio test' }).first().click()
+    await page.waitForTimeout(400)
+    const before = await projectDocument('Manga Studio test')
+    const firstPagePanels = before.document.pages[0]?.panels.length ?? 0
+    await page.keyboard.press('PageDown')
+    await page.waitForTimeout(300)
+    await page.keyboard.press('Delete')
+    await page.waitForTimeout(300)
+    await page.keyboard.press('Control+s')
+    await page.waitForTimeout(700)
+
+    const after = await projectDocument('Manga Studio test')
+    expect(after.document.pages[1]?.panels.length).toBe(Math.max(0, (before.document.pages[1]?.panels.length ?? 0) - 1))
+    expect(after.document.pages[0]?.panels.length).toBe(firstPagePanels)
 }, 30_000)

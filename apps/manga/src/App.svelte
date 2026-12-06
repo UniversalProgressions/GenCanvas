@@ -83,10 +83,12 @@
     onMount(() => {
         void load()
         window.addEventListener('beforeunload', beforeUnload)
+        window.addEventListener('keydown', handleShortcuts)
     })
 
     onDestroy(() => {
         window.removeEventListener('beforeunload', beforeUnload)
+        window.removeEventListener('keydown', handleShortcuts)
     })
 
     $effect(() => {
@@ -252,10 +254,60 @@
         if (!manga) return
         const preset = PAGE_PRESETS[pagePreset]
         const next = defaultPage(preset.width, preset.height)
-        manga = { ...manga, pages: [...manga.pages, next] }
+        const pages = [...manga.pages]
+        pages.splice(pageIndex + 1, 0, next)
+        manga = { ...manga, pages }
         markPageDirty()
-        pageIndex = manga.pages.length - 1
+        pageIndex += 1
         selectedId = next.panels[0]?.id
+    }
+
+    function changePage(delta: number): void {
+        if (!manga || manga.pages.length === 0) return
+        const next = Math.max(0, Math.min(manga.pages.length - 1, pageIndex + delta))
+        if (next === pageIndex) return
+        pageIndex = next
+        selectedId = manga.pages[next]?.panels[0]?.id
+    }
+
+    function removePage(): void {
+        if (!manga || !page) return
+        if (manga.pages.length <= 1) {
+            error = '至少保留一页。'
+            return
+        }
+        if (!confirm(`删除第 ${pageIndex + 1} 页？`)) return
+        const pages = manga.pages.filter((item) => item.id !== page.id)
+        manga = { ...manga, pages }
+        pageIndex = Math.max(0, Math.min(pageIndex, pages.length - 1))
+        selectedId = pages[pageIndex]?.panels[0]?.id
+        markPageDirty()
+    }
+
+    function handleShortcuts(event: KeyboardEvent): void {
+        const target = event.target as HTMLElement | null
+        if (
+            target?.closest('input, textarea, select, [contenteditable="true"]') ||
+            studioPanelId ||
+            linksOpen ||
+            stylesOpen
+        ) {
+            return
+        }
+        if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
+            event.preventDefault()
+            void save()
+        } else if (event.key === 'Delete' || event.key === 'Backspace') {
+            if (!selected) return
+            event.preventDefault()
+            removePanel(selected.id)
+        } else if (event.key === 'PageDown') {
+            event.preventDefault()
+            changePage(1)
+        } else if (event.key === 'PageUp') {
+            event.preventDefault()
+            changePage(-1)
+        }
     }
 
     function clonePanel(source: MangaPanel): MangaPanel {
@@ -761,6 +813,7 @@
             <button class={`toolbar ${pageZoom === 'actual' ? 'primary' : ''}`} onclick={() => (pageZoom = 'actual')}>100%</button>
             <button class="toolbar" onclick={addPanel} disabled={!manga}>+ 分格</button>
             <button class="toolbar" onclick={duplicatePage} disabled={!manga}>复制页</button>
+            <button class="toolbar text-red-700" onclick={removePage} disabled={!manga}>删除页</button>
             <button class="toolbar" onclick={() => (linksOpen = true)} disabled={!current}>关联 Atlas</button>
             <button class="toolbar" onclick={() => (stylesOpen = true)}>Styles</button>
             <button class="toolbar" onclick={() => selected && openStudio(selected.id)} disabled={!selected || busy}>编辑分格</button>
