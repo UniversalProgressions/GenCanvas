@@ -1,15 +1,14 @@
 # One product, two frontends: the unified structure
 
-**Status: Phase 1b, Manga M1 and the M2 Panel Studio core implemented 2026-12-06; page-layout Fabric migration and M2 polish remain.** Prompt
+**Status: documentation migrated to the target layout on 2026-12-07; Phase 1b, Manga M1/M2 and the panel geometry upgrade are implemented.** Prompt
 Atlas and Manga Editor are one product — **GenCanvas** — but **two frontends** sharing one backend
 and one set of packages. The
 storage design is in `central-storage.md`; the Atlas style feature is in
 `../atlas/style-annotations.md`; the tag vocabulary is in `../vocabulary.md`. The new apps are `apps/atlas`, `apps/server` and the `apps/manga` placeholder; the old FSA app is
 retired from the workspaces and kept as historical source.
 
-> Relative paths in this document and the design docs point at the target `docs/` layout. Until the
-> phase 1b move the Atlas docs are under `prompt-atlas/docs/`; the content is already written for the
-> target.
+> The documentation migration to the target `docs/` layout completed on 2026-12-07; relative paths
+> below point at the current locations.
 
 ## 1. The decision
 
@@ -145,8 +144,8 @@ sdtoolbox/
 
 Current state after Phase 1b: `apps/atlas`, `apps/server`, `apps/manga`, `packages/shared` and
 `packages/web-common` exist and pass their checks. The old FSA Atlas app and Manga prototype are
-retired from the workspaces and kept as source history; the design docs are still under
-`prompt-atlas/docs`.
+retired from the workspaces and kept as source history; the design docs now live in their target
+`docs/` locations.
 
 Package names: `@gencanvas/atlas`, `@gencanvas/manga`, `@gencanvas/server`,
 `@gencanvas/shared`, `@gencanvas/web-common`; root workspaces `apps/*` and `packages/*`. The old
@@ -285,10 +284,10 @@ optional workers/IndexedDB cache) belongs there.
 - `archive/sd-manga-editor-app` → retired; its useful demo code is not the editor. `apps/manga` is a new
   build informed by `research/manga-editor-*`.
 - `prompt-atlas/docs` → `docs/platform` (`central-storage.md`), `docs/atlas` (persistence, comparison,
-  covers, style-annotations), and `docs/vocabulary.md` (phase 1b).
-- `prompt-atlas/TODO.md` → root `TODO.md` (phase 1b).
-- `docs/api-wiring.md` → `docs/platform/api-wiring.md`.
-- `docs/The File System Access API …md` → `docs/reference/`.
+  covers, style-annotations), and `docs/vocabulary.md` — **done 2026-12-07**.
+- `prompt-atlas/TODO.md` → root `TODO.md` — **done**.
+- `docs/api-wiring.md` → `docs/platform/api-wiring.md` — **done**.
+- `docs/The File System Access API …md` → `docs/reference/` — **done**.
 - `repos/`, `research/`, `agent-patterns/`, `.agents/` stay.
 - The old FSA docs are historical; FSA survives for importing legacy Atlas projects and exporting.
 

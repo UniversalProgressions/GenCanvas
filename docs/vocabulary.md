@@ -6,7 +6,7 @@ annotations and the Manga app's Styles search. It records where the vocabulary c
 file contains, how it is imported, and what the app does with a tag that is not in it.
 
 > Relative paths assume the target `docs/` layout. Until the docs move the files are still under
-> `prompt-atlas/docs/`.
+> `docs/`.
 >
 > This is the provenance record the user asked for: a future reader must be able to tell which
 > snapshot was used and why.

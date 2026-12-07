@@ -21,6 +21,6 @@ only place a handle is described and `browser.ts` the only module that touches `
 A second implementation of that interface lives in `tests/fake-fs.ts`, which is what lets both test
 lanes run with no disk at all.
 
-The design is `../docs/local-files.md` (where the bytes live and who may write them) and
-`../docs/fsa-checklist.md` holds the checks only a real browser can run — the pickers and drops are
+The design is `../docs/archive/local-files.md` (where the bytes live and who may write them) and
+`../docs/archive/fsa-checklist.md` holds the checks only a real browser can run — the pickers and drops are
 native, so no driver can reach them.

@@ -9,7 +9,7 @@
  *
  * **The reason for the number changed with the cutover, and the number did not.** It used to be a
  * ceiling below the server's own idle timeout — past that the runtime closed the connection and the
- * app saw a `503`, which reads exactly like a dead server (`docs/api-wiring.md`). There is no wire and
+ * app saw a `503`, which reads exactly like a dead server (`docs/platform/api-wiring.md`). There is no wire and
  * no idle timeout now. What the budget bounds instead is the one thing left that can run long: the
  * loop over a project's assets, and the writes a save makes before its record. The measurement behind
  * it is the same one — a 5000-file scan at 10.6 ms/image is about 53 s, so 110 s is twice the worst
@@ -55,7 +55,7 @@ export function deadline(budgetMs: number): Deadline {
  * Whether a thrown error is an abort rather than a failure.
  *
  * Not used, and kept out of the sources on purpose. Eden wraps a failed fetch into an error object
- * rather than letting it out (measured — Trap 6 in `docs/api-wiring.md`), so a caught `AbortError`
+ * rather than letting it out (measured — Trap 6 in `docs/platform/api-wiring.md`), so a caught `AbortError`
  * never arrives; what every call checks instead is `signal.aborted`, which is true in both paths and
  * is the fact the caller actually cares about.
  */

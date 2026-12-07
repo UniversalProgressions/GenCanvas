@@ -53,7 +53,7 @@
 ### 后端框架与类型安全 API
 
 - 当前方向是后端使用 **Bun + Elysia**，浏览器调用通过 **Eden** 获得前后端共享的路由类型。
-- 接入应参考仓库的 [`docs/api-wiring.md`](../docs/api-wiring.md)：避免前端运行时导入后端代码、保持客户端 API 前缀和服务器路由一致，并验证 Eden 对成功/错误响应的类型。
+- 接入应参考仓库的 [`docs/api-wiring.md`](../docs/platform/api-wiring.md)：避免前端运行时导入后端代码、保持客户端 API 前缀和服务器路由一致，并验证 Eden 对成功/错误响应的类型。
 - 现阶段这些是目标技术方向；漫画编辑器自己的 Elysia routes、API、package/workspace 均未创建。
 
 ## 前后端职责划分原则

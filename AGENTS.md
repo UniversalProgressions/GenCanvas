@@ -7,18 +7,19 @@
 On 2026-12-05 the user merged Prompt Atlas and Manga Editor into **one product**, **GenCanvas**,
 but kept **two frontends**: the editors are both image-heavy and must not share a browser document.
 One backend and one shared platform sit underneath. The decision and target repository layout are
-`docs/platform/structure.md`; the storage design is `prompt-atlas/docs/central-storage.md`; the
+`docs/platform/structure.md`; the storage design is `docs/platform/central-storage.md`; the
 project-data recovery model is `docs/platform/backups.md`; the style feature is
-`prompt-atlas/docs/style-annotations.md`; the merged Danbooru+e621 vocabulary is
-`prompt-atlas/docs/vocabulary.md`.
+`docs/atlas/style-annotations.md`; the merged Danbooru+e621 vocabulary is
+`docs/vocabulary.md`.
 
 **Phase 1b, Manga M1, the M2 Fabric page + Panel Studio core and the panel geometry upgrade are in place (2026-12-06):** `apps/atlas` has node style annotations, Styles search and
 legacy import/export; `apps/server` has annotation/search/vocabulary routes and snapshots that
 include annotations; `apps/manga` has the Fabric page layout, the M2 Panel Studio (panel layers, text/bubbles, brush, dirty exit), the Forge Classic paint proxy, polygon panels with a vertex editor, a straight-line knife split and two-layer autosave; see `docs/manga/rebuild.md`, `docs/manga/panel-studio.md`, `docs/manga/panel-geometry-upgrade.md`, `docs/manga/autosave.md` and `docs/manga/forge-paint.md`. The old FSA app
 under `archive/prompt-atlas-app` (and `archive/sd-manga-editor-app`) is retired from the workspaces
 and kept only as a historical reference; the
-new apps keep FSA solely for reading a legacy project folder on import. Design docs still live under
-`prompt-atlas/docs/`.
+new apps keep FSA solely for reading a legacy project folder on import. Design docs live under
+`docs/platform/`, `docs/atlas/`, `docs/manga/` and `docs/vocabulary.md`; the FSA-era notes are in
+`docs/archive/`.
 
 | Target path | Package | Stack |
 | --- | --- | --- |
@@ -44,7 +45,7 @@ Manga project does not create annotations in v1.
 - **One TypeScript version for the two apps, server and packages: 6.x.** `svelte-check` refuses 7,
   and the old apps already use 6. The root keeps `typescript: ^7` as a peer for Bun-side tooling
   that nobody runs today; it must stay out of the build. Two compilers mean two Elysias and Bun
-  globals in an app's program — traps 2 and 3 in `docs/api-wiring.md`.
+  globals in an app's program — traps 2 and 3 in `docs/platform/api-wiring.md`.
 - **Elysia composition.** The server is one Bun process:
   `new Elysia().use(platform).use(atlas).use(manga)`. Each feature is an Elysia plugin; platform
   owns projects/collections/assets/styles, the features own their rows. One SQLite file, one
@@ -56,8 +57,7 @@ Manga project does not create annotations in v1.
   a peer, while the legacy `drizzle-typebox` generator uses `@sinclair/typebox` 0.x; mixing them
   causes symbol conflicts and the “Type instantiation is possibly infinite” error. Our API payloads
   are documents/commands, not table rows, so we use Elysia `t` for request validation and Drizzle
-  types only inside repositories. The full note is in `docs/api-wiring.md` (moving to
-  `docs/platform/api-wiring.md` in phase 1b).
+  types only inside repositories. The full note is in `docs/platform/api-wiring.md`.
 - **SQLite, not PostgreSQL.** `bun:sqlite` + Drizzle `bun-sqlite`; one file (`data/sdtoolbox.sqlite`),
   WAL, `foreign_keys=ON`, `busy_timeout`, `STRICT` tables. The Atlas graph is relational
   (`atlas_nodes`/`atlas_node_images`/`atlas_edges`); `.atlas.json` is assembled for export and parsed
@@ -82,12 +82,10 @@ Manga project does not create annotations in v1.
   `bun run project:restore`, `bun run project:verify`. Development needs no database service;
   `.env` sets `DATABASE_PATH`, `ASSET_DIR` and `BACKUP_DIR`. Browser-test waiting rules and timings
   are in `docs/platform/testing.md`.
-- Current design docs are still under `prompt-atlas/docs/`; moving them to `docs/platform`,
-  `docs/atlas`, `docs/manga` and `docs/vocabulary.md` is a cleanup. The new
-  `docs/platform/structure.md` and `docs/platform/backups.md` are already in the target location.
-  `prompt-atlas/TODO.md` still holds the phases.
-  `prompt-atlas/docs/local-files.md` and `fsa-checklist.md` are historical records of the FSA era;
-  no storage path writes through FSA today. FSA survives only in the read-only legacy Atlas import
+- Design docs are now in the target layout: `docs/platform/`, `docs/atlas/`, `docs/manga/` and
+  `docs/vocabulary.md`; root `TODO.md` holds the phases. `docs/archive/local-files.md` and
+  `docs/archive/fsa-checklist.md` are historical records of the FSA era; no storage path writes
+  through FSA today. FSA survives only in the read-only legacy Atlas import
   (`apps/atlas/src/lib/legacy-import.ts`) and the browser-side export download.
 
 ## Dependencies with a pattern file

@@ -463,7 +463,7 @@ passes through them:
 
 Every path here is a **route path**. The tool serves them under its own segment —
 `/api/atlas` — and the segment lives in the app's client as its base, not on the routes;
-`docs/api-wiring.md` says why. A tool owns its segment so that standing alone and being
+`docs/platform/api-wiring.md` says why. A tool owns its segment so that standing alone and being
 composed with the other tools later put it in the same place.
 
 **What is not an endpoint, and where it went:**
@@ -509,7 +509,7 @@ client is addressed with an empty base so the proxy decides where `/api` lives i
 development and the server decides in a served build. That is what lets `displayUrl()`
 return a relative URL and still work. How the two sides are joined, and the two traps that
 come with it — a second Elysia install, and Bun globals arriving in the app's program — are
-in `docs/api-wiring.md`, which is written to be reused by the next tool.
+in `docs/platform/api-wiring.md`, which is written to be reused by the next tool.
 
 ## 9. Stored vs derived
 

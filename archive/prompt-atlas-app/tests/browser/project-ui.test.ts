@@ -771,7 +771,7 @@ describe('one drag, one door', () => {
      * Make the drag interface answer "a folder" for the length of one test.
      *
      * A synthetic `DataTransfer` cannot carry a directory handle the way the file manager does — that
-     * seam needs a real drag, which is what `docs/fsa-checklist.md` §1 is for. Patching the
+     * seam needs a real drag, which is what `docs/archive/fsa-checklist.md` §1 is for. Patching the
      * **prototype** is the only lever a page has, and it is not a matter of taste: a patched *item* is
      * useless, because the list hands out a fresh `DataTransferItem` on every access and the app would
      * never see the property. Returns the undo.

@@ -20,7 +20,7 @@ Read with:
 - `api-wiring.md` — the Elysia/Eden traps, current again.
 
 > Relative paths assume the target `docs/` layout from `structure.md`. Until the phase 1 move the
-> files are still under `prompt-atlas/docs/`; the content is the same.
+> files now live under `docs/platform/`; the content is the same.
 
 ## 1. The decision
 
@@ -158,7 +158,7 @@ sdtoolbox/
 
 Current state after M1: `apps/atlas`, `apps/server`, `apps/manga`, `packages/shared` and
 `packages/web-common` are the product; the old FSA apps are retired from the workspaces and kept as
-source history. Design docs still live under `prompt-atlas/docs`.
+source history. Design docs live under `docs/platform/`, `docs/atlas/`, `docs/manga/` and `docs/vocabulary.md`.
 
 Package names: `@gencanvas/atlas`, `@gencanvas/manga`, `@gencanvas/server`,
 `@gencanvas/shared`, `@gencanvas/web-common`; root workspaces `apps/*` and `packages/*`.

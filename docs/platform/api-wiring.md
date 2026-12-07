@@ -2,7 +2,7 @@
 
 > **Current again, 2026-12-05.** GenCanvas (the merged Prompt Atlas + Manga Editor) is moving to a
 > client/server design for central storage, node style annotations and the Manga editor
-> (`docs/platform/structure.md`, `prompt-atlas/docs/central-storage.md`). Two frontends
+> (`docs/platform/structure.md`, `docs/platform/central-storage.md`). Two frontends
 > (`apps/atlas`, `apps/manga`), one `apps/server` composed from `platform`/`atlas`/`manga` Elysia
 > plugins, and the `shared`/`web-common` packages. Both apps follow this document, and traps 2 and 3
 > are live constraints rather than history: one TypeScript version, one Elysia, and each app imports
@@ -347,7 +347,7 @@ browser.
 > bare `bun test` would read the app's tests as plain TypeScript.
 >
 > **2026-12-05** — `shared` and `server` return with the central-storage migration
-> (`prompt-atlas/docs/central-storage.md`), but the two-runner arrangement is not coming back: both
+> (`docs/platform/central-storage.md`), but the two-runner arrangement is not coming back: both
 > new lanes are planned on Vitest, and the `bunfig.toml` files still keep bare `bun test` from
 > reading the app's tests as plain TypeScript.
 
@@ -416,7 +416,7 @@ Worth deciding on purpose, because the reflex is to add one:
 
 > **2026-10-03 — the tool this was written for no longer has a backend, so this section's premise has
 > lost a tool.** Prompt Atlas reads its projects through the File System Access API
-> (`prompt-atlas/docs/local-files.md`), `prompt-atlas/server` has been deleted, and there is no
+> (`docs/archive/local-files.md`), `prompt-atlas/server` has been deleted, and there is no
 > `bun run dev` on two terminals any more. The rest of this document still describes the shape a *new*
 > tool with a backend should take, which is why it is kept rather than rewritten — but nothing here is
 > a description of the atlas.

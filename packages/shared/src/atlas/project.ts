@@ -3,7 +3,7 @@ import type { AtlasAsset } from './types';
 /**
  * The project file: a journal written down.
  *
- * See `prompt-atlas/docs/persistence.md` §3 for the file itself, and §9 for the line
+ * See `docs/atlas/persistence.md` §3 for the file itself, and §9 for the line
  * this module draws — what is stored here against what is parsed again on open.
  * Everything that can be re-derived from the bytes (parameters, prompts, seeds,
  * issues, prompt tags, parameter diffs) is deliberately absent: a stored copy could

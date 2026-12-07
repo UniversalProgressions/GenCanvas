@@ -5,7 +5,7 @@
 server design is in `../platform/central-storage.md`; the tag vocabulary is in `../vocabulary.md`.
 
 > Relative paths assume the target `docs/` layout from `structure.md`. Until the phase 1 move the
-> files are still under `prompt-atlas/docs/`; the content is the same.
+> files now live under `docs/atlas/`; the content is the same.
 
 ## 1. The problem, stated without the word "card"
 

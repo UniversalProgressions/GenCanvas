@@ -5,9 +5,12 @@ What is left, written to be picked up cold.
 **2026-12-05: the direction changed twice, in one day.** Prompt Atlas and Manga Editor are being
 merged into one product, **GenCanvas**; the backend is Bun + Elysia + **SQLite**; the front ends are
 two separate Svelte 5 + Vite apps (`apps/atlas`, `apps/manga`) sharing one platform. The target layout and the project-kind model are in
-`../docs/platform/structure.md`. The storage design is `docs/central-storage.md` (already generalized
-to the platform), the style feature is `docs/style-annotations.md`, and the tag list is
+`docs/platform/structure.md`. The storage design is `docs/platform/central-storage.md` (already generalized
+to the platform), the style feature is `docs/atlas/style-annotations.md`, and the tag list is
 `docs/vocabulary.md`.
+
+**Docs migration is complete (2026-12-07):** the design docs live under `docs/platform`, `docs/atlas`,
+`docs/manga`, `docs/vocabulary.md`; `docs/archive` holds the historical FSA notes.
 
 **Phase 1a is in place:** `apps/atlas`, `apps/server`, `packages/shared` and `packages/web-common`.
 The old FSA apps (`archive/prompt-atlas-app`, `archive/sd-manga-editor-app`) remain as references;
@@ -45,7 +48,7 @@ FSA survives only for importing legacy Atlas projects and exporting.
   project-list/placeholder. `apps/atlas` has 319 logic tests; root `test`/`check` pass.
 - The old FSA app is retired from the workspaces and kept as historical source. The new Atlas app
   keeps FSA only for reading a legacy project folder on import; no storage path writes through FSA.
-  The five manual FSA checks in `docs/fsa-checklist.md` §0 are historical; they no longer gate the app.
+  The five manual FSA checks in `docs/archive/fsa-checklist.md` §0 are historical; they no longer gate the app.
 - The style feature is a node annotation, not a card: one annotation per Atlas node, multiple
   `artist`/`material`/`other` subjects, Danbooru/e621 tags, a note, a prompt excerpt; a global Styles view
   searches them across projects with per-project counts. Manga consumes the search; it does not get
@@ -67,22 +70,22 @@ FSA survives only for importing legacy Atlas projects and exporting.
 | Annotation | Atlas nodes only in v1; `annotation_tags` join table; multiple subjects; detach on node deletion; hard delete + JSON snapshot |
 | Vocabulary | offline merged Danbooru+e621 list; `source` column; out-of-vocabulary tags allowed and marked |
 | Export | zip per kind; Atlas document assembled from rows, includes `assets/` + `annotations.json` |
-| Recovery | per-project JSON envelopes before each mutation; last 20; host `backups/projects/`; `project:restore`; see `../docs/platform/backups.md` |
+| Recovery | per-project JSON envelopes before each mutation; last 20; host `backups/projects/`; `project:restore`; see `docs/platform/backups.md` |
 | Manga | project kind + placeholder in phase 1b; M1 basic editor after; separate canvas engine |
 | Metadata parsing | client-side in v1; a server cache is a later additive step |
 
 ## Phase 0 — design (done 2026-12-05)
 
-- [x] `../docs/platform/structure.md` — one product, two frontends, two project kinds, target tree,
+- [x] `docs/platform/structure.md` — one product, two frontends, two project kinds, target tree,
       Tailwind policy, Elysia plugin composition, Manga milestones.
-- [x] `docs/central-storage.md` — generalized to the platform: SQLite relational Atlas, `kind`
+- [x] `docs/platform/central-storage.md` — generalized to the platform: SQLite relational Atlas, `kind`
       metadata, platform/atlas/manga plugins, Atlas-only annotations, Manga placeholder.
-- [x] `docs/style-annotations.md` — Atlas-node annotation, subjects, global Styles search, counts,
+- [x] `docs/atlas/style-annotations.md` — Atlas-node annotation, subjects, global Styles search, counts,
       detach, export.
 - [x] `docs/vocabulary.md` — source URL, file/date, license, CSV format, import and update procedure.
 - [x] `AGENTS.md`, `README.md`, this file; Manga rebuild note.
-- [x] Dated historical notes on `docs/local-files.md`, `docs/fsa-checklist.md`, `docs/persistence.md`,
-      `../docs/api-wiring.md`.
+- [x] Dated historical notes on `docs/archive/local-files.md`, `docs/archive/fsa-checklist.md`, `docs/atlas/persistence.md`,
+      `docs/platform/api-wiring.md`.
 
 ## Phase 1a — Atlas walking skeleton (done 2026-12-05)
 
@@ -111,7 +114,7 @@ image, save, reopen.
       route/annotations are 1b.
 - [x] Recovery: project JSON envelope writer before save/delete; validation, atomic write,
       20-snapshot retention, fail-closed; `project:restore` / `project:export-all`; `db:migrate`
-      pre-exports; server test covers save + restore. See `../docs/platform/backups.md`.
+      pre-exports; server test covers save + restore. See `docs/platform/backups.md`.
 - [x] Root scripts: `dev:server`, `dev:atlas`, `db:generate`, `db:migrate`, `server:test`,
       `atlas:check`; root `test`/`check` include the old app, the new Atlas app and the server
       (3 server tests, 401 Atlas logic tests). The Manga prototype lane retires in 1b.
@@ -190,7 +193,7 @@ asset-URL/direct-heavy-fetch are follow-ups. These are cleanup items, not blocke
       presets, page layout templates, keyboard shortcuts, and a 100%-preview/export pixel regression test.
       Cold PDF optimization is frozen at ~3.3 s/20 pages; revisit only on 50+ pages, reported pain,
       or a changed print/DPI requirement. Text now supports vertical writing and six bubble shapes. Rendering engine decision: Canvas 2D + Fabric, WebGL deferred (see
-      `../docs/manga/rendering-engine.md`). Remaining M3: the richer brush engine
+      `docs/manga/rendering-engine.md`). Remaining M3: the richer brush engine
       (pressure/texture, more brush types, smudge), more effects, exact CSS-textarea typing line
       breaks, PWA/offline.
 - [x] `project_links` API + both UIs: a Manga project links Atlas experiments; Manga opens Atlas;
@@ -251,7 +254,7 @@ asset-URL/direct-heavy-fetch are follow-ups. These are cleanup items, not blocke
       pages (270 panels/1,080 layers) save 203 ms/open 9.4 ms. Browser/Fabric baseline: 20 pages /
       180 panels / 816 layers, project open 702 ms, page switch 355 ms, studio 594 ms, PDF 3.1 s.
       Asset-heavy decode benchmark is deferred until real usage/reported lag; see
-      `../docs/platform/performance-browser.md`. This is not an active main workstream.
+      `docs/platform/performance-browser.md`. This is not an active main workstream.
 - [x] FSA retirement closed (2026-12-06): no storage path writes through FSA; only the read-only
       legacy Atlas import (`apps/atlas/src/lib/legacy-import.ts`) and the browser export download use
       it. The historical `local-files.md` / `fsa-checklist.md` remain intentionally marked as history;
@@ -275,11 +278,11 @@ migration:
 - **A fixture must be able to disagree with the code.** The fake FS learned to lie (drop writes,
   fail part-way, refuse permission, hold a write). The fake `ProjectApi` must do the same.
 - **Parameters are never stored; opening re-reads them.** That is still the price in the client-side
-  parse design: opening an Atlas project fetches and parses its assets. See `docs/central-storage.md` §7.
+  parse design: opening an Atlas project fetches and parses its assets. See `docs/platform/central-storage.md` §7.
 - **The five FSA manual checks are historical.** A cancelled picker, a private window, a moved
   folder, two tabs, and a save whose grant has gone described the FSA storage. The server replaces
   them; two tabs become the 409 conflict, and the import/export path gets its own shorter checklist.
-- **The old server's traps are current again.** Read `../docs/api-wiring.md` before wiring: two
+- **The old server's traps are current again.** Read `docs/platform/api-wiring.md` before wiring: two
   TypeScript compilers mean two Elysias, and importing the server's runtime type brings Bun globals
   into the app. One compiler, one Elysia, `import type` only.
 - **A folder was the unit because a file handle has no parent.** The server removes that constraint;
@@ -342,9 +345,9 @@ migration:
   "how much space" view can come later.
 - **A detached-annotation view.** The data is kept; the UI to restore/delete detached notes is not
   built.
-- **Two small comparison-window items.** A focus trap and true optical equality (`docs/comparison.md`
+- **Two small comparison-window items.** A focus trap and true optical equality (`docs/atlas/comparison.md`
   §10).
-- **Pinning from the cover's thumbnail** (`docs/covers.md` §10).
+- **Pinning from the cover's thumbnail** (`docs/atlas/covers.md` §10).
 - **PWA/offline.** The server is required now, for both tools; offline editing is a different
   project, not a service-worker step.
 - **Manga annotation targets.** v1 searches Atlas annotations from Manga; annotating pages/panels is
@@ -354,7 +357,7 @@ migration:
 
 ## Open, and deliberately not decided here
 
-- Orphan asset GC timing and policy (`docs/central-storage.md` §12).
+- Orphan asset GC timing and policy (`docs/platform/central-storage.md` §12).
 - Project-name collisions in one collection: warn now, unique index only if a rename UI arrives.
 - Whether detached annotations need a maintenance view.
 - Whether a server-side metadata cache is worth it after the performance pass.

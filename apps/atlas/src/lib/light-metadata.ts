@@ -10,7 +10,7 @@ import type {
  * The fields a digest carries, which is everything a node card and its badges read.
  *
  * Structural rather than the Eden type on purpose: this module sits on the guard's side of the
- * boundary (`docs/api-wiring.md`), so it must not name anything that comes from the server.
+ * boundary (`docs/platform/api-wiring.md`), so it must not name anything that comes from the server.
  */
 export interface DigestFields {
     status: MetadataStatus;

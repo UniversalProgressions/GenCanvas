@@ -17,9 +17,9 @@ document; they share the platform underneath.
 > proxy, and a storage inventory/retention/deep-GC panel. Pressure/texture brushes, exact CSS-textarea
 typing line breaks and PWA/offline remain.
 >
-> Design: [`structure.md`](docs/platform/structure.md) · [`central-storage.md`](prompt-atlas/docs/central-storage.md) ·
-> [`backups.md`](docs/platform/backups.md) · [`style-annotations.md`](prompt-atlas/docs/style-annotations.md) ·
-> [`vocabulary.md`](prompt-atlas/docs/vocabulary.md) · [`manga/rebuild.md`](docs/manga/rebuild.md) ·
+> Design: [`structure.md`](docs/platform/structure.md) · [`central-storage.md`](docs/platform/central-storage.md) ·
+> [`backups.md`](docs/platform/backups.md) · [`style-annotations.md`](docs/atlas/style-annotations.md) ·
+> [`vocabulary.md`](docs/vocabulary.md) · [`manga/rebuild.md`](docs/manga/rebuild.md) ·
 > [`manga/panel-studio.md`](docs/manga/panel-studio.md) · [`manga/forge-paint.md`](docs/manga/forge-paint.md) · [`performance-baseline.md`](docs/platform/performance-baseline.md) · [`performance-browser.md`](docs/platform/performance-browser.md) · [`paint-provider.md`](docs/platform/paint-provider.md) · [`rendering-engine.md`](docs/manga/rendering-engine.md) · [`panel-geometry-upgrade.md`](docs/manga/panel-geometry-upgrade.md).
 
 ## Packages
@@ -165,8 +165,8 @@ workspaces.
 - `apps/atlas`, `apps/manga`, `apps/server`, `packages/shared`, `packages/web-common` — the product.
 - `repos/sd-webui-forge-classic` — vendored Forge Classic for the model-paint API; read-only.
 - `scripts/` — WSL↔Windows Forge bridge (portproxy + `FORGE_API_URL` helper); see `scripts/README.md`.
-- `docs/platform/` — storage/backup/structure; `docs/manga/` — Manga design and Panel Studio.
-- `prompt-atlas/docs/` — Atlas style/vocabulary/storage design; `prompt-atlas/TODO.md` — phases.
+- `docs/platform/` — platform/storage/backup/structure; `docs/atlas/` — Atlas design; `docs/manga/` — Manga design; `docs/vocabulary.md` — vocabulary.
+- `TODO.md` — phases; `docs/archive/` — historical FSA notes.
 - `AGENTS.md` — repository conventions, toolchain traps and vendored repositories.
 - `agent-patterns/` — non-obvious dependency behaviour; read before code against that dependency.
 - `research/manga-editor-*` — upstream Manga Editor research, not architecture.

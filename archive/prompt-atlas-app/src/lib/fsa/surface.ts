@@ -253,7 +253,7 @@ export interface Fsa {
      *
      * What comes back is a handle with **whatever permission the browser gave it**, which is the one
      * thing about this door that has to be measured rather than assumed: see
-     * `docs/fsa-checklist.md`. This call does not ask on the caller's behalf — permission is the open
+     * `docs/archive/fsa-checklist.md`. This call does not ask on the caller's behalf — permission is the open
      * flow's business, because that is where the sentence to the user lives.
      */
     acceptDrop(items: readonly DropItem[]): Promise<Picked>;

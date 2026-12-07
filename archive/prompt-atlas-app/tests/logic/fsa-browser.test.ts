@@ -8,7 +8,7 @@ import { carriesFolder, fsa } from '../../src/lib/fsa/browser';
  * Both were invisible for the same reason, which is the reason this file exists: each is an argument
  * or a name rather than a behaviour, so every lane stayed green while the app could not save
  * (`pickFolder` asked for read only) or could not open a dropped folder at all (`acceptDrop` asked
- * for `handle()`, which no drag item has). `docs/fsa-checklist.md` is where the halves only a browser
+ * for `handle()`, which no drag item has). `docs/archive/fsa-checklist.md` is where the halves only a browser
  * can answer live — whether one prompt really is one, and what a real drag carries.
  */
 

@@ -134,7 +134,7 @@ assumed.** The reference does not say, the picker's own answer does not transfer
 asked for `readwrite` at the moment it is shown, §4), and a measured answer is what this repository
 records. The probe was `app/drop-probe.html` — served by the dev server, because `file://` is an opaque
 origin and IndexedDB refuses those — and **it was deleted on 2026-10-03**, once its answers were in
-`docs/fsa-checklist.md` §1: a dragged folder arrives as a handle, it carries **read** only, and asking
+`docs/archive/fsa-checklist.md` §1: a dragged folder arrives as a handle, it carries **read** only, and asking
 for `readwrite` still works after an `await`. So the sequence question is answered in the direction the
 open flow already takes — it reads the project and asks to write when it needs to, which is also the
 only place a dropped folder can be asked, since no dialog came with it.
@@ -421,7 +421,7 @@ offered as a download of the same JSON rather than thrown away. This is the one 
 their work — and the plan should take it.
 
 > **2026-10-03: the plan was not taken.** `src/` has no download path at all, so a refused save reports
-> the failure and the record stays in the tab. `docs/fsa-checklist.md` §2 and `TODO.md` carry it now, and
+> the failure and the record stays in the tab. `docs/archive/fsa-checklist.md` §2 and `TODO.md` carry it now, and
 > `TODO.md` is where the symptom that would bring it forward is written — this note is so that a reader
 > of this paragraph does not take "should" for "does".
 
@@ -509,7 +509,7 @@ Neither is deleted, and neither is silently rewritten:
   `local-files.md`, and that the parts about what a file **is** still stand. A design document that
   quietly edits its own starting point is worse than one that dates it — the rule this repository already
   applied to its own preamble.
-- `docs/api-wiring.md`'s "Running the toolbox" decides a *composer* for tools that have backends. With
+- `docs/platform/api-wiring.md`'s "Running the toolbox" decides a *composer* for tools that have backends. With
   this tool having none, that section's premise loses a tool. It needs a note saying so, and the question
   it leaves — what `/` serves when there is nothing to serve — is now about static hosting rather than
   about Elysia.
@@ -555,5 +555,5 @@ Neither is deleted, and neither is silently rewritten:
 | Remembered folders are keyed by name | Confirmed 2026-10-03, in `store.ts` — see §10 |
 | The import door survives as a **second folder picker**, and what it finds is **copied in** | Confirmed 2026-10-03 — a link is an absolute path, and an absolute path is the one thing FSA cannot reach, so `collect` becomes what importing *is* (§5.2) |
 | `root` holds the picked folder's **name**, and is documentation rather than a base | Confirmed 2026-10-03 — the same invariant the token had: what the user pointed at decides where this lives, never the record (§4) |
-| **Dropping a folder on the page is the second way in**, beside the picker | Confirmed 2026-10-03 — the reference's own words: `DataTransferItem.getAsFileSystemHandle()` returns a `FileSystemDirectoryHandle` for a dragged directory, so a drop and a picker produce the same handle and nothing downstream can tell them apart. `kind` cannot answer "is it a folder" (it says `"file"` for both), and the item is readable only during the drop. **Whether a dropped handle carries write permission is to be measured** — `docs/fsa-checklist.md` |
+| **Dropping a folder on the page is the second way in**, beside the picker | Confirmed 2026-10-03 — the reference's own words: `DataTransferItem.getAsFileSystemHandle()` returns a `FileSystemDirectoryHandle` for a dragged directory, so a drop and a picker produce the same handle and nothing downstream can tell them apart. `kind` cannot answer "is it a folder" (it says `"file"` for both), and the item is readable only during the drop. **Whether a dropped handle carries write permission is to be measured** — `docs/archive/fsa-checklist.md` |
 | `persistence.md` and `api-wiring.md` get dated notes rather than edits | Done 2026-10-03, in stage 4 — the notes are at `persistence.md` §0 and `api-wiring.md` "Running the tools together" |

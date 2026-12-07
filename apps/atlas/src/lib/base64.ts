@@ -11,7 +11,7 @@ const ALPHABET =
  * test are cheaper than any of those.
  *
  * It is needed at all because bytes travel as text: the server takes JSON and nothing else, which
- * is what keeps a foreign page from reaching a route that writes files (`docs/api-wiring.md`).
+ * is what keeps a foreign page from reaching a route that writes files (`docs/platform/api-wiring.md`).
  * `charAt` rather than an index, because the app typechecks with `noUncheckedIndexedAccess` and
  * every index here is in range by construction.
  */
