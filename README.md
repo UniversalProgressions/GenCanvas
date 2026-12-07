@@ -14,7 +14,8 @@ document; they share the platform underneath.
 > knife split, two-layer autosave, CJK-aware text layout with auto-fit/shadow, vertical punctuation and
 > custom-font embedding/subsetting, parameterized screentone/speed-line effects, a stabilized brush, PNG/CBZ/PDF
 > export, automated browser coverage including full lifecycle E2E, and a Forge Classic img2img
-> proxy. Pressure/texture brushes, inline text-edit overlay parity and PWA/offline remain.
+> proxy, and a storage inventory/GC panel. Pressure/texture brushes, inline text-edit overlay parity
+and PWA/offline remain.
 >
 > Design: [`structure.md`](docs/platform/structure.md) · [`central-storage.md`](prompt-atlas/docs/central-storage.md) ·
 > [`backups.md`](docs/platform/backups.md) · [`style-annotations.md`](prompt-atlas/docs/style-annotations.md) ·

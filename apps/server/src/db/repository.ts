@@ -436,6 +436,29 @@ export function upsertAsset(input: {
     .run()
 }
 
+export function listAssetRows(): (typeof schema.assets.$inferSelect)[] {
+  return db.select().from(schema.assets).orderBy(desc(schema.assets.size)).all()
+}
+
+export function listProjectAssetLinks(): {
+  projectId: string
+  hash: string
+  name: string
+}[] {
+  return db
+    .select({
+      projectId: schema.projectAssets.projectId,
+      hash: schema.projectAssets.hash,
+      name: schema.projectAssets.name,
+    })
+    .from(schema.projectAssets)
+    .all()
+}
+
+export function deleteAssetRow(hash: string): void {
+  db.delete(schema.assets).where(eq(schema.assets.hash, hash)).run()
+}
+
 export function getAsset(hash: string): typeof schema.assets.$inferSelect | undefined {
   return db.select().from(schema.assets).where(eq(schema.assets.hash, hash)).get()
 }

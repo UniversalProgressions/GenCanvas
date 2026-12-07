@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./styles": "./src/StylesView.svelte"
+    "./styles": "./src/StylesView.svelte",
+    "./storage": "./src/StorageView.svelte"
   },
   "dependencies": {
     "@elysiajs/eden": "1.4.9",

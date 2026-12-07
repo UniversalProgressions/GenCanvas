@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 
 const HASH = /^[0-9a-f]{64}$/
@@ -37,5 +37,11 @@ export class AssetStore {
 
   file(hash: string) {
     return Bun.file(this.pathFor(hash))
+  }
+
+  remove(hash: string): void {
+    if (!HASH.test(hash)) throw new Error(`invalid asset hash: ${hash}`)
+    const target = this.pathFor(hash)
+    if (existsSync(target)) unlinkSync(target)
   }
 }

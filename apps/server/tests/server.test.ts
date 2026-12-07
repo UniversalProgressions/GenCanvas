@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import type { AtlasProjectRecord, MangaDocument } from '@gencanvas/shared'
+import { hashBytes, type AtlasProjectRecord, type MangaDocument } from '@gencanvas/shared'
 import { unzipSync } from 'fflate'
 
 let app: { handle: (request: Request) => Promise<Response> }
@@ -1005,4 +1005,93 @@ describe('manga fonts', () => {
     expect(Array.from(bytes.slice(0, 4))).toEqual([0x77, 0x4f, 0x46, 0x32])
     expect(bytes.byteLength).toBeLessThan(font.asset.size)
   }, 30_000)
+})
+
+
+describe('storage', () => {
+  test('reports linked assets, deletes only orphans and protects snapshot references', async () => {
+    const { upsertAsset } = await import('../src/db/repository')
+    const { AssetStore } = await import('../src/storage/assets')
+    const created = await call(
+      '/api/projects',
+      json({ kind: 'manga', name: 'Storage inventory test' }),
+    )
+    expect(created.status).toBe(200)
+    const project = (await created.json()) as { id: string }
+
+    const form = new FormData()
+    form.append('file', new File([new Uint8Array([1, 2, 3, 4])], 'linked.png', { type: 'image/png' }))
+    const uploaded = await call(`/api/projects/${project.id}/assets`, { method: 'POST', body: form })
+    expect(uploaded.status).toBe(201)
+    const linked = (await uploaded.json()) as { asset: { hash: string } }
+
+    let response = await call('/api/storage')
+    expect(response.status).toBe(200)
+    let report = (await response.json()) as {
+      totals: { assets: number; orphanCount: number }
+      assets: { hash: string; status: string }[]
+    }
+    expect(report.assets.find((asset) => asset.hash === linked.asset.hash)?.status).toBe('linked')
+
+    const dry = await call('/api/storage/gc', json({ dryRun: true }))
+    expect(dry.status).toBe(200)
+    const dryResult = (await dry.json()) as { deleted: string[]; dryRun: boolean }
+    expect(dryResult.dryRun).toBe(true)
+    expect(dryResult.deleted).not.toContain(linked.asset.hash)
+
+    const real = await call('/api/storage/gc', json({ dryRun: false }))
+    expect(real.status).toBe(200)
+    const realResult = (await real.json()) as { deleted: string[] }
+    expect(realResult.deleted).not.toContain(linked.asset.hash)
+    expect((await call(`/api/assets/${linked.asset.hash}`)).status).toBe(200)
+
+    const orphanBytes = new TextEncoder().encode('orphan storage fixture')
+    const orphanHash = await hashBytes(orphanBytes)
+    const store = new AssetStore()
+    store.write(orphanHash, orphanBytes)
+    upsertAsset({
+      hash: orphanHash,
+      mime: 'image/png',
+      size: orphanBytes.byteLength,
+      storageKey: store.storageKey(orphanHash),
+    })
+
+    response = await call('/api/storage')
+    report = (await response.json()) as typeof report
+    expect(report.assets.find((asset) => asset.hash === orphanHash)?.status).toBe('orphan')
+    const orphanGc = (await (await call('/api/storage/gc', json({ dryRun: false }))).json()) as {
+      deleted: string[]
+    }
+    expect(orphanGc.deleted).toContain(orphanHash)
+    expect((await call(`/api/assets/${orphanHash}`)).status).toBe(404)
+
+    const snapshotBytes = new TextEncoder().encode('snapshot-only storage fixture')
+    const snapshotHash = await hashBytes(snapshotBytes)
+    store.write(snapshotHash, snapshotBytes)
+    upsertAsset({
+      hash: snapshotHash,
+      mime: 'image/png',
+      size: snapshotBytes.byteLength,
+      storageKey: store.storageKey(snapshotHash),
+    })
+    const snapshotDir = join(process.env.BACKUP_DIR!, 'storage-snapshot')
+    mkdirSync(snapshotDir, { recursive: true })
+    writeFileSync(
+      join(snapshotDir, 'snapshot.json'),
+      JSON.stringify({
+        project: { id: 'snapshot-project' },
+        document: { asset: snapshotHash },
+        assets: [{ hash: snapshotHash }],
+      }),
+    )
+
+    response = await call('/api/storage')
+    report = (await response.json()) as typeof report
+    expect(report.assets.find((asset) => asset.hash === snapshotHash)?.status).toBe('snapshot')
+    const snapshotGc = (await (await call('/api/storage/gc', json({ dryRun: false }))).json()) as {
+      deleted: string[]
+    }
+    expect(snapshotGc.deleted).not.toContain(snapshotHash)
+    expect((await call(`/api/assets/${snapshotHash}`)).status).toBe(200)
+  })
 })

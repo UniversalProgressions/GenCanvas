@@ -2184,3 +2184,13 @@ test('Panel Studio renders horizontal text as line groups', async () => {
     await studio.getByRole('button', { name: '关闭' }).click()
     await waitForStudioClosed()
 }, 60_000)
+
+test('storage panel opens and reports assets', async () => {
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
+    await page.getByRole('button', { name: '存储', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: '存储' })
+    await dialog.getByText('存储 / Storage', { exact: true }).waitFor()
+    await dialog.getByText('资源', { exact: true }).first().waitFor()
+    await dialog.getByRole('button', { name: '关闭', exact: true }).click()
+    await dialog.waitFor({ state: 'detached' })
+}, 30_000)

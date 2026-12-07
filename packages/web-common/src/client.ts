@@ -18,6 +18,8 @@ import type {
   StyleProjectCount,
   StyleSearchResponse,
   TagSuggestion,
+  StorageGcResult,
+  StorageReport,
   UploadAssetResponse,
 } from '@gencanvas/shared'
 
@@ -121,6 +123,8 @@ export interface ApiClient {
   }): Promise<TagSuggestion[]>
   assetUrl(hash: string): string
   exportUrl(projectId: string): string
+  storage(): Promise<StorageReport>
+  gcStorage(dryRun?: boolean): Promise<StorageGcResult>
 }
 
 /**
@@ -344,6 +348,18 @@ export function createClient(baseUrl = ''): ApiClient {
 
     exportUrl(projectId) {
       return `/api/atlas/projects/${encodeURIComponent(projectId)}/export`
+    },
+
+    async storage() {
+      const { data, error, status } = await api.api.storage.get()
+      if (error) fail(status, error)
+      return data as StorageReport
+    },
+
+    async gcStorage(dryRun = true) {
+      const { data, error, status } = await api.api.storage.gc.post({ dryRun })
+      if (error) fail(status, error)
+      return data as StorageGcResult
     },
   }
 }

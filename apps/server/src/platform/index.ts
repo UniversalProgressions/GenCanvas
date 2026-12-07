@@ -24,6 +24,7 @@ import {
 } from '../db/repository'
 import { snapshotProject } from '../backup/snapshot'
 import { withProjectLock } from '../backup/lock'
+import { collectStorageGarbage, storageReport } from '../storage/inventory'
 
 const kind = t.Union([t.Literal('atlas'), t.Literal('manga')])
 const idOrNull = t.Optional(t.Union([t.String({ minLength: 1 }), t.Null()]))
@@ -293,6 +294,14 @@ export const platform = new Elysia({ name: 'platform' })
     },
   )
   .get('/styles/projects', () => styleProjectCounts())
+  .get('/storage', () => storageReport())
+  .post(
+    '/storage/gc',
+    ({ body }) => collectStorageGarbage(body.dryRun ?? true),
+    {
+      body: t.Object({ dryRun: t.Optional(t.Boolean()) }),
+    },
+  )
   .get('/assets/:hash', ({ params, set }) => {
     const row = getAsset(params.hash)
     if (!row) {

@@ -23,6 +23,7 @@
     import { importLegacyProject } from './lib/legacy-import'
     import StyleAnnotationEditor from './lib/StyleAnnotationEditor.svelte'
     import StylesView from '@gencanvas/web-common/styles'
+    import StorageView from '@gencanvas/web-common/storage'
 
     const api = createClient()
 
@@ -46,6 +47,7 @@
     let backlinks = $state<ProjectBacklink[]>([])
     let annotationOpen = $state(false)
     let styles = $state(false)
+    let storage = $state(false)
     let importing = $state(false)
 
     onMount(() => {
@@ -321,6 +323,7 @@
             <button class:active={styles} onclick={() => (styles = !styles)}>
                 Styles
             </button>
+            <button onclick={() => (storage = true)}>存储</button>
             <button onclick={importLegacy} disabled={importing || busy !== undefined}>
                 {importing ? '导入中…' : '导入旧项目'}
             </button>
@@ -444,7 +447,10 @@
                 {/each}
             </ul>
             <button onclick={dismissSkipped} aria-label="dismiss">×</button>
-        </div>
+            {#if storage}
+        <StorageView {api} onclose={() => (storage = false)} />
+    {/if}
+</div>
     {/if}
 </div>
 

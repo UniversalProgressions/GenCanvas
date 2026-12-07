@@ -91,3 +91,5 @@ export * from './dto';
 export { escapeLike, normalizeTag, normalizeTags } from './tags';
 
 export * from './manga';
+
+export * from './storage'

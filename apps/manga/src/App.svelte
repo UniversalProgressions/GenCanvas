@@ -18,6 +18,7 @@
     import PageCanvas from './lib/PageCanvas.svelte'
     import ProjectLinksPanel from './lib/ProjectLinksPanel.svelte'
     import StylesView from '@gencanvas/web-common/styles'
+    import StorageView from '@gencanvas/web-common/storage'
     import { renderPageToCanvas } from './lib/render-panel'
     import { sameOutline } from './lib/vertex-edit'
     import { fingerprintDocument } from './lib/document-fingerprint'
@@ -63,6 +64,7 @@
     let knifePanelId = $state<string>()
     let linksOpen = $state(false)
     let stylesOpen = $state(false)
+    let storageOpen = $state(false)
     let busy = $state(false)
     let saving = $state(false)
     let exporting = $state(false)
@@ -1605,6 +1607,7 @@
             <button class="toolbar" onclick={redoPage} disabled={!canRedoPage}>↷ 页</button>
             <button class="toolbar" onclick={() => (linksOpen = true)} disabled={!current}>关联 Atlas</button>
             <button class="toolbar" onclick={() => (stylesOpen = true)}>Styles</button>
+            <button class="toolbar" onclick={() => (storageOpen = true)}>存储</button>
             <button class="toolbar" onclick={() => selected && openStudio(selected.id)} disabled={!selected || busy || vertexMode || knifeMode}>编辑分格</button>
             {#if vertexMode}
                 <button class="toolbar primary" onclick={finishVertexEdit}>完成顶点</button>
@@ -1893,6 +1896,10 @@
             onapply={applyStudio}
             onclose={() => (studioPanelId = undefined)}
         />
+    {/if}
+
+    {#if storageOpen}
+        <StorageView {api} onclose={() => (storageOpen = false)} />
     {/if}
 </div>
 

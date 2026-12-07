@@ -1,6 +1,6 @@
 # Manga: the document, M1 editor, and the road to M2
 
-**Status: M1 and the M2 Fabric page layout + Panel Studio core implemented 2026-12-06, including inline CJK text and a browser smoke test; Stage A polygon panels, the Stage B vertex editor, the Stage C straight-line knife split, M3 server autosave, the typography layout/auto-fit/shadow/vertical-punctuation work, custom font embedding/subsetting, parameterized screentone/speed-line effects and a brush stabilizer landed 2026-12-06; pressure/texture brushes, more effects, the inline text-edit overlay parity and PWA/offline
+**Status: M1 and the M2 Fabric page layout + Panel Studio core implemented 2026-12-06, including inline CJK text and a browser smoke test; Stage A polygon panels, the Stage B vertex editor, the Stage C straight-line knife split, M3 server autosave, the typography layout/auto-fit/shadow/vertical-punctuation work, custom font embedding/subsetting, parameterized screentone/speed-line effects, a brush stabilizer and a storage inventory/GC panel landed 2026-12-06/07; pressure/texture brushes, more effects, the inline text-edit overlay parity and PWA/offline
 remain.** M0 (project kind + placeholder) shipped with Phase 1b.
 This document records the Manga document model and the M1 editor so the next step does not have to
 reverse-engineer either.
