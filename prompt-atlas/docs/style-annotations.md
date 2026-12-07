@@ -336,3 +336,20 @@ versioned change, not a silent key.
 - The annotation API refuses a node that is not in the saved document, and the UI explains why.
 - The vocabulary's out-of-vocabulary path is exercised: an unknown tag saves, displays marked, and
   is searchable.
+
+## Detached annotation management (2026-12-07)
+
+When a saved Atlas document no longer contains an annotated node, its annotation stays in
+`node_style_annotations` with `detached_at` set. The automatic behavior when the same node returns is
+unchanged. The Atlas header now also exposes **归档标注**:
+
+- lists the current project's detached annotations with note, prompt excerpt, tags, subjects and
+  detached timestamp;
+- lets the user choose any current node and restore the annotation there, preserving the annotation
+  id, tags and subjects;
+- lets the user delete a detached annotation;
+- snapshots before both restore and delete, like other annotation mutations.
+
+Restoring to a node that already has an annotation is rejected. The API is
+`GET /api/atlas/projects/:id/annotations/detached` and
+`POST /api/atlas/projects/:id/annotations/:nodeId/restore` with `{ targetNodeId }`.

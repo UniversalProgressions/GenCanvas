@@ -209,6 +209,8 @@ asset-URL/direct-heavy-fetch are follow-ups. These are cleanup items, not blocke
 - [x] Storage inventory + safe asset GC (2026-12-07): shared Atlas/Manga **存储** panel, live/
       snapshot/linked/orphan classification, and cleanup limited to assets with no document, snapshot
       or project-link reference; see `docs/platform/storage.md`.
+- [x] Detached annotation management (2026-12-07): **归档标注** lists a project's detached
+      annotations, restores one onto a chosen current node, or deletes it, with pre-mutation snapshots.
 - [x] M3 Studio horizontal/vertical text parity (2026-12-07): text layers and bubbles render as
       positioned Fabric line/glyph groups sharing `wrapTextLines` / `layoutVerticalText` with
       page/export; the inline textarea overlay remains the only editing-time difference.

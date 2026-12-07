@@ -24,6 +24,7 @@
     import StyleAnnotationEditor from './lib/StyleAnnotationEditor.svelte'
     import StylesView from '@gencanvas/web-common/styles'
     import StorageView from '@gencanvas/web-common/storage'
+    import DetachedAnnotationsView from './lib/DetachedAnnotationsView.svelte'
 
     const api = createClient()
 
@@ -48,6 +49,7 @@
     let annotationOpen = $state(false)
     let styles = $state(false)
     let storage = $state(false)
+    let detachedOpen = $state(false)
     let importing = $state(false)
 
     onMount(() => {
@@ -121,6 +123,27 @@
             notify('error', message(error))
         } finally {
             busy = undefined
+        }
+    }
+
+    async function refreshAnnotations(): Promise<void> {
+        if (!current) return
+        try {
+            const rows = await api.getAnnotations(current.id)
+            annotations = Object.fromEntries(
+                rows.map((row) => [
+                    row.nodeId,
+                    {
+                        annotationId: row.id,
+                        nodeId: row.nodeId,
+                        tagsCount: row.tags.length,
+                        subjectsCount: row.subjects.length,
+                        updatedAt: row.updatedAt,
+                    },
+                ]),
+            )
+        } catch (error) {
+            notify('error', message(error))
         }
     }
 
@@ -324,6 +347,7 @@
                 Styles
             </button>
             <button onclick={() => (storage = true)}>存储</button>
+            <button onclick={() => (detachedOpen = true)} disabled={current === undefined}>归档标注</button>
             <button onclick={importLegacy} disabled={importing || busy !== undefined}>
                 {importing ? '导入中…' : '导入旧项目'}
             </button>
@@ -449,6 +473,16 @@
             <button onclick={dismissSkipped} aria-label="dismiss">×</button>
             {#if storage}
         <StorageView {api} onclose={() => (storage = false)} />
+    {/if}
+
+    {#if detachedOpen && current}
+        <DetachedAnnotationsView
+            {api}
+            projectId={current.id}
+            projectName={current.name}
+            onchanged={refreshAnnotations}
+            onclose={() => (detachedOpen = false)}
+        />
     {/if}
 </div>
     {/if}

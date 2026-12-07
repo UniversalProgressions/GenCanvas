@@ -94,6 +94,7 @@ export interface ApiClient {
   ): Promise<AtlasProjectResponse>
   uploadAsset(id: string, file: File): Promise<UploadAssetResponse>
   getAnnotations(projectId: string): Promise<StyleAnnotation[]>
+  getDetachedAnnotations(projectId: string): Promise<StyleAnnotation[]>
   getAnnotation(projectId: string, nodeId: string): Promise<StyleAnnotation>
   saveAnnotation(
     projectId: string,
@@ -106,6 +107,7 @@ export interface ApiClient {
     },
   ): Promise<StyleAnnotation>
   deleteAnnotation(projectId: string, nodeId: string): Promise<{ ok: boolean }>
+  restoreAnnotation(projectId: string, nodeId: string, targetNodeId: string): Promise<StyleAnnotation>
   searchStyles(params: {
     q?: string
     tags?: string[]
@@ -281,6 +283,14 @@ export function createClient(baseUrl = ''): ApiClient {
       return data as StyleAnnotation[]
     },
 
+    async getDetachedAnnotations(projectId) {
+      const { data, error, status } = await api.api.atlas
+        .projects({ id: projectId })
+        .annotations.detached.get()
+      if (error) fail(status, error)
+      return data as StyleAnnotation[]
+    },
+
     async getAnnotation(projectId, nodeId) {
       const { data, error, status } = await api.api.atlas
         .projects({ id: projectId })
@@ -295,6 +305,15 @@ export function createClient(baseUrl = ''): ApiClient {
         .projects({ id: projectId })
         .nodes({ nodeId })
         .annotation.put(input)
+      if (error) fail(status, error)
+      return data as StyleAnnotation
+    },
+
+    async restoreAnnotation(projectId, nodeId, targetNodeId) {
+      const { data, error, status } = await api.api.atlas
+        .projects({ id: projectId })
+        .annotations({ nodeId })
+        .restore.post({ targetNodeId })
       if (error) fail(status, error)
       return data as StyleAnnotation
     },

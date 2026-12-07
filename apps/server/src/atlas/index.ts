@@ -8,6 +8,7 @@ import {
   getAnnotation,
   getAtlasDocument,
   listProjectAnnotations,
+  restoreDetachedAnnotation,
   saveAnnotation,
   saveAtlasDocument,
 } from '../db/repository'
@@ -68,6 +69,26 @@ export const atlas = new Elysia({ name: 'atlas' })
         revision: t.Integer({ minimum: 1 }),
       }),
     },
+  )
+  .get('/atlas/projects/:id/annotations/detached', ({ params }) =>
+    listProjectAnnotations(params.id, true).filter((annotation) => annotation.detachedAt !== null),
+  )
+  .post(
+    '/atlas/projects/:id/annotations/:nodeId/restore',
+    async ({ body, params }) => {
+      return withProjectLock(params.id, () => {
+        try {
+          snapshotProject(params.id)
+        } catch (error) {
+          throw new RepoError(
+            'SNAPSHOT_FAILED',
+            `could not snapshot before restoring annotation: ${String(error)}`,
+          )
+        }
+        return restoreDetachedAnnotation(params.id, params.nodeId, body.targetNodeId)
+      })
+    },
+    { body: t.Object({ targetNodeId: t.String({ minLength: 1 }) }) },
   )
   .get('/atlas/projects/:id/annotations', ({ params }) =>
     listProjectAnnotations(params.id),

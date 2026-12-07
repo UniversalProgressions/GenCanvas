@@ -269,11 +269,12 @@ describe('platform + atlas', () => {
     expect(((await search.json()) as { counts: { nodes: number } }).counts.nodes).toBe(1)
   })
 
-  test('detaches and reattaches an annotation with its node', async () => {
+  test('detaches, lists and restores an annotation onto a new node', async () => {
     const current = (await (await call(`/api/atlas/projects/${projectId}`)).json()) as {
       document: AtlasProjectRecord
       revision: number
     }
+    const annotatedNode = current.document.nodes[0]!
     const withoutNode: AtlasProjectRecord = {
       ...current.document,
       nodes: [],
@@ -297,10 +298,11 @@ describe('platform + atlas', () => {
       document: AtlasProjectRecord
       revision: number
     }
+    const targetNode = { ...annotatedNode, id: 'restored-target-node' }
     const restoredDoc: AtlasProjectRecord = {
       ...afterDetach.document,
-      nodes: current.document.nodes,
-      edges: current.document.edges,
+      nodes: [targetNode],
+      edges: [],
     }
     expect(
       (
@@ -310,8 +312,29 @@ describe('platform + atlas', () => {
         )
       ).status,
     ).toBe(200)
+
+    const detachedList = await call(`/api/atlas/projects/${projectId}/annotations/detached`)
+    expect(detachedList.status).toBe(200)
+    const detachedRows = (await detachedList.json()) as {
+      nodeId: string
+      detachedAt: string | null
+    }[]
+    expect(detachedRows).toHaveLength(1)
+    expect(detachedRows[0]?.nodeId).toBe(annotatedNode.id)
+    expect(detachedRows[0]?.detachedAt).not.toBeNull()
+
+    const restored = await call(
+      `/api/atlas/projects/${projectId}/annotations/${encodeURIComponent(annotatedNode.id)}/restore`,
+      json({ targetNodeId: targetNode.id }),
+    )
+    expect(restored.status).toBe(200)
+    const restoredAnnotation = (await restored.json()) as { nodeId: string }
+    expect(restoredAnnotation.nodeId).toBe(targetNode.id)
+
     const reattached = await call(`/api/atlas/projects/${projectId}/annotations`)
-    expect(((await reattached.json()) as unknown[]).length).toBe(1)
+    const liveRows = (await reattached.json()) as { nodeId: string }[]
+    expect(liveRows).toHaveLength(1)
+    expect(liveRows[0]?.nodeId).toBe(targetNode.id)
   })
 
   test('exports a usable zip', async () => {

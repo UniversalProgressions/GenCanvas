@@ -1402,6 +1402,68 @@ export function saveAnnotation(
   return getAnnotation(projectId, nodeId)
 }
 
+/**
+ * Move a detached annotation onto an existing node and clear its detached marker.
+ *
+ * Reattachment is explicit here because the original node may be gone. The annotation id (and its
+ * tags/subjects) is preserved; a target that already has an annotation is rejected.
+ */
+export function restoreDetachedAnnotation(
+  projectId: string,
+  nodeId: string,
+  targetNodeId: string,
+): StyleAnnotation {
+  const project = getProjectRow(projectId)
+  if (project.kind !== 'atlas') {
+    throw new RepoError('NOT_FOUND', `project ${projectId} is not an Atlas project`)
+  }
+  const source = db
+    .select()
+    .from(schema.nodeStyleAnnotations)
+    .where(
+      and(
+        eq(schema.nodeStyleAnnotations.projectId, projectId),
+        eq(schema.nodeStyleAnnotations.nodeId, nodeId),
+      ),
+    )
+    .get()
+  if (!source) throw new RepoError('NOT_FOUND', `annotation ${nodeId} does not exist`)
+  if (source.detachedAt === null) {
+    throw new RepoError('VALIDATION_FAILED', `annotation ${nodeId} is not detached`)
+  }
+  const targetNode = db
+    .select({ nodeId: schema.atlasNodes.nodeId })
+    .from(schema.atlasNodes)
+    .where(
+      and(
+        eq(schema.atlasNodes.projectId, projectId),
+        eq(schema.atlasNodes.nodeId, targetNodeId),
+      ),
+    )
+    .get()
+  if (!targetNode) {
+    throw new RepoError('NODE_NOT_FOUND', `node ${targetNodeId} is not in the saved project`)
+  }
+  const occupied = db
+    .select({ id: schema.nodeStyleAnnotations.id })
+    .from(schema.nodeStyleAnnotations)
+    .where(
+      and(
+        eq(schema.nodeStyleAnnotations.projectId, projectId),
+        eq(schema.nodeStyleAnnotations.nodeId, targetNodeId),
+      ),
+    )
+    .get()
+  if (occupied && occupied.id !== source.id) {
+    throw new RepoError('VALIDATION_FAILED', `node ${targetNodeId} already has an annotation`)
+  }
+  db.update(schema.nodeStyleAnnotations)
+    .set({ nodeId: targetNodeId, detachedAt: null, updatedAt: now() })
+    .where(eq(schema.nodeStyleAnnotations.id, source.id))
+    .run()
+  return getAnnotation(projectId, targetNodeId)
+}
+
 export function deleteAnnotation(projectId: string, nodeId: string): void {
   const row = db
     .select({ id: schema.nodeStyleAnnotations.id })

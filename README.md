@@ -43,7 +43,8 @@ drops, asset upload, save/reopen, node style annotations and the global Styles s
 owns the SQLite file and assembles `.atlas.json`; there is no document JSON column.
 
 - **Annotations**: one per project/node, with note, prompt excerpt, tags and subjects; detached
-  annotations are preserved in snapshots and reattach when a node returns.
+  annotations are preserved in snapshots and reattach when a node returns. The **归档标注**
+  management view lists detached annotations and can restore one onto a current node or delete it.
 - **Styles search**: free text + exact tags AND, facets, per-project counts, open a result's project
   and node.
 - **Edges**: draw a note/diff edge between nodes; select an edge to reveal source/target reconnect
