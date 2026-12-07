@@ -14,6 +14,7 @@
         Shadow,
         Rect,
         type FabricObject,
+        type TBrushEventData,
     } from 'fabric'
     import type { ApiClient } from '@gencanvas/web-common'
     import {
@@ -26,6 +27,7 @@
     import { filterImageSource, renderPanelToCanvas } from './render-panel'
     import { drawSpeedLines, drawTonePattern } from './patterns'
     import { stabilizePoint } from './brush'
+    import { drawBrushStroke, type BrushTexture } from './brush-engine'
     import { fitFontSize, fitVerticalFontSize, wrapTextLines } from './text-layout'
     import { layoutVerticalText } from './vertical-text'
     import { ensureLayerFont, fontFamilyForLayer } from './fonts'
@@ -64,6 +66,8 @@
     let brushOpacity = $state(1)
     let brushHardness = $state(0.8)
     let brushStabilizer = $state(0.35)
+    let brushTexture = $state<BrushTexture>('solid')
+    let brushPressure = $state(true)
     let effectPanelOpen = $state(false)
     let toneSpacing = $state(16)
     let toneDotSize = $state(2.4)
@@ -277,12 +281,45 @@
 
     class StabilizedBrush extends PencilBrush {
         stabilizer = 0
+        texture: BrushTexture = 'solid'
+        pressureEnabled = true
+        pressures: number[] = []
+        private activePressure = 1
+
+        // Keep one pressure sample per point; Fabric's decimation would desynchronise the arrays.
+        override decimate = 0
+
+        override onMouseDown(pointer: Point, event: TBrushEventData): void {
+            this.pressures = []
+            this.activePressure = this.readPressure(event)
+            super.onMouseDown(pointer, event)
+        }
+
+        override onMouseMove(pointer: Point, event: TBrushEventData): void {
+            this.activePressure = this.readPressure(event)
+            super.onMouseMove(pointer, event)
+        }
+
+        private readPressure(event: TBrushEventData): number {
+            const pointer = event.e as PointerEvent
+            if (!this.pressureEnabled || pointer.pointerType !== 'pen') return 1
+            return pointer.pressure > 0 ? pointer.pressure : 0.5
+        }
 
         override _addPoint(point: Point): boolean {
             const previous = this._points[this._points.length - 1]
-            if (!previous) return super._addPoint(point)
-            const smoothed = stabilizePoint(previous, point, this.stabilizer)
-            return super._addPoint(new Point(smoothed.x, smoothed.y))
+            const smoothed = previous
+                ? stabilizePoint(previous, point, this.stabilizer)
+                : { x: point.x, y: point.y }
+            const accepted = super._addPoint(new Point(smoothed.x, smoothed.y))
+            if (!accepted) return false
+            this.pressures.length = Math.min(this.pressures.length, this._points.length - 1)
+            this.pressures.push(this.activePressure)
+            return true
+        }
+
+        strokePoints(): Point[] {
+            return this._points
         }
     }
 
@@ -291,6 +328,8 @@
         brush.width = brushSize
         brush.color = color
         brush.stabilizer = brushStabilizer
+        brush.texture = brushTexture
+        brush.pressureEnabled = brushPressure
         return brush
     }
 
@@ -371,14 +410,26 @@
             const context = canvas.getContext('2d')
             if (!context) return
             const before = context.getImageData(0, 0, canvas.width, canvas.height)
+            const brush = instance.freeDrawingBrush as StabilizedBrush | undefined
             context.save()
             if (eraser) context.globalCompositeOperation = 'destination-out'
-            if (brushHardness < 0.99) {
-                context.shadowColor = eraser ? '#000000' : brushColor
-                context.shadowBlur = (1 - brushHardness) * brushSize * 0.8
+            if (brush && brush.strokePoints().length > 0) {
+                drawBrushStroke(
+                    context,
+                    brush.strokePoints().map((point) => ({ x: point.x, y: point.y })),
+                    brush.pressures,
+                    {
+                        size: brush.width || brushSize,
+                        color: brush.color || brushColor,
+                        opacity: brushOpacity,
+                        hardness: brushHardness,
+                        texture: brush.texture,
+                        pressure: brush.pressureEnabled,
+                    },
+                )
+            } else {
+                path.render(context)
             }
-            path.set({ selectable: false, evented: false, opacity: brushOpacity })
-            path.render(context)
             context.restore()
             instance.remove(path)
             image.setElement(canvas)
@@ -1810,6 +1861,8 @@
         fabric.freeDrawingBrush.color = brushColor
         if (fabric.freeDrawingBrush instanceof StabilizedBrush) {
             fabric.freeDrawingBrush.stabilizer = brushStabilizer
+            fabric.freeDrawingBrush.texture = brushTexture
+            fabric.freeDrawingBrush.pressureEnabled = brushPressure
         }
     }
 
@@ -2012,6 +2065,32 @@
                         updateBrush()
                     }}
                 />
+                <span class="tool-label">纹理</span>
+                <select
+                    class="w-full rounded border border-white/15 bg-white/5 px-1 py-0.5 text-[10px] text-white"
+                    value={brushTexture}
+                    aria-label="笔刷纹理"
+                    onchange={(event) => {
+                        brushTexture = (event.target as HTMLSelectElement).value as BrushTexture
+                        updateBrush()
+                    }}
+                >
+                    <option value="solid">实心</option>
+                    <option value="grain">颗粒</option>
+                    <option value="spray">喷枪</option>
+                </select>
+                <label class="flex items-center gap-1 text-[9px] text-white/50">
+                    <input
+                        type="checkbox"
+                        checked={brushPressure}
+                        aria-label="笔刷压感"
+                        onchange={(event) => {
+                            brushPressure = (event.target as HTMLInputElement).checked
+                            updateBrush()
+                        }}
+                    />
+                    压感
+                </label>
                 <input
                     class="color"
                     type="color"

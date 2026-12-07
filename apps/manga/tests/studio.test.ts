@@ -2248,3 +2248,52 @@ test('inline text editor uses the renderer inset and writing mode', async () => 
     await verticalStudio.getByRole('button', { name: '关闭' }).click()
     await waitForStudioClosed()
 }, 60_000)
+
+test('pressure and texture brush strokes produce different footprints', async () => {
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
+    const result = await page.evaluate(async () => {
+        const { drawBrushStroke } = await import('/src/lib/brush-engine.ts')
+        const draw = (
+            pressures: number[],
+            texture: 'solid' | 'grain' | 'spray',
+        ): { pixels: number; height: number } => {
+            const canvas = document.createElement('canvas')
+            canvas.width = 140
+            canvas.height = 100
+            const context = canvas.getContext('2d')
+            if (!context) throw new Error('brush context missing')
+            drawBrushStroke(
+                context,
+                [
+                    { x: 20, y: 50 },
+                    { x: 120, y: 50 },
+                ],
+                pressures,
+                { size: 24, color: '#222222', opacity: 1, hardness: 1, texture, pressure: true },
+            )
+            const data = context.getImageData(0, 0, canvas.width, canvas.height).data
+            let pixels = 0
+            let top = canvas.height
+            let bottom = -1
+            for (let y = 0; y < canvas.height; y += 1) {
+                for (let x = 0; x < canvas.width; x += 1) {
+                    if (data[(y * canvas.width + x) * 4 + 3]! > 0) {
+                        pixels += 1
+                        top = Math.min(top, y)
+                        bottom = Math.max(bottom, y)
+                    }
+                }
+            }
+            return { pixels, height: bottom - top + 1 }
+        }
+        return {
+            low: draw([0.1, 0.1], 'solid'),
+            high: draw([1, 1], 'solid'),
+            grain: draw([1, 1], 'grain'),
+            spray: draw([1, 1], 'spray'),
+        }
+    })
+    expect(result.high.height).toBeGreaterThan(result.low.height)
+    expect(result.grain.pixels).toBeGreaterThan(0)
+    expect(result.spray.pixels).toBeGreaterThan(0)
+}, 30_000)

@@ -194,8 +194,8 @@ asset-URL/direct-heavy-fetch are follow-ups. These are cleanup items, not blocke
       Cold PDF optimization is frozen at ~3.3 s/20 pages; revisit only on 50+ pages, reported pain,
       or a changed print/DPI requirement. Text now supports vertical writing and six bubble shapes. Rendering engine decision: Canvas 2D + Fabric, WebGL deferred (see
       `docs/manga/rendering-engine.md`). Remaining M3: the richer brush engine
-      (pressure/texture, more brush types, smudge), more effects, exact CSS-textarea typing line
-      breaks, PWA/offline.
+      (tilt, more brush types, smudge), more effects, exact CSS-textarea typing line breaks,
+      PWA/offline.
 - [x] `project_links` API + both UIs: a Manga project links Atlas experiments; Manga opens Atlas;
       Atlas shows “Used in” and opens Manga; Manga Styles searches Atlas annotations.
 - [x] Cross-tool capture: the Manga link panel can create a new Atlas exploration, link it, and
@@ -204,6 +204,8 @@ asset-URL/direct-heavy-fetch are follow-ups. These are cleanup items, not blocke
       split, with parser/storage/render/browser tests; see `docs/manga/panel-geometry-upgrade.md`.
 - [x] M3 brush stabilizer (2026-12-06): a damped `PencilBrush` for brush/eraser/mask, 0–0.9 slider;
       see `docs/manga/brushes.md`.
+- [x] M3 pressure + texture brush (2026-12-07): pen pressure modulates stamp radius/opacity; solid,
+      grain and spray textures; stamped rasterization at release; see `docs/manga/brushes.md`.
 - [x] M3 effects first slice (2026-12-06): parameterized screentone and speed-line paint layers
       with a Studio effects panel; see `docs/manga/patterns.md`.
 - [x] M3 custom font embedding/subsetting (2026-12-06): upload full TTF/OTF/WOFF/WOFF2 assets,
