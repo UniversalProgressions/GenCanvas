@@ -269,6 +269,8 @@
             return new Rect({
                 left: 0,
                 top: 0,
+                originX: 'left',
+                originY: 'top',
                 width: panel.width,
                 height: panel.height,
                 fill: 'transparent',
@@ -316,7 +318,9 @@
         editing: boolean,
         lockPanels: boolean,
     ): Promise<Group | undefined> {
-        const scale = Math.min(2, window.devicePixelRatio || 1)
+        // Keep the raster at logical panel pixels so Fabric's group bounds match the panel box.
+        // Rendering it at DPR and compensating with scaleX made the group wider than its content.
+        const scale = 1
         const panelCanvas = await renderPanelToCanvas(panel, { assetUrl: api.assetUrl, scale })
         const image = await FabricImage.fromURL(panelCanvas.toDataURL(), {
             crossOrigin: 'anonymous',
@@ -334,8 +338,6 @@
         applyPanelClip(image, panel)
         const border = panelBorder(panel, selected)
         const group = new Group([image, border], {
-            left: panel.x,
-            top: panel.y,
             originX: 'left',
             originY: 'top',
             subTargetCheck: false,
@@ -348,8 +350,15 @@
             hoverCursor: editing ? 'default' : 'move',
             lockRotation: true,
         })
+        group.set({
+            left: panel.x,
+            top: panel.y,
+            originX: 'left',
+            originY: 'top',
+        })
         group.set('panelId', panel.id)
         group.set('panelSize', { width: panel.width, height: panel.height })
+        group.setCoords()
         group.on('mousedown', () => {
             if (!lockPanels) onselect(panel.id)
         })
@@ -725,7 +734,7 @@
     <canvas
         bind:this={canvasEl}
         class={zoomMode === 'actual'
-            ? 'rounded-sm bg-white shadow-lg'
-            : 'max-h-[70vh] max-w-full rounded-sm bg-white shadow-lg'}
+            ? 'rounded-sm shadow-lg'
+            : 'max-h-[70vh] max-w-full rounded-sm shadow-lg'}
     ></canvas>
 </div>

@@ -2297,3 +2297,27 @@ test('pressure and texture brush strokes produce different footprints', async ()
     expect(result.grain.pixels).toBeGreaterThan(0)
     expect(result.spray.pixels).toBeGreaterThan(0)
 }, 30_000)
+
+test('page canvas keeps the Fabric upper layer transparent and paints the panel', async () => {
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
+    const project = await createMangaProject('Page canvas visibility', typographyTestDocument())
+    await openMangaProject(project.id)
+    const result = await page.evaluate(() => {
+        const upper = document.querySelector<HTMLCanvasElement>('canvas.upper-canvas')
+        const lower = document.querySelector<HTMLCanvasElement>('canvas.lower-canvas')
+        if (!upper || !lower) return null
+        const style = getComputedStyle(upper)
+        const context = lower.getContext('2d')
+        if (!context) return null
+        const data = context.getImageData(0, 0, lower.width, lower.height).data
+        let ink = 0
+        for (let index = 0; index < data.length; index += 4) {
+            const [red, green, blue] = [data[index]!, data[index + 1]!, data[index + 2]!]
+            if (red < 240 || green < 240 || blue < 240) ink += 1
+        }
+        return { backgroundColor: style.backgroundColor, ink, width: lower.width, height: lower.height }
+    })
+    expect(result).not.toBeNull()
+    expect(result!.backgroundColor).toBe('rgba(0, 0, 0, 0)')
+    expect(result!.ink).toBeGreaterThan(0)
+}, 30_000)
