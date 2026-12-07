@@ -1047,6 +1047,21 @@ function typographyTestDocument(): unknown {
     }
 }
 
+function verticalStudioTestDocument(): unknown {
+    const document = typographyTestDocument() as {
+        pages: { panels: { layers: Record<string, unknown>[] }[] }[]
+    }
+    const layer = document.pages[0]!.panels[0]!.layers[0]!
+    layer.text = '中文漫画测试：你好，世界！'
+    layer.writingMode = 'vertical'
+    layer.autoFit = true
+    layer.x = 20
+    layer.y = 20
+    layer.width = 180
+    layer.height = 400
+    return document
+}
+
 function vertexTestDocument(
     points?: { x: number; y: number }[],
     panel = { x: 100, y: 100, width: 600, height: 500 },
@@ -2088,3 +2103,15 @@ test('vertical CJK punctuation hangs and uses upright cell offsets', async () =>
     expect(opening.get('（')!.dx).toBeLessThan(0)
     expect(opening.get('（')!.dy).toBeGreaterThan(0)
 }, 30_000)
+
+
+test('Panel Studio renders a tall vertical text layer', async () => {
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
+    const project = await createMangaProject('Vertical Studio test', verticalStudioTestDocument())
+    await openMangaProject(project.id)
+    await openStudio()
+    const studio = page.getByRole('dialog', { name: 'Panel Studio' })
+    await studio.getByText('Auto-fit shadow', { exact: true }).first().waitFor()
+    await studio.getByRole('button', { name: '关闭' }).click()
+    await waitForStudioClosed()
+}, 60_000)

@@ -28,6 +28,7 @@
     import { drawSpeedLines, drawTonePattern } from './patterns'
     import { stabilizePoint } from './brush'
     import { fitFontSize, fitVerticalFontSize } from './text-layout'
+    import { layoutVerticalText } from './vertical-text'
     import { ensureLayerFont, fontFamilyForLayer } from './fonts'
     import {
         deleteStudioDraft,
@@ -858,6 +859,68 @@
         return `M ${tailX} ${layer.height} L ${tailX + layer.width * 0.08} ${tailY} L ${tailX + layer.width * 0.18} ${layer.height} Z`
     }
 
+    async function makeVerticalTextObject(layer: MangaPanelLayer): Promise<Group> {
+        await ensureLayerFont(layer, api.assetUrl, false)
+        const size = effectiveFontSize(layer)
+        const padding = 12
+        const lineHeight = size * (layer.lineHeight ?? 1.2)
+        const perColumn = Math.max(1, Math.floor((layer.height - padding * 2) / lineHeight))
+        const glyphs = layoutVerticalText(layer.text ?? '', perColumn)
+        const columns = Math.max(1, ...glyphs.map((glyph) => glyph.column + 1))
+        const columnWidth = size * 1.15
+        const family = fontFamilyForLayer(layer, false)
+        const shadow = fabricShadow(layer) ?? null
+        const children: FabricObject[] = [
+            new Rect({
+                left: 0,
+                top: 0,
+                width: layer.width,
+                height: layer.height,
+                fill: 'transparent',
+                selectable: false,
+                evented: false,
+            }),
+        ]
+        for (const glyph of glyphs) {
+            const cx =
+                layer.width / 2 +
+                ((columns - 1) / 2) * columnWidth -
+                glyph.column * columnWidth
+            const cy = padding + glyph.row * lineHeight
+            const text = new FabricText(glyph.char, {
+                left: cx + glyph.dx * size,
+                top: cy + glyph.dy * size,
+                originX: 'center',
+                originY: 'top',
+                fontFamily: family,
+                fontSize: size,
+                fontWeight: layer.fontWeight ?? 400,
+                fill: layer.color ?? '#111111',
+                shadow,
+                selectable: false,
+                evented: false,
+                ...((layer.strokeWidth ?? 0) > 0
+                    ? { stroke: layer.strokeColor ?? '#111111', strokeWidth: layer.strokeWidth }
+                    : {}),
+            } as never)
+            children.push(text)
+        }
+        const group = new Group(children, {
+            left: layer.x,
+            top: layer.y,
+            originX: 'left',
+            originY: 'top',
+            opacity: effectiveLayerOpacity(layers, layer),
+            globalCompositeOperation: layer.blendMode ?? 'source-over',
+            visible: layerVisible(layers, layer),
+            selectable: !layer.locked,
+            subTargetCheck: false,
+        } as never)
+        group.set('layerId', layer.id)
+        await applyTextMask(group, layer)
+        return group
+    }
+
     async function makeLayerObject(layer: MangaPanelLayer): Promise<FabricObject | undefined> {
         if (layer.kind === 'group') return undefined
         if (layer.kind === 'paint' || layer.kind === 'model') {
@@ -895,12 +958,13 @@
         }
 
         if (layer.kind === 'text') {
+            if (layer.writingMode === 'vertical') return makeVerticalTextObject(layer)
             await ensureLayerFont(layer, api.assetUrl, false)
             const text = new Textbox(
-                layer.writingMode === 'vertical' ? verticalText(layer.text ?? '') : (layer.text ?? ''),
+                layer.text ?? '',
                 {
                     ...(activeLayerStyle(layer) as object),
-                    textAlign: layer.writingMode === 'vertical' ? 'center' : (layer.align ?? 'left'),
+                    textAlign: layer.align ?? 'left',
                     editable: false,
                 } as never,
             )
