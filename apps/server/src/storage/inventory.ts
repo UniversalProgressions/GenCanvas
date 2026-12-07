@@ -9,6 +9,7 @@ import type {
 } from '@gencanvas/shared'
 import {
     deleteAssetRow,
+    deleteProjectAssetLinks,
     getAtlasDocument,
     getMangaDocument,
     listAssetRows,
@@ -16,7 +17,7 @@ import {
     listProjectAssetLinks,
     listProjects,
 } from '../db/repository'
-import { backupDirectory } from '../backup/snapshot'
+import { backupDirectory, snapshotRetention } from '../backup/snapshot'
 import { AssetStore } from './assets'
 
 const HASH = /^[0-9a-f]{64}$/
@@ -40,6 +41,7 @@ interface SnapshotScan {
     refs: Set<string>
     count: number
     bytes: number
+    errors: number
     byProject: Map<string, { count: number; bytes: number }>
 }
 
@@ -48,11 +50,12 @@ function scanSnapshots(): SnapshotScan {
     const byProject = new Map<string, { count: number; bytes: number }>()
     let count = 0
     let bytes = 0
+    let errors = 0
     let projectDirs
     try {
         projectDirs = readdirSync(backupDirectory(), { withFileTypes: true })
     } catch {
-        return { refs, count, bytes, byProject }
+        return { refs, count, bytes, errors, byProject }
     }
     for (const dir of projectDirs) {
         if (!dir.isDirectory()) continue
@@ -89,15 +92,17 @@ function scanSnapshots(): SnapshotScan {
                     if (typeof asset.hash === 'string' && HASH.test(asset.hash)) refs.add(asset.hash)
                 }
             } catch {
-                // A broken snapshot is left alone; the verifier reports it separately.
+                errors += 1
+                // A broken snapshot is left alone; GC refuses to run while any scan is incomplete.
             }
         }
     }
-    return { refs, count, bytes, byProject }
+    return { refs, count, bytes, errors, byProject }
 }
 
-function liveReferences(): Set<string> {
+function liveReferences(): { refs: Set<string>; errors: number } {
     const refs = new Set<string>()
+    let errors = 0
     for (const project of listProjects()) {
         try {
             if (project.kind === 'atlas') {
@@ -108,10 +113,11 @@ function liveReferences(): Set<string> {
                 collectHashes(getMangaDocument(project.id).document, refs)
             }
         } catch {
+            errors += 1
             // A project that cannot be assembled is not evidence that its assets are garbage.
         }
     }
-    return refs
+    return { refs, errors }
 }
 
 export function storageReport(): StorageReport {
@@ -121,6 +127,7 @@ export function storageReport(): StorageReport {
     const snapshots = scanSnapshots()
     const projects = listProjects()
     const projectNames = new Map(projects.map((project) => [project.id, project.name]))
+    const retention = snapshotRetention()
 
     const linksByHash = new Map<string, { projectId: string; name: string }[]>()
     const projectTotals = new Map<string, { assets: number; bytes: number }>()
@@ -145,7 +152,7 @@ export function storageReport(): StorageReport {
 
     const assets: StorageAssetSummary[] = assetRows.map((asset) => {
         const projectLinks = linksByHash.get(asset.hash) ?? []
-        const isLive = live.has(asset.hash)
+        const isLive = live.refs.has(asset.hash)
         const isSnapshot = snapshots.refs.has(asset.hash)
         const isLinked = projectLinks.length > 0
         const status: StorageAssetStatus = isLive
@@ -190,6 +197,8 @@ export function storageReport(): StorageReport {
 
     return {
         scannedAt: new Date().toISOString(),
+        snapshotRetention: retention,
+        scanErrors: live.errors + snapshots.errors,
         totals: {
             assets: assets.length,
             bytes: assets.reduce((total, asset) => total + asset.size, 0),
@@ -207,18 +216,27 @@ export function storageReport(): StorageReport {
     }
 }
 
-export function collectStorageGarbage(dryRun = true): StorageGcResult {
+export function collectStorageGarbage(dryRun = true, deep = false): StorageGcResult {
     const report = storageReport()
-    const targets = report.assets.filter((asset) => asset.status === 'orphan')
+    if (report.scanErrors > 0) {
+        throw new Error('storage scan is incomplete; refusing to delete assets')
+    }
+    const targets = report.assets.filter(
+        (asset) => asset.status === 'orphan' || (deep && asset.status === 'linked'),
+    )
+    let unlinked = 0
     if (!dryRun) {
         for (const asset of targets) {
+            if (asset.status === 'linked') unlinked += deleteProjectAssetLinks(asset.hash)
             store.remove(asset.hash)
             deleteAssetRow(asset.hash)
         }
     }
     return {
         dryRun,
+        deep,
         deleted: targets.map((asset) => asset.hash),
+        unlinked,
         bytes: targets.reduce((total, asset) => total + asset.size, 0),
         report: dryRun ? report : storageReport(),
     }

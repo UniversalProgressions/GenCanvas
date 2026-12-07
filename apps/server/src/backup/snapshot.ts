@@ -5,6 +5,7 @@ import {
   openSync,
   readdirSync,
   renameSync,
+  statSync,
   unlinkSync,
   writeSync,
 } from 'node:fs'
@@ -31,7 +32,7 @@ export interface BackupEnvelope {
 }
 
 const backupRoot = process.env.BACKUP_DIR ?? resolve(import.meta.dir, '../../../../backups/projects')
-const RETENTION = 20
+const DEFAULT_RETENTION = 20
 
 function timestampName(date: Date): string {
   return date.toISOString().replace(/[:.]/g, '-')
@@ -49,18 +50,51 @@ function writeAtomic(file: string, text: string): void {
   renameSync(temporary, file)
 }
 
-function prune(projectDir: string): void {
+export function snapshotRetention(): number {
+  const configured = Number(process.env.BACKUP_RETENTION)
+  if (!Number.isInteger(configured) || configured < 1 || configured > 1000) {
+    return DEFAULT_RETENTION
+  }
+  return configured
+}
+
+function prune(projectDir: string, keep = snapshotRetention()): { files: number; bytes: number } {
   const files = readdirSync(projectDir)
     .filter((file) => file.endsWith('.json'))
     .sort()
     .reverse()
-  for (const file of files.slice(RETENTION)) {
+  let deletedFiles = 0
+  let bytes = 0
+  for (const file of files.slice(keep)) {
+    const path = join(projectDir, file)
     try {
-      unlinkSync(join(projectDir, file))
+      const size = statSync(path).size
+      unlinkSync(path)
+      deletedFiles += 1
+      bytes += size
     } catch {
       // Best effort; a snapshot is still useful if an old one cannot be removed.
     }
   }
+  return { files: deletedFiles, bytes }
+}
+
+/** Apply the retention policy to every project directory. */
+export function pruneBackups(keep = snapshotRetention()): { keep: number; deletedFiles: number; bytes: number } {
+  const normalized = Math.max(1, Math.min(1000, Math.floor(keep)))
+  let deletedFiles = 0
+  let bytes = 0
+  try {
+    for (const entry of readdirSync(backupRoot, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue
+      const result = prune(join(backupRoot, entry.name), normalized)
+      deletedFiles += result.files
+      bytes += result.bytes
+    }
+  } catch {
+    // No backup directory yet is an empty result, not a failure.
+  }
+  return { keep: normalized, deletedFiles, bytes }
 }
 
 /**

@@ -8,6 +8,7 @@
     let busy = $state(false)
     let error = $state('')
     let message = $state('')
+    let keep = $state<number>()
 
     function formatBytes(bytes: number): string {
         if (bytes < 1024) return `${bytes} B`
@@ -26,6 +27,7 @@
         message = ''
         try {
             report = await api.storage()
+            if (keep === undefined) keep = report.snapshotRetention
         } catch (cause) {
             error = messageOf(cause)
         } finally {
@@ -34,18 +36,42 @@
     }
 
     async function collect(): Promise<void> {
-        if (!report || report.totals.orphanCount === 0) return
+        if (!report) return
+        const linkedCount = report.assets.filter((asset) => asset.status === 'linked').length
+        const candidates = report.totals.orphanCount + linkedCount
+        if (candidates === 0) return
         const confirmed = window.confirm(
-            `将删除 ${report.totals.orphanCount} 个未被当前项目或快照引用的资源（${formatBytes(report.totals.orphanBytes)}）。继续？`,
+            `将深度清理 ${candidates} 个资源：孤儿资源，以及只有项目链接、没有当前文档/快照引用的资源。继续？`,
         )
         if (!confirmed) return
         busy = true
         error = ''
         message = ''
         try {
-            const result = await api.gcStorage(false)
+            const result = await api.gcStorage(false, true)
             report = result.report
-            message = `已删除 ${result.deleted.length} 个资源，释放 ${formatBytes(result.bytes)}。`
+            message = `已删除 ${result.deleted.length} 个资源，移除 ${result.unlinked} 条项目链接，释放 ${formatBytes(result.bytes)}。`
+        } catch (cause) {
+            error = messageOf(cause)
+        } finally {
+            busy = false
+        }
+    }
+
+    async function pruneSnapshots(): Promise<void> {
+        if (!report) return
+        const target = keep ?? report.snapshotRetention
+        const confirmed = window.confirm(
+            `只保留每个项目最近 ${target} 个快照，删除更旧的快照。继续？`,
+        )
+        if (!confirmed) return
+        busy = true
+        error = ''
+        message = ''
+        try {
+            const result = await api.pruneSnapshots(target)
+            await refresh()
+            message = `已删除 ${result.deletedFiles} 个旧快照，释放 ${formatBytes(result.bytes)}。`
         } catch (cause) {
             error = messageOf(cause)
         } finally {
@@ -80,16 +106,20 @@
         <header class="storage-header">
             <div>
                 <h2>存储 / Storage</h2>
-                <p>当前文档、项目链接与恢复快照引用的资源统计。清理只删除孤儿资源。</p>
+                <p>当前文档、项目链接与恢复快照引用的资源统计。先清理旧快照，再深度清理失去引用的资源。</p>
             </div>
             <div class="storage-actions">
+                <label class="keep">本次快照保留
+                    <input type="number" min="1" max="1000" bind:value={keep} disabled={busy} />
+                </label>
+                <button onclick={() => void pruneSnapshots()} disabled={busy || (report?.scanErrors ?? 0) > 0}>清理旧快照</button>
                 <button onclick={() => void refresh()} disabled={busy}>刷新</button>
                 <button
                     class="danger"
                     onclick={() => void collect()}
-                    disabled={busy || !report || report.totals.orphanCount === 0}
+                    disabled={busy || !report || report.scanErrors > 0 || report.totals.orphanCount + report.assets.filter((asset) => asset.status === 'linked').length === 0}
                 >
-                    清理孤儿资源
+                    深度清理
                 </button>
                 <button onclick={() => onclose?.()}>关闭</button>
             </div>
@@ -113,10 +143,14 @@
                 <div class:warning={report.totals.orphanCount > 0}>
                     <strong>{formatBytes(report.totals.orphanBytes)}</strong><span>孤儿资源</span><small>{report.totals.orphanCount} 个</small>
                 </div>
-                <div><strong>{report.totals.snapshots}</strong><span>快照</span><small>{formatBytes(report.totals.snapshotBytes)}</small></div>
+                <div><strong>{report.totals.snapshots}</strong><span>快照</span><small>{formatBytes(report.totals.snapshotBytes)} · retain {report.snapshotRetention}</small></div>
             </div>
 
-            {#if report.totals.missingFiles > 0}
+            {#if report.scanErrors > 0}
+                <p class="storage-warning">
+                    有 {report.scanErrors} 个项目文档或快照无法解析；为避免误删，清理功能已禁用。
+                </p>
+            {:else if report.totals.missingFiles > 0}
                 <p class="storage-warning">有 {report.totals.missingFiles} 个数据库资源缺少实际文件。</p>
             {/if}
 
@@ -211,6 +245,22 @@
         display: flex;
         flex-shrink: 0;
         gap: 6px;
+    }
+    .storage-actions .keep {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        color: #6b6375;
+        font-size: 10px;
+    }
+    .storage-actions .keep input {
+        width: 48px;
+        border: 1px solid #d8d8e2;
+        border-radius: 5px;
+        background: #ffffff;
+        color: #1c1b22;
+        padding: 5px 4px;
+        font-size: 10px;
     }
     .storage-actions button {
         border: 1px solid #d8d8e2;

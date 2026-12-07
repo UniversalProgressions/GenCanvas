@@ -38,6 +38,8 @@ export interface StorageTotals {
 
 export interface StorageReport {
     scannedAt: string
+    snapshotRetention: number
+    scanErrors: number
     totals: StorageTotals
     projects: StorageProjectSummary[]
     assets: StorageAssetSummary[]
@@ -45,7 +47,15 @@ export interface StorageReport {
 
 export interface StorageGcResult {
     dryRun: boolean
+    deep: boolean
     deleted: string[]
+    unlinked: number
     bytes: number
     report: StorageReport
+}
+
+export interface SnapshotPruneResult {
+    keep: number
+    deletedFiles: number
+    bytes: number
 }

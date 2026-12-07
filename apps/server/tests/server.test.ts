@@ -1032,7 +1032,7 @@ describe('manga fonts', () => {
 
 
 describe('storage', () => {
-  test('reports linked assets, deletes only orphans and protects snapshot references', async () => {
+  test('reports usage, deep-cleans unreferenced assets and protects snapshot references', async () => {
     const { upsertAsset } = await import('../src/db/repository')
     const { AssetStore } = await import('../src/storage/assets')
     const created = await call(
@@ -1067,6 +1067,14 @@ describe('storage', () => {
     const realResult = (await real.json()) as { deleted: string[] }
     expect(realResult.deleted).not.toContain(linked.asset.hash)
     expect((await call(`/api/assets/${linked.asset.hash}`)).status).toBe(200)
+
+    const deep = (await (await call('/api/storage/gc', json({ dryRun: false, deep: true }))).json()) as {
+      deleted: string[]
+      unlinked: number
+    }
+    expect(deep.deleted).toContain(linked.asset.hash)
+    expect(deep.unlinked).toBeGreaterThan(0)
+    expect((await call(`/api/assets/${linked.asset.hash}`)).status).toBe(404)
 
     const orphanBytes = new TextEncoder().encode('orphan storage fixture')
     const orphanHash = await hashBytes(orphanBytes)
@@ -1116,5 +1124,44 @@ describe('storage', () => {
     }
     expect(snapshotGc.deleted).not.toContain(snapshotHash)
     expect((await call(`/api/assets/${snapshotHash}`)).status).toBe(200)
+
+    const oldBytes = new TextEncoder().encode('old snapshot asset')
+    const oldHash = await hashBytes(oldBytes)
+    store.write(oldHash, oldBytes)
+    upsertAsset({
+      hash: oldHash,
+      mime: 'image/png',
+      size: oldBytes.byteLength,
+      storageKey: store.storageKey(oldHash),
+    })
+    writeFileSync(
+      join(snapshotDir, '2026-01-01-old.json'),
+      JSON.stringify({
+        project: { id: 'snapshot-project' },
+        document: { asset: oldHash },
+        assets: [{ hash: oldHash }],
+      }),
+    )
+    writeFileSync(
+      join(snapshotDir, '2026-01-02-new.json'),
+      JSON.stringify({ project: { id: 'snapshot-project' }, document: { asset: null }, assets: [] }),
+    )
+    response = await call('/api/storage')
+    report = (await response.json()) as typeof report
+    expect(report.assets.find((asset) => asset.hash === oldHash)?.status).toBe('snapshot')
+
+    const pruned = await call('/api/storage/snapshots/prune', json({ keep: 1 }))
+    expect(pruned.status).toBe(200)
+    const pruneResult = (await pruned.json()) as { deletedFiles: number }
+    expect(pruneResult.deletedFiles).toBeGreaterThanOrEqual(1)
+
+    response = await call('/api/storage')
+    report = (await response.json()) as typeof report
+    expect(report.assets.find((asset) => asset.hash === oldHash)?.status).toBe('orphan')
+    const reclaimed = (await (await call('/api/storage/gc', json({ dryRun: false, deep: true }))).json()) as {
+      deleted: string[]
+    }
+    expect(reclaimed.deleted).toContain(oldHash)
+    expect((await call(`/api/assets/${oldHash}`)).status).toBe(404)
   })
 })

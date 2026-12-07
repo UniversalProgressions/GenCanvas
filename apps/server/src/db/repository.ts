@@ -455,6 +455,16 @@ export function listProjectAssetLinks(): {
     .all()
 }
 
+export function deleteProjectAssetLinks(hash: string): number {
+  const count = db
+    .select({ hash: schema.projectAssets.hash })
+    .from(schema.projectAssets)
+    .where(eq(schema.projectAssets.hash, hash))
+    .all().length
+  db.delete(schema.projectAssets).where(eq(schema.projectAssets.hash, hash)).run()
+  return count
+}
+
 export function deleteAssetRow(hash: string): void {
   db.delete(schema.assets).where(eq(schema.assets.hash, hash)).run()
 }

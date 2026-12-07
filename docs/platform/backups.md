@@ -285,3 +285,10 @@ cheap addition. It is not required for the project-data recovery in this documen
   under `backups/`. The earlier PostgreSQL dump + assets tar sketch is replaced. The same day the
   database became SQLite with a fully relational Atlas; the envelope's `document` is assembled from
   those rows and restore writes them back.
+
+
+## Snapshot retention
+
+Each project keeps the newest `BACKUP_RETENTION` snapshots (default 20, clamped 1–1000). The Storage
+panel can prune to a lower count immediately; this is destructive and confirmed before deletion.
+Deep asset GC then reclaims resources referenced only by the removed snapshots.

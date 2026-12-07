@@ -206,6 +206,8 @@ asset-URL/direct-heavy-fetch are follow-ups. These are cleanup items, not blocke
 - [x] M3 custom font embedding/subsetting (2026-12-06): upload full TTF/OTF/WOFF/WOFF2 assets,
       `FontFace` in the Studio, server-side woff2 subsets keyed by glyph set, and page/export use of
       the subset; the full font is retained for editing.
+- [x] Snapshot retention + deep asset GC (2026-12-07): `BACKUP_RETENTION` policy, Storage panel
+      snapshot pruning, and deep GC that unlinks stale project assets before deleting them.
 - [x] Storage inventory + safe asset GC (2026-12-07): shared Atlas/Manga **存储** panel, live/
       snapshot/linked/orphan classification, and cleanup limited to assets with no document, snapshot
       or project-link reference; see `docs/platform/storage.md`.

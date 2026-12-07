@@ -18,6 +18,7 @@ import type {
   StyleProjectCount,
   StyleSearchResponse,
   TagSuggestion,
+  SnapshotPruneResult,
   StorageGcResult,
   StorageReport,
   UploadAssetResponse,
@@ -126,7 +127,8 @@ export interface ApiClient {
   assetUrl(hash: string): string
   exportUrl(projectId: string): string
   storage(): Promise<StorageReport>
-  gcStorage(dryRun?: boolean): Promise<StorageGcResult>
+  gcStorage(dryRun?: boolean, deep?: boolean): Promise<StorageGcResult>
+  pruneSnapshots(keep?: number): Promise<SnapshotPruneResult>
 }
 
 /**
@@ -375,10 +377,18 @@ export function createClient(baseUrl = ''): ApiClient {
       return data as StorageReport
     },
 
-    async gcStorage(dryRun = true) {
-      const { data, error, status } = await api.api.storage.gc.post({ dryRun })
+    async gcStorage(dryRun = true, deep = false) {
+      const { data, error, status } = await api.api.storage.gc.post({ dryRun, deep })
       if (error) fail(status, error)
       return data as StorageGcResult
+    },
+
+    async pruneSnapshots(keep?: number) {
+      const { data, error, status } = await api.api.storage.snapshots.prune.post(
+        keep === undefined ? {} : { keep },
+      )
+      if (error) fail(status, error)
+      return data as SnapshotPruneResult
     },
   }
 }

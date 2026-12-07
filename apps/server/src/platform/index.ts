@@ -22,7 +22,7 @@ import {
   updateProject,
   upsertAsset,
 } from '../db/repository'
-import { snapshotProject } from '../backup/snapshot'
+import { pruneBackups, snapshotProject, snapshotRetention } from '../backup/snapshot'
 import { withProjectLock } from '../backup/lock'
 import { collectStorageGarbage, storageReport } from '../storage/inventory'
 
@@ -297,9 +297,21 @@ export const platform = new Elysia({ name: 'platform' })
   .get('/storage', () => storageReport())
   .post(
     '/storage/gc',
-    ({ body }) => collectStorageGarbage(body.dryRun ?? true),
+    ({ body }) => collectStorageGarbage(body.dryRun ?? true, body.deep ?? false),
     {
-      body: t.Object({ dryRun: t.Optional(t.Boolean()) }),
+      body: t.Object({ dryRun: t.Optional(t.Boolean()), deep: t.Optional(t.Boolean()) }),
+    },
+  )
+  .post(
+    '/storage/snapshots/prune',
+    ({ body }) => {
+      if (storageReport().scanErrors > 0) {
+        throw new RepoError('VALIDATION_FAILED', 'storage scan is incomplete; refusing to prune')
+      }
+      return pruneBackups(body.keep ?? snapshotRetention())
+    },
+    {
+      body: t.Object({ keep: t.Optional(t.Integer({ minimum: 1, maximum: 1000 })) }),
     },
   )
   .get('/assets/:hash', ({ params, set }) => {
