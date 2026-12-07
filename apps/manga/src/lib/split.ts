@@ -138,9 +138,32 @@ export function resizeSplitPanels(
         x: oldMid.x - (split.source.x + split.source.width / 2),
         y: oldMid.y - (split.source.y + split.source.height / 2),
     }
+    const sourceUnchanged =
+        Math.abs(source.x - split.source.x) < 0.5 &&
+        Math.abs(source.y - split.source.y) < 0.5 &&
+        Math.abs(source.width - split.source.width) < 0.5 &&
+        Math.abs(source.height - split.source.height) < 0.5
+    // Dragging the shared inner edge moves the cut line itself. The source box is unchanged
+    // because the sibling still spans that side, so apply the dragged edge delta to the line.
+    const edgeShiftX =
+        Math.abs(requested.x - panel.x) > 0.5
+            ? requested.x - panel.x
+            : Math.abs(
+                    requested.x + requested.width - (panel.x + panel.width),
+                ) > 0.5
+              ? requested.x + requested.width - (panel.x + panel.width)
+              : 0
+    const edgeShiftY =
+        Math.abs(requested.y - panel.y) > 0.5
+            ? requested.y - panel.y
+            : Math.abs(
+                    requested.y + requested.height - (panel.y + panel.height),
+                ) > 0.5
+              ? requested.y + requested.height - (panel.y + panel.height)
+              : 0
     const newMid = {
-        x: source.x + source.width / 2 + offset.x,
-        y: source.y + source.height / 2 + offset.y,
+        x: source.x + source.width / 2 + offset.x + (sourceUnchanged ? edgeShiftX : 0),
+        y: source.y + source.height / 2 + offset.y + (sourceUnchanged ? edgeShiftY : 0),
     }
     const reach = Math.max(source.width, source.height) * 4
     const line = {
