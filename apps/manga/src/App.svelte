@@ -649,9 +649,25 @@
     }
 
     function updatePanel(id: string, patch: Partial<MangaPanel>): void {
+        const movedSplitId =
+            patch.x !== undefined || patch.y !== undefined
+                ? page?.panels.find((panel) => panel.id === id)?.split?.id
+                : undefined
         patchPage(pageIndex, (page) => ({
             ...page,
-            panels: page.panels.map((panel) => (panel.id === id ? { ...panel, ...patch } : panel)),
+            panels: page.panels.map((panel) => {
+                if (panel.id === id) {
+                    return {
+                        ...panel,
+                        ...patch,
+                        ...(movedSplitId ? { split: undefined } : {}),
+                    }
+                }
+                if (movedSplitId && panel.split?.id === movedSplitId) {
+                    return { ...panel, split: undefined }
+                }
+                return panel
+            }),
         }))
         markPageDirty()
     }
@@ -1929,7 +1945,7 @@
                         {:else if knifeMode}
                             在选中分格上拖出一条直线进行切分；线不能穿过顶点，且必须恰好穿过轮廓两次；Esc 取消切分。
                         {:else}
-                            拖动分格移动；拖动紫色手柄改大小；拖动图片平移；上传图片后可用滑块缩放。使用「顶点编辑」改轮廓，或用「刀具切分」直线切分。
+                            拖动分格移动（切分后的两半独立移动，移动会解除切分联动）；拖动紫色手柄改大小；拖动图片平移；上传图片后可用滑块缩放。使用「顶点编辑」改轮廓，或用「刀具切分」直线切分。
                         {/if}
                     </p>
                 </aside>

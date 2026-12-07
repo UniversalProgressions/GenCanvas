@@ -334,7 +334,8 @@ computes the union of the requested box and the sibling box as the new source, k
 **direction** fixed while moving it with the source, and re-splits the source rectangle. Both panels
 get new tight bounding boxes/points and their layers are scaled into the new boxes. The two half-planes
 therefore share exactly the same line endpoints and retain the original cut angle. Moving either half
-translates both panels and the shared line; deleting one half clears the survivor's split metadata.
+only moves that panel and detaches both halves from the split record, so post-cut movement is not
+magnetic; deleting one half also clears the survivor's split metadata.
 
 Manual vertex editing intentionally clears `split` (the outline is no longer the two half-planes of
 the recorded cut). Panels split before the metadata existed have no `split` record; re-split once to

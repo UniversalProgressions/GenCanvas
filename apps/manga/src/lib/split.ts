@@ -88,28 +88,18 @@ export function resizeSplitPanels(
         if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) {
             return { panel, sibling, source: split.source, line: split.line }
         }
-        const source = { ...split.source, x: split.source.x + dx, y: split.source.y + dy }
-        const line = {
-            x1: split.line.x1 + dx,
-            y1: split.line.y1 + dy,
-            x2: split.line.x2 + dx,
-            y2: split.line.y2 + dy,
-        }
+        // A moved panel is no longer the other half-plane of the recorded cut. Move only the
+        // selected panel and detach both sides; otherwise dragging one half feels magnetic.
         return {
             panel: {
                 ...panel,
                 x: panel.x + dx,
                 y: panel.y + dy,
-                split: { ...split, source, line },
+                split: undefined,
             },
-            sibling: {
-                ...sibling,
-                x: sibling.x + dx,
-                y: sibling.y + dy,
-                split: { ...other, source, line },
-            },
-            source,
-            line,
+            sibling: { ...sibling, split: undefined },
+            source: split.source,
+            line: split.line,
         }
     }
 

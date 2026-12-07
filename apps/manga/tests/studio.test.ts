@@ -2501,3 +2501,48 @@ test('deletes a Manga project from the header', async () => {
     })) as { id: string }[]
     expect(projects.some((entry) => entry.id === project.id)).toBe(false)
 }, 30_000)
+
+test('moving one split half detaches it without moving the sibling', async () => {
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
+    const result = await page.evaluate(async () => {
+        const { resizeSplitPanels } = await import('/src/lib/split.ts')
+        const source = { x: 100, y: 100, width: 500, height: 400 }
+        const line = { x1: 100, y1: 200, x2: 600, y2: 300 }
+        const split = { id: 'move-split', source, line }
+        const panel = {
+            id: 'move-a',
+            x: 100,
+            y: 100,
+            width: 500,
+            height: 400,
+            imageX: 0,
+            imageY: 0,
+            imageScale: 1,
+            split: { ...split, side: 1 as const },
+        }
+        const sibling = {
+            id: 'move-b',
+            x: 100,
+            y: 100,
+            width: 500,
+            height: 400,
+            imageX: 0,
+            imageY: 0,
+            imageScale: 1,
+            split: { ...split, side: -1 as const },
+        }
+        const out = resizeSplitPanels(panel, sibling, {
+            x: 160,
+            y: 130,
+            width: 500,
+            height: 400,
+        })
+        if ('error' in out) throw new Error(out.error)
+        return {
+            panel: { x: out.panel.x, y: out.panel.y, split: out.panel.split },
+            sibling: { x: out.sibling.x, y: out.sibling.y, split: out.sibling.split },
+        }
+    })
+    expect(result.panel).toMatchObject({ x: 160, y: 130, split: undefined })
+    expect(result.sibling).toMatchObject({ x: 100, y: 100, split: undefined })
+}, 30_000)
