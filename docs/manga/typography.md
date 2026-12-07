@@ -1,8 +1,7 @@
 # Manga typography
 
-**Status: CJK layout, auto-fit, text shadow, custom font embedding and save-time subsetting
-implemented 2026-12-06.** Vertical-writing punctuation refinement and exact Studio Textbox
-wrapping parity remain.
+**Status: CJK layout, auto-fit, text shadow, custom font embedding/subsetting and a vertical
+punctuation slice implemented 2026-12-06.** Exact Studio Textbox wrapping parity remains.
 
 ## What changed
 
@@ -23,6 +22,11 @@ renderer.
   The stored `fontSize` remains the starting size; the fitted size is derived and not persisted.
 - **Text shadow.** `shadowColor`, `shadowBlur`, `shadowOffsetX` and `shadowOffsetY` are rendered by
   Canvas 2D and by a Fabric `Shadow` in the Studio. An absent `shadowColor` means no shadow.
+- **Vertical punctuation.** `layoutVerticalText` builds right-to-left columns; a closing mark that
+  would start a column hangs on the previous column, and an opening mark at a column bottom is
+  carried to the next column. Closing marks sit at the upper-right of their cell and opening marks
+  at the lower-left. The Studio still renders one glyph per Fabric Textbox line without these
+  offsets, so page/export is currently the authoritative vertical layout.
 - **Studio parity:** Fabric's `charSpacing` is in 1/1000 em, while the document stores panel pixels.
   `PanelStudio.svelte` converts (`letterSpacing / fontSize * 1000`) and uses the same auto-fit
   helpers. The Studio still uses Fabric's own Textbox wrapping, so its live edit preview can wrap
@@ -64,6 +68,7 @@ function. Browser tests cover:
 - letter-spacing-aware measurement;
 - explicit blank lines;
 - horizontal and vertical auto-fit shrinking to the box and respecting the minimum;
+- vertical CJK punctuation hanging, opening-mark carry and upright cell offsets;
 - rendered auto-fit text staying inside the layer, and a coloured shadow producing pixels;
 - `autoFit`/`minFontSize`/shadow fields surviving server save/reopen;
 - Studio checkbox state for auto-fit and shadow;
@@ -72,9 +77,8 @@ function. Browser tests cover:
 
 ## Remaining typography work
 
-- vertical writing punctuation/rotation and line-break refinement;
-- Studio Textbox layout sharing the exact line-break rules (auto-fit already uses the shared size
-  helpers, but Fabric still wraps the drawn lines);
+- Studio Textbox layout sharing the exact vertical punctuation/line-break rules (auto-fit already
+  uses the shared size helpers, but Fabric still wraps the drawn lines);
 - more outline variants/per-layer effects beyond the existing stroke and shadow;
 - optional bundled font faces/licensing presets (uploaded fonts already embed);
 - a true text-based PDF (selectable/searchable) would be a separate export mode.

@@ -2055,3 +2055,36 @@ test('custom font upload persists the font and a subset after apply', async () =
     )
     expect(loadedSubset).toBe(true)
 }, 60_000)
+
+test('vertical CJK punctuation hangs and uses upright cell offsets', async () => {
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
+    const result = await page.evaluate(async () => {
+        const { layoutVerticalText } = await import('/src/lib/vertical-text.ts')
+        const summary = (text: string, perColumn: number): {
+            char: string
+            column: number
+            row: number
+            dx: number
+            dy: number
+        }[] => layoutVerticalText(text, perColumn)
+        return {
+            hanging: summary('你好世界。', 2),
+            opening: summary('你（好', 2),
+        }
+    })
+    const byChar = new Map(result.hanging.map((glyph) => [glyph.char, glyph]))
+    expect(byChar.get('你')).toMatchObject({ column: 0, row: 0 })
+    expect(byChar.get('好')).toMatchObject({ column: 0, row: 1 })
+    expect(byChar.get('世')).toMatchObject({ column: 1, row: 0 })
+    expect(byChar.get('界')).toMatchObject({ column: 1, row: 1 })
+    expect(byChar.get('。')).toMatchObject({ column: 1, row: 2 })
+    expect(byChar.get('。')!.dx).toBeGreaterThan(0)
+    expect(byChar.get('。')!.dy).toBeLessThan(0)
+
+    const opening = new Map(result.opening.map((glyph) => [glyph.char, glyph]))
+    expect(opening.get('你')).toMatchObject({ column: 0, row: 0 })
+    expect(opening.get('（')).toMatchObject({ column: 1, row: 0 })
+    expect(opening.get('好')).toMatchObject({ column: 1, row: 1 })
+    expect(opening.get('（')!.dx).toBeLessThan(0)
+    expect(opening.get('（')!.dy).toBeGreaterThan(0)
+}, 30_000)

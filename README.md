@@ -11,10 +11,10 @@ document; they share the platform underneath.
 > FSA retirement, Manga M1). Manga M2/M3 is in place: a Fabric.js page layout plus a modal
 > per-panel editor with panel-internal paint/model/text/bubble layers, raster brush/eraser,
 > dirty-exit prompt, inline CJK text editing, polygon panels with a vertex editor and straight-line
-> knife split, two-layer autosave, CJK-aware text layout with auto-fit/shadow and custom-font
-> embedding/subsetting, parameterized screentone/speed-line effects, a stabilized brush, PNG/CBZ/PDF
+> knife split, two-layer autosave, CJK-aware text layout with auto-fit/shadow, vertical punctuation and
+> custom-font embedding/subsetting, parameterized screentone/speed-line effects, a stabilized brush, PNG/CBZ/PDF
 > export, automated browser coverage including full lifecycle E2E, and a Forge Classic img2img
-> proxy. Pressure/texture brushes, vertical punctuation and PWA/offline remain.
+> proxy. Pressure/texture brushes, exact Studio vertical wrapping parity and PWA/offline remain.
 >
 > Design: [`structure.md`](docs/platform/structure.md) · [`central-storage.md`](prompt-atlas/docs/central-storage.md) ·
 > [`backups.md`](docs/platform/backups.md) · [`style-annotations.md`](prompt-atlas/docs/style-annotations.md) ·

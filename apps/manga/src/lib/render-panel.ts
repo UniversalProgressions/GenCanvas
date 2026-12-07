@@ -6,6 +6,7 @@ import {
     type MangaPanelLayer,
 } from '@gencanvas/shared'
 import { fitFontSize, fitVerticalFontSize, wrapTextLines } from './text-layout'
+import { layoutVerticalText } from './vertical-text'
 import { ensurePanelFonts, fontFamilyForLayer } from './fonts'
 
 export interface RenderPanelOptions {
@@ -299,28 +300,31 @@ export function drawLayerText(
             context.shadowOffsetY = layer.shadowOffsetY ?? 0
         }
         if (vertical) {
-            const glyphs = [...text.replaceAll('\n', '')]
             const lineHeight = size * lineHeightFactor
             const perColumn = Math.max(1, Math.floor(maxHeight / lineHeight))
-            const columns = Math.max(1, Math.ceil(glyphs.length / perColumn))
+            const glyphs = layoutVerticalText(text, perColumn)
+            const columns = Math.max(1, ...glyphs.map((glyph) => glyph.column + 1))
             const columnWidth = size * 1.15
             context.textAlign = 'center'
-            glyphs.forEach((glyph, index) => {
-                const column = Math.floor(index / perColumn)
-                const row = index % perColumn
+            for (const glyph of glyphs) {
                 const cx =
                     x +
                     layer.width / 2 +
                     ((columns - 1) / 2) * columnWidth -
-                    column * columnWidth
-                const cy = y + padding + row * lineHeight
+                    glyph.column * columnWidth
+                const cy = y + padding + glyph.row * lineHeight
+                const drawX = cx + glyph.dx * size
+                const drawY = cy + glyph.dy * size
+                context.save()
+                context.translate(drawX, drawY)
                 if ((layer.strokeWidth ?? 0) > 0) {
                     context.strokeStyle = layer.strokeColor ?? '#111111'
                     context.lineWidth = layer.strokeWidth ?? 0
-                    context.strokeText(glyph, cx, cy)
+                    context.strokeText(glyph.char, 0, 0)
                 }
-                context.fillText(glyph, cx, cy)
-            })
+                context.fillText(glyph.char, 0, 0)
+                context.restore()
+            }
             return
         }
         context.textAlign = layer.align ?? 'left'
