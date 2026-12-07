@@ -13,7 +13,6 @@
         Polygon,
         Shadow,
         Rect,
-        Textbox,
         type FabricObject,
     } from 'fabric'
     import type { ApiClient } from '@gencanvas/web-common'
@@ -27,7 +26,7 @@
     import { filterImageSource, renderPanelToCanvas } from './render-panel'
     import { drawSpeedLines, drawTonePattern } from './patterns'
     import { stabilizePoint } from './brush'
-    import { fitFontSize, fitVerticalFontSize } from './text-layout'
+    import { fitFontSize, fitVerticalFontSize, wrapTextLines } from './text-layout'
     import { layoutVerticalText } from './vertical-text'
     import { ensureLayerFont, fontFamilyForLayer } from './fonts'
     import {
@@ -431,15 +430,6 @@
         activeLayerId = layers.at(-1)?.id
         dirty = true
         void renderLayers()
-    }
-
-    function syncTextFromObjects(): void {
-        for (const [layerId, objects] of layerObjects) {
-            const layer = layers.find((entry) => entry.id === layerId)
-            if (!layer || (layer.kind !== 'text' && layer.kind !== 'bubble')) continue
-            const textbox = objects.find((object) => object instanceof Textbox) as Textbox | undefined
-            if (textbox && layer.writingMode !== 'vertical') layer.text = textbox.text
-        }
     }
 
     async function startTextEdit(layerId: string): Promise<void> {
@@ -859,6 +849,75 @@
         return `M ${tailX} ${layer.height} L ${tailX + layer.width * 0.08} ${tailY} L ${tailX + layer.width * 0.18} ${layer.height} Z`
     }
 
+    async function makeHorizontalTextGlyphs(layer: MangaPanelLayer): Promise<FabricText[]> {
+        await ensureLayerFont(layer, api.assetUrl, false)
+        const size = effectiveFontSize(layer)
+        const padding = 12
+        const family = fontFamilyForLayer(layer, false)
+        const shadow = fabricShadow(layer) ?? null
+        const letterSpacing = layer.letterSpacing ?? 0
+        const lines = wrapTextLines(layer.text ?? '', {
+            maxWidth: Math.max(1, layer.width - padding * 2),
+            letterSpacing,
+            measure: (line) => {
+                if (!textMeasureContext) return 0
+                textMeasureContext.font = `${layer.fontWeight ?? 400} ${size}px ${family}`
+                ;(textMeasureContext as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = '0px'
+                return textMeasureContext.measureText(line).width
+            },
+        })
+        const lineHeight = size * (layer.lineHeight ?? 1.2)
+        const align = layer.align ?? 'left'
+        const left = align === 'center' ? layer.width / 2 : align === 'right' ? layer.width - padding : padding
+        return lines.map((line, index) => new FabricText(line, {
+            left,
+            top: padding + index * lineHeight,
+            originX: align,
+            originY: 'top',
+            fontFamily: family,
+            fontSize: size,
+            fontWeight: layer.fontWeight ?? 400,
+            lineHeight: layer.lineHeight ?? 1.2,
+            charSpacing: fabricCharSpacing(layer, size),
+            fill: layer.color ?? '#111111',
+            shadow,
+            selectable: false,
+            evented: false,
+            ...((layer.strokeWidth ?? 0) > 0
+                ? { stroke: layer.strokeColor ?? '#111111', strokeWidth: layer.strokeWidth }
+                : {}),
+        } as never))
+    }
+
+    async function makeHorizontalTextObject(layer: MangaPanelLayer): Promise<Group> {
+        const lines = await makeHorizontalTextGlyphs(layer)
+        const group = new Group([
+            new Rect({
+                left: 0,
+                top: 0,
+                width: layer.width,
+                height: layer.height,
+                fill: 'transparent',
+                selectable: false,
+                evented: false,
+            }),
+            ...lines,
+        ], {
+            left: layer.x,
+            top: layer.y,
+            originX: 'left',
+            originY: 'top',
+            opacity: effectiveLayerOpacity(layers, layer),
+            globalCompositeOperation: layer.blendMode ?? 'source-over',
+            visible: layerVisible(layers, layer),
+            selectable: !layer.locked,
+            subTargetCheck: false,
+        } as never)
+        group.set('layerId', layer.id)
+        await applyTextMask(group, layer)
+        return group
+    }
+
     async function makeVerticalTextGlyphs(
         layer: MangaPanelLayer,
         padding = 12,
@@ -964,23 +1023,9 @@
         }
 
         if (layer.kind === 'text') {
-            if (layer.writingMode === 'vertical') return makeVerticalTextObject(layer)
-            await ensureLayerFont(layer, api.assetUrl, false)
-            const text = new Textbox(
-                layer.text ?? '',
-                {
-                    ...(activeLayerStyle(layer) as object),
-                    textAlign: layer.align ?? 'left',
-                    editable: false,
-                } as never,
-            )
-            text.set('layerId', layer.id)
-            text.on('changed', () => {
-                layer.text = text.text
-                markDirty()
-            })
-            await applyTextMask(text, layer)
-            return text
+            return layer.writingMode === 'vertical'
+                ? makeVerticalTextObject(layer)
+                : makeHorizontalTextObject(layer)
         }
 
         if (layer.kind === 'bubble') {
@@ -992,24 +1037,8 @@
                 await applyTextMask(group, layer)
                 return group
             }
-            await ensureLayerFont(layer, api.assetUrl, false)
-            const bubbleFontSize = effectiveFontSize(layer)
-            const text = new Textbox(layer.text ?? '', {
-                left: 16,
-                top: 16,
-                width: Math.max(1, layer.width - 32),
-                fontFamily: fontFamilyForLayer(layer, false),
-                fontWeight: layer.fontWeight ?? 400,
-                fontSize: bubbleFontSize,
-                lineHeight: layer.lineHeight ?? 1.2,
-                charSpacing: fabricCharSpacing(layer, bubbleFontSize),
-                fill: layer.color ?? '#111111',
-                shadow: fabricShadow(layer) ?? null,
-                textAlign: 'center',
-                originX: 'left',
-                originY: 'top',
-            })
-            const group = new Group([...body, ...tail, text], activeLayerStyle(layer) as never)
+            const lines = await makeHorizontalTextGlyphs(layer)
+            const group = new Group([...body, ...tail, ...lines], activeLayerStyle(layer) as never)
             group.set('layerId', layer.id)
             await applyTextMask(group, layer)
             return group
@@ -1024,7 +1053,6 @@
             return
         }
         commitTextEdit()
-        syncTextFromObjects()
         const canvas = await renderPanelToCanvas(
             { ...panel, layers },
             {
@@ -1072,6 +1100,7 @@
         layer.height = Math.max(20, Math.round((target.height ?? 1) * (target.scaleY ?? 1)))
         remember()
         markDirty()
+        if (layer.kind === 'text' || layer.kind === 'bubble') void renderLayers()
     }
 
     async function toggleGroupPreview(): Promise<void> {
@@ -1810,8 +1839,7 @@
         error = ''
         try {
             commitTextEdit()
-            syncTextFromObjects()
-            const updated: MangaPanelLayer[] = []
+                const updated: MangaPanelLayer[] = []
             for (const layer of layers) {
                 if (layer.kind !== 'paint' && layer.kind !== 'model') {
                     updated.push(layer)

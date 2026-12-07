@@ -2149,3 +2149,38 @@ test('Panel Studio renders a vertical bubble text layer', async () => {
     await studio.getByRole('button', { name: '关闭' }).click()
     await waitForStudioClosed()
 }, 60_000)
+
+test('Panel Studio renders horizontal text as line groups', async () => {
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
+    const project = await createMangaProject('Horizontal line group test', typographyTestDocument())
+    await openMangaProject(project.id)
+    await openStudio()
+    const studio = page.getByRole('dialog', { name: 'Panel Studio' })
+    await studio.getByText('Auto-fit shadow', { exact: true }).first().waitFor()
+    await page.evaluate(
+        () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    )
+    const darkPixels = await page.evaluate(() => {
+        const canvas = document.querySelector(
+            '[aria-label="Panel Studio"] canvas.lower-canvas',
+        ) as HTMLCanvasElement | null
+        const context = canvas?.getContext('2d')
+        if (!context) return 0
+        const data = context.getImageData(0, 0, canvas!.width, canvas!.height).data
+        let dark = 0
+        for (let index = 0; index < data.length; index += 4) {
+            if (
+                data[index]! < 120 &&
+                data[index + 1]! < 120 &&
+                data[index + 2]! < 120 &&
+                data[index + 3]! > 0
+            ) {
+                dark += 1
+            }
+        }
+        return dark
+    })
+    expect(darkPixels).toBeGreaterThan(100)
+    await studio.getByRole('button', { name: '关闭' }).click()
+    await waitForStudioClosed()
+}, 60_000)

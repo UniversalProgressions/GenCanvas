@@ -1,7 +1,8 @@
 # Manga typography
 
-**Status: CJK layout, auto-fit, text shadow, custom font embedding/subsetting and a vertical
-punctuation slice implemented 2026-12-06.** Exact Studio Textbox wrapping parity remains.
+**Status: CJK layout, auto-fit, text shadow, custom font embedding/subsetting, vertical punctuation
+and Studio line-group parity implemented 2026-12-06/07.** The remaining editor difference is the
+inline text-edit overlay, which is still a CSS textarea while typing.
 
 ## What changed
 
@@ -26,9 +27,8 @@ renderer.
   would start a column hangs on the previous column, and an opening mark at a column bottom is
   carried to the next column. Closing marks sit at the upper-right of their cell and opening marks
   at the lower-left. The Studio still renders one glyph per Fabric Textbox line without these
-  offsets. Studio text layers and vertical bubbles use the same `layoutVerticalText` positions and
-  upright offsets as groups of per-glyph Fabric texts; horizontal text and horizontal bubble text
-  still use Fabric Textbox wrapping.
+  offsets. Studio text layers and bubbles use groups of per-glyph or per-line Fabric texts with the
+  same positions and offsets; Fabric Textbox is no longer used for rendered text.
 - **Studio parity:** Fabric's `charSpacing` is in 1/1000 em, while the document stores panel pixels.
   `PanelStudio.svelte` converts (`letterSpacing / fontSize * 1000`) and uses the same auto-fit
   helpers. The Studio still uses Fabric's own Textbox wrapping, so its live edit preview can wrap
@@ -71,6 +71,7 @@ function. Browser tests cover:
 - explicit blank lines;
 - horizontal and vertical auto-fit shrinking to the box and respecting the minimum;
 - vertical CJK punctuation hanging, opening-mark carry and upright cell offsets;
+- horizontal Studio text rendering as line groups with the same `wrapTextLines` breaks as page/export;
 - rendered auto-fit text staying inside the layer, and a coloured shadow producing pixels;
 - `autoFit`/`minFontSize`/shadow fields surviving server save/reopen;
 - Studio checkbox state for auto-fit and shadow;

@@ -1,6 +1,6 @@
 # Manga: the document, M1 editor, and the road to M2
 
-**Status: M1 and the M2 Fabric page layout + Panel Studio core implemented 2026-12-06, including inline CJK text and a browser smoke test; Stage A polygon panels, the Stage B vertex editor, the Stage C straight-line knife split, M3 server autosave, the typography layout/auto-fit/shadow/vertical-punctuation work, custom font embedding/subsetting, parameterized screentone/speed-line effects and a brush stabilizer landed 2026-12-06; pressure/texture brushes, more effects, horizontal Studio Textbox wrapping parity and PWA/offline
+**Status: M1 and the M2 Fabric page layout + Panel Studio core implemented 2026-12-06, including inline CJK text and a browser smoke test; Stage A polygon panels, the Stage B vertex editor, the Stage C straight-line knife split, M3 server autosave, the typography layout/auto-fit/shadow/vertical-punctuation work, custom font embedding/subsetting, parameterized screentone/speed-line effects and a brush stabilizer landed 2026-12-06; pressure/texture brushes, more effects, the inline text-edit overlay parity and PWA/offline
 remain.** M0 (project kind + placeholder) shipped with Phase 1b.
 This document records the Manga document model and the M1 editor so the next step does not have to
 reverse-engineer either.
@@ -162,8 +162,8 @@ and the other deferred geometry work are listed in
   remains.
 - **Typography first slice.** Page/export text now uses CJK-aware kinsoku wrapping, keeps Latin words
   together, preserves explicit newlines and applies `letterSpacing`; Fabric's `charSpacing` units are
-  corrected. Auto-fit, text shadow, custom font embedding/subsetting and vertical punctuation are in; vertical
-text and bubble Studio parity is in, horizontal Textbox wrapping parity remains. See
+  corrected. Auto-fit, text shadow, custom font embedding/subsetting and vertical punctuation are in; Studio
+line-group parity for horizontal/vertical text and bubbles is in, inline overlay parity remains. See
   [typography.md](typography.md).
 - **Autosave is two-layered.** A 700 ms local draft protects the current browser; a 10 s-idle /
   30 s-max server autosave persists the document with content-fingerprint deduplication,

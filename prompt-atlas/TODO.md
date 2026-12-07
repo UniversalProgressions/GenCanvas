@@ -191,8 +191,8 @@ asset-URL/direct-heavy-fetch are follow-ups. These are cleanup items, not blocke
       Cold PDF optimization is frozen at ~3.3 s/20 pages; revisit only on 50+ pages, reported pain,
       or a changed print/DPI requirement. Text now supports vertical writing and six bubble shapes. Rendering engine decision: Canvas 2D + Fabric, WebGL deferred (see
       `../docs/manga/rendering-engine.md`). Remaining M3: the richer brush engine
-      (pressure/texture, more brush types, smudge), more effects, horizontal Studio Textbox wrapping
-      parity, PWA/offline.
+      (pressure/texture, more brush types, smudge), more effects, inline text-edit overlay parity,
+      PWA/offline.
 - [x] `project_links` API + both UIs: a Manga project links Atlas experiments; Manga opens Atlas;
       Atlas shows “Used in” and opens Manga; Manga Styles searches Atlas annotations.
 - [x] Cross-tool capture: the Manga link panel can create a new Atlas exploration, link it, and
@@ -206,6 +206,9 @@ asset-URL/direct-heavy-fetch are follow-ups. These are cleanup items, not blocke
 - [x] M3 custom font embedding/subsetting (2026-12-06): upload full TTF/OTF/WOFF/WOFF2 assets,
       `FontFace` in the Studio, server-side woff2 subsets keyed by glyph set, and page/export use of
       the subset; the full font is retained for editing.
+- [x] M3 Studio horizontal/vertical text parity (2026-12-07): text layers and bubbles render as
+      positioned Fabric line/glyph groups sharing `wrapTextLines` / `layoutVerticalText` with
+      page/export; the inline textarea overlay remains the only editing-time difference.
 - [x] M3 Studio vertical text parity (2026-12-07): text layers and vertical bubbles render as
       positioned Fabric glyph groups using the same columns and punctuation offsets as page/export;
       horizontal text still uses a Textbox.

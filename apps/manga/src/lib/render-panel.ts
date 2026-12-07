@@ -235,9 +235,6 @@ export function filterImageSource(
     return canvas
 }
 
-export function verticalText(value: string): string {
-    return [...value.replaceAll('\n', '')].join('\n')
-}
 
 export function drawLayerText(
     context: CanvasRenderingContext2D,
