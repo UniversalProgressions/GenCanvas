@@ -206,6 +206,8 @@ export const mangaPanels = sqliteTable(
     imageFilter: text('image_filter').notNull().default('none'),
     /** Optional panel-local outline JSON; null means the panel is its rectangle. */
     panelPoints: text('panel_points'),
+    /** Optional shared knife-split metadata JSON; null means this panel is unlinked. */
+    panelSplit: text('panel_split'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().$defaultFn(now),
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().$defaultFn(now),
   },

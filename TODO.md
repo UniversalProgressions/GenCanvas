@@ -206,6 +206,9 @@ asset-URL/direct-heavy-fetch are follow-ups. These are cleanup items, not blocke
       see `docs/manga/brushes.md`.
 - [x] M3 pressure + texture brush (2026-12-07): pen pressure modulates stamp radius/opacity; solid,
       grain and spray textures; stamped rasterization at release; see `docs/manga/brushes.md`.
+- [x] Linked knife-split resizing (2026-12-07): shared `split` metadata (source/line/side), migration
+      0016, both halves regenerated on resize so the cut edge keeps its angle; see
+      `docs/manga/panel-geometry-upgrade.md`.
 - [x] M3 effects first slice (2026-12-06): parameterized screentone and speed-line paint layers
       with a Studio effects panel; see `docs/manga/patterns.md`.
 - [x] M3 custom font embedding/subsetting (2026-12-06): upload full TTF/OTF/WOFF/WOFF2 assets,

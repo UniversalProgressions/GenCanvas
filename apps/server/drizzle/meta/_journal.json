@@ -113,6 +113,13 @@
       "when": 1796566854648,
       "tag": "0015_unique_white_tiger",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1796653178919,
+      "tag": "0016_curvy_cammi",
+      "breakpoints": true
     }
   ]
 }

@@ -22,6 +22,7 @@
     import { renderPageToCanvas } from './lib/render-panel'
     import { sameOutline } from './lib/vertex-edit'
     import { fingerprintDocument } from './lib/document-fingerprint'
+    import { resizeSplitPanels } from './lib/split'
 
     const api = createClient()
 
@@ -702,12 +703,22 @@
         panelId: string,
         firstPoints: MangaPanelPoint[],
         secondPoints: MangaPanelPoint[],
+        line: { x1: number; y1: number; x2: number; y2: number },
     ): void {
         if (!manga || !page) return
         const source = page.panels.find((panel) => panel.id === panelId)
         if (!source) return
         const first = halfPanel(source, firstPoints)
         const second = halfPanel(source, secondPoints)
+        const splitId = newId('split')
+        const splitSource = {
+            x: source.x,
+            y: source.y,
+            width: source.width,
+            height: source.height,
+        }
+        first.split = { id: splitId, source: splitSource, line, side: 1 }
+        second.split = { id: splitId, source: splitSource, line, side: -1 }
         finishKnifeSplit()
         patchPage(pageIndex, (current) => {
             const panels: MangaPanel[] = []
@@ -739,6 +750,7 @@
                           points: points
                               ? points.map((point) => ({ x: point.x, y: point.y }))
                               : undefined,
+                          split: undefined,
                       }
                     : entry,
             ),
@@ -750,13 +762,7 @@
     function resizePanel(id: string, width: number, height: number): void {
         const panel = page?.panels.find((entry) => entry.id === id)
         if (!panel) return
-        updatePanel(id, {
-            width,
-            height,
-            points: panel.points
-                ? scalePanelPoints(panel.points, panel.width, panel.height, width, height)
-                : undefined,
-        })
+        changePanelGeometry(id, { x: panel.x, y: panel.y, width, height })
     }
 
     function updateCrop(
@@ -889,6 +895,7 @@
         return {
             ...structuredClone(source),
             id: newId('panel'),
+            split: undefined,
             layers,
         }
     }
@@ -998,10 +1005,19 @@
     }
 
     function removePanel(id: string): void {
-        patchPage(pageIndex, (page) => ({
-            ...page,
-            panels: page.panels.filter((panel) => panel.id !== id),
-        }))
+        patchPage(pageIndex, (page) => {
+            const removed = page.panels.find((panel) => panel.id === id)
+            return {
+                ...page,
+                panels: page.panels
+                    .filter((panel) => panel.id !== id)
+                    .map((panel) =>
+                        removed?.split && panel.split?.id === removed.split.id
+                            ? { ...panel, split: undefined }
+                            : panel,
+                    ),
+            }
+        })
         markPageDirty()
         if (selectedId === id) selectedId = undefined
     }
@@ -1221,6 +1237,43 @@
         geometry: { x: number; y: number; width: number; height: number },
     ): void {
         if (!manga || !page) return
+        const sourcePanel = page.panels.find((panel) => panel.id === panelId)
+        if (!sourcePanel) return
+        if (sourcePanel.split) {
+            const sibling = page.panels.find(
+                (panel) =>
+                    panel.id !== sourcePanel.id &&
+                    panel.split?.id === sourcePanel.split!.id,
+            )
+            if (!sibling) {
+                error = '找不到这条切分的另一半，请重新切分。'
+                return
+            }
+            const result = resizeSplitPanels(sourcePanel, sibling, geometry)
+            if ('error' in result) {
+                error = result.error
+                return
+            }
+            const replacements = new Map([
+                [result.panel.id, result.panel],
+                [result.sibling.id, result.sibling],
+            ])
+            manga = {
+                ...manga,
+                pages: manga.pages.map((page, index) =>
+                    index === pageIndex
+                        ? {
+                              ...page,
+                              panels: page.panels.map(
+                                  (panel) => replacements.get(panel.id) ?? panel,
+                              ),
+                          }
+                        : page,
+                ),
+            }
+            markPageDirty()
+            return
+        }
         const pages = manga.pages.map((page, index) =>
             index !== pageIndex
                 ? page

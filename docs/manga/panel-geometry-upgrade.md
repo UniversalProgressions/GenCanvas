@@ -1,8 +1,8 @@
 # Panel geometry upgrade: polygons, vertex editing and knife splits
 
-**Status: Stages A (polygon model and rendering), B (vertex editor) and C (straight-line knife
-split) implemented 2026-12-06.** Freehand knife paths and the other explicitly deferred items
-remain open. Read this with [`rendering-engine.md`](rendering-engine.md),
+**Status: Stages A (polygon model and rendering), B (vertex editor), C (straight-line knife
+split) and linked split resizing implemented 2026-12-06/07.** Freehand knife paths and the other
+explicitly deferred items remain open. Read this with [`rendering-engine.md`](rendering-engine.md),
 [`panel-studio.md`](panel-studio.md) and [`rebuild.md`](rebuild.md).
 
 ## Goal
@@ -151,9 +151,10 @@ Acceptance:
 - `PageCanvas.svelte` uses a Fabric `Polygon` result for the clip and border when `points` exists,
   and keeps the `Rect` path for old rectangles. Panel Studio's working canvas stays rectangular by
   design: the outline is a rendering clip, not a second paint model.
-- Resizing a panel (PageCanvas group resize or the width/height fields) scales `points` together with
-  the bounding box through `scalePanelPoints`; moving only changes `x`/`y`. Duplicate/copy keep the
-  outline. The existing ratio split refuses polygon panels until Stage C provides the knife.
+- An unlinked panel resizes by scaling `points` together with its bounding box through
+  `scalePanelPoints`; moving only changes `x`/`y`. A knife-split panel instead uses its shared split
+  metadata (below): resizing one half regenerates both halves so the cut edge keeps its angle.
+  Duplicate/copy clears split metadata. The ratio split refuses polygon panels.
 - Tests: the server round-trip test covers normalization, rejection and snapshot restore; the Manga
   browser suite covers triangle/concave clipping, polygon border pixels, the PageCanvas preview, PNG
   export and reopen. Old rectangle tests are unchanged.
@@ -307,3 +308,32 @@ Current status: page thumbnails/reorder/duplicate/delete, page history, local pa
 drafts, text/bubble presets and custom outlines, image transforms/crop/filters, rectangle split with
 ratio, and shared Canvas/Fabric rendering are implemented. PDF cold optimization is frozen; AI
 multi-backend is deferred.
+
+### Linked split resizing (2026-12-07)
+
+A straight knife split stores shared metadata on both halves:
+
+```ts
+split: {
+  id: string
+  source: { x, y, width, height }  // page-space source rectangle
+  line: { x1, y1, x2, y2 }         // page-space cut line
+  side: 1 | -1                     // which half-plane this panel occupies
+}
+```
+
+The metadata lives in `manga_panels.panel_split` (JSON; migration 0016) and is part of the Manga
+document, so snapshots and export retain it. The parser validates it and the repository copies it
+through save/read.
+
+Resizing either half of a linked split (`resizeSplitPanels` in `apps/manga/src/lib/split.ts`)
+computes the union of the requested box and the sibling box as the new source, keeps the cut line's
+**direction** fixed while moving it with the source, and re-splits the source rectangle. Both panels
+get new tight bounding boxes/points and their layers are scaled into the new boxes. The two half-planes
+therefore share exactly the same line endpoints and retain the original cut angle. Moving either half
+translates both panels and the shared line; deleting one half clears the survivor's split metadata.
+
+Manual vertex editing intentionally clears `split` (the outline is no longer the two half-planes of
+the recorded cut). Panels split before the metadata existed have no `split` record; re-split once to
+adopt the linked behavior. Tests: `linked split resize keeps the shared cut angle` (geometry) and
+`resizing one linked split panel keeps the shared cut angle` (UI/save/reload).

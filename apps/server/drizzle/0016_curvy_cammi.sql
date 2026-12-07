@@ -1,0 +1,1 @@
+ALTER TABLE `manga_panels` ADD `panel_split` text;

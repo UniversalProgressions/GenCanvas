@@ -119,6 +119,35 @@ export interface MangaPanelPoint {
   y: number
 }
 
+/** Page-space line used by a knife split. */
+export interface MangaSplitLine {
+  x1: number
+  y1: number
+  x2: number
+  y2: number
+}
+
+/** Page-space rectangle from which a pair of knife-split panels was cut. */
+export interface MangaSplitSource {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+/**
+ * Link metadata for the two halves of one knife split.
+ *
+ * The line's direction is the invariant: resizing either half regenerates both polygons from the
+ * shared source rectangle and this direction, so the cut edge never changes angle.
+ */
+export interface MangaPanelSplit {
+  id: string
+  source: MangaSplitSource
+  line: MangaSplitLine
+  side: 1 | -1
+}
+
 export const MANGA_PANEL_POINTS_MIN = 3
 export const MANGA_PANEL_POINTS_MAX = 64
 
@@ -153,6 +182,8 @@ export interface MangaPanel {
    * bounding box; moving the panel leaves them alone, resizing scales them with the box.
    */
   points?: MangaPanelPoint[] | undefined
+  /** Shared knife-split metadata; both halves have the same `id`. */
+  split?: MangaPanelSplit | undefined
   /** Panel-internal layers above the base image; absent in v1 documents. */
   layers?: MangaPanelLayer[]
 }
@@ -449,6 +480,35 @@ function layerKind(value: unknown, field: string): MangaLayerKind {
   throw new Malformed(`${field} is not a layer kind`)
 }
 
+function parseSplit(value: unknown, field: string): MangaPanelSplit | undefined {
+  if (value === undefined || value === null) return undefined
+  const raw = object(value, field)
+  const source = object(raw.source, `${field}.source`)
+  const line = object(raw.line, `${field}.line`)
+  const width = positive(source.width, `${field}.source.width`)
+  const height = positive(source.height, `${field}.source.height`)
+  const side = raw.side
+  if (side !== 1 && side !== -1) {
+    throw new Malformed(`${field}.side must be 1 or -1`)
+  }
+  return {
+    id: text(raw.id, `${field}.id`),
+    source: {
+      x: finite(source.x, `${field}.source.x`),
+      y: finite(source.y, `${field}.source.y`),
+      width,
+      height,
+    },
+    line: {
+      x1: finite(line.x1, `${field}.line.x1`),
+      y1: finite(line.y1, `${field}.line.y1`),
+      x2: finite(line.x2, `${field}.line.x2`),
+      y2: finite(line.y2, `${field}.line.y2`),
+    },
+    side,
+  }
+}
+
 function parseLayer(value: unknown, field: string): MangaPanelLayer {
   const layer = object(value, field)
   const kind = layerKind(layer.kind, `${field}.kind`)
@@ -683,6 +743,10 @@ export function parseMangaDocument(value: unknown): MangaRead {
               `pages[${pageIndex}].panels[${panelIndex}].points`,
               panelWidth,
               panelHeight,
+            ),
+            split: parseSplit(
+              panel.split,
+              `pages[${pageIndex}].panels[${panelIndex}].split`,
             ),
             layers,
           } satisfies MangaPanel

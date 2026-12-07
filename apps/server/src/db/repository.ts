@@ -74,6 +74,55 @@ function panelPointsFromRow(value: string | null): MangaPanel['points'] {
   }
 }
 
+/** Decode optional split metadata; malformed rows fall back to an unlinked panel. */
+function panelSplitFromRow(value: string | null): MangaPanel['split'] {
+  if (!value) return undefined
+  try {
+    const parsed = JSON.parse(value) as unknown
+    if (typeof parsed !== 'object' || parsed === null) return undefined
+    const row = parsed as {
+      id?: unknown
+      source?: { x?: unknown; y?: unknown; width?: unknown; height?: unknown }
+      line?: { x1?: unknown; y1?: unknown; x2?: unknown; y2?: unknown }
+      side?: unknown
+    }
+    if (typeof row.id !== 'string' || (row.side !== 1 && row.side !== -1)) return undefined
+    const source = row.source
+    const line = row.line
+    if (!source || !line) return undefined
+    if (
+      !Number.isFinite(source.x) ||
+      !Number.isFinite(source.y) ||
+      !Number.isFinite(source.width) ||
+      !Number.isFinite(source.height) ||
+      !Number.isFinite(line.x1) ||
+      !Number.isFinite(line.y1) ||
+      !Number.isFinite(line.x2) ||
+      !Number.isFinite(line.y2)
+    ) {
+      return undefined
+    }
+    return {
+      id: row.id,
+      source: {
+        x: source.x as number,
+        y: source.y as number,
+        width: source.width as number,
+        height: source.height as number,
+      },
+      line: {
+        x1: line.x1 as number,
+        y1: line.y1 as number,
+        x2: line.x2 as number,
+        y2: line.y2 as number,
+      },
+      side: row.side,
+    }
+  } catch {
+    return undefined
+  }
+}
+
 function assetCountByProject(): Map<string, number> {
   const rows = db
     .select({ projectId: schema.projectAssets.projectId, value: count() })
@@ -935,6 +984,7 @@ export function getMangaDocument(projectId: string): {
         imageCropHeight: panel.imageCropHeight,
         imageFilter: panel.imageFilter as MangaPanel['imageFilter'],
         points: panelPointsFromRow(panel.panelPoints),
+        split: panelSplitFromRow(panel.panelSplit),
         layers: layersByPanel.get(panel.id) ?? [],
       })),
     })),
@@ -1039,6 +1089,7 @@ export function saveMangaDocument(
             imageCropHeight: panel.imageCropHeight ?? 1,
             imageFilter: panel.imageFilter ?? 'none',
             panelPoints: panel.points ? JSON.stringify(panel.points) : null,
+            panelSplit: panel.split ? JSON.stringify(panel.split) : null,
             createdAt: timestamp,
             updatedAt: timestamp,
           })

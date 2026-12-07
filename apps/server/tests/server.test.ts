@@ -395,6 +395,12 @@ describe('platform + atlas', () => {
               imageCropWidth: 0.7,
               imageCropHeight: 0.6,
               imageFilter: 'mono',
+              split: {
+                id: 'split-1',
+                source: { x: 80, y: 100, width: 500, height: 400 },
+                line: { x1: 80, y1: 180, x2: 580, y2: 320 },
+                side: 1,
+              },
               layers: [
                 {
                   id: 'layer-group-1',
@@ -512,6 +518,13 @@ describe('platform + atlas', () => {
     expect(savedBody.document.pages[0]?.panels[0]?.layers?.[1]?.maskHash).toBe(assetHash)
     expect(savedBody.document.pages[0]?.panels[0]?.layers?.[1]?.maskFeather).toBe(8)
     expect(savedBody.document.pages[0]?.panels[0]?.layers?.[3]?.kind).toBe('reference')
+    expect(savedBody.document.pages[0]?.panels[0]?.split?.id).toBe('split-1')
+    expect(savedBody.document.pages[0]?.panels[0]?.split?.line).toEqual({
+      x1: 80,
+      y1: 180,
+      x2: 580,
+      y2: 320,
+    })
 
     const opened = await call(`/api/manga/projects/${project.id}`)
     expect(opened.status).toBe(200)
