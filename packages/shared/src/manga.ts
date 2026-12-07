@@ -178,8 +178,9 @@ export interface MangaPanel {
   imageFilter?: MangaImageFilter | undefined
   /**
    * Optional panel-local outline in panel pixels, ordered clockwise (normalized by the parser).
-   * Absent means the panel is its `x`/`y`/`width`/`height` rectangle. Points stay inside the
-   * bounding box; moving the panel leaves them alone, resizing scales them with the box.
+   * Absent means the panel is its `x`/`y`/`width`/`height` rectangle. Points are kept inside the
+   * bounding box by the parser; vertex editing expands the box before committing. Moving leaves
+   * points alone, resizing scales them with the box.
    */
   points?: MangaPanelPoint[] | undefined
   /** Shared knife-split metadata; both halves have the same `id`. */

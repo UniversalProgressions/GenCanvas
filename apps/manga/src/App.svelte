@@ -754,16 +754,41 @@
         const panel = page.panels.find((entry) => entry.id === panelId)
         if (!panel) return
         if (sameOutline(panel.points, points)) return
+        const adjusted = points?.map((point) => ({ x: point.x, y: point.y }))
+        let left = 0
+        let top = 0
+        let right = panel.width
+        let bottom = panel.height
+        if (adjusted) {
+            left = Math.min(0, ...adjusted.map((point) => point.x))
+            top = Math.min(0, ...adjusted.map((point) => point.y))
+            right = Math.max(panel.width, ...adjusted.map((point) => point.x))
+            bottom = Math.max(panel.height, ...adjusted.map((point) => point.y))
+        }
+        const width = Math.max(1, right - left)
+        const height = Math.max(1, bottom - top)
+        const shifted = adjusted?.map((point) => ({ x: point.x - left, y: point.y - top }))
+        const deltaWidth = width - panel.width
+        const deltaHeight = height - panel.height
         patchPage(pageIndex, (current) => ({
             ...current,
             panels: current.panels.map((entry) =>
                 entry.id === panelId
                     ? {
                           ...entry,
-                          points: points
-                              ? points.map((point) => ({ x: point.x, y: point.y }))
-                              : undefined,
+                          x: entry.x + left,
+                          y: entry.y + top,
+                          width,
+                          height,
+                          imageX: (entry.imageX ?? 0) - left - deltaWidth / 2,
+                          imageY: (entry.imageY ?? 0) - top - deltaHeight / 2,
+                          points: shifted,
                           split: undefined,
+                          layers: (entry.layers ?? []).map((layer) => ({
+                              ...layer,
+                              x: layer.x - left,
+                              y: layer.y - top,
+                          })),
                       }
                     : entry,
             ),
@@ -1884,7 +1909,7 @@
                         {:else if knifeMode}
                             在选中分格上拖出一条直线进行切分；线不能穿过顶点，且必须恰好穿过轮廓两次；Esc 取消切分。
                         {:else}
-                            拖动分格移动；拖动紫色手柄改大小；拖动图片平移；上传图片后可用滑块缩放。切分后的两半是独立分格，互不联动。使用「顶点编辑」改轮廓，或用「刀具切分」直线切分。
+                            拖动分格移动；拖动紫色手柄改大小；拖动图片平移；上传图片后可用滑块缩放。切分后的两半是独立分格，互不联动。使用「顶点编辑」改轮廓（顶点可以拖出当前分格，包围盒会自动扩展），或用「刀具切分」直线切分。
                         {/if}
                     </p>
                 </aside>

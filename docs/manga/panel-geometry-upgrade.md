@@ -82,7 +82,8 @@ interface MangaPanel {
 - A rectangle can be represented by omitting `points`; do not rewrite old rows.
 - Minimum 3 points, maximum 64 for the first milestone.
 - Parser validates finite points, bounds and self-intersection; normalize the writing order.
-- For a polygon panel, `width`/`height` are still the bounding box; points must fit inside it.
+- For a polygon panel, `width`/`height` are the bounding box. Vertex editing may extend a point
+  beyond it; the commit expands and, when needed, shifts the box so points remain inside.
 - Moving a panel translates `x/y` only; resizing scales points and width/height together.
 - Keep layer coordinates relative to the panel bounding box; clipping applies to the outline.
 
@@ -151,10 +152,9 @@ Acceptance:
 - `PageCanvas.svelte` uses a Fabric `Polygon` result for the clip and border when `points` exists,
   and keeps the `Rect` path for old rectangles. Panel Studio's working canvas stays rectangular by
   design: the outline is a rendering clip, not a second paint model.
-- An unlinked panel resizes by scaling `points` together with its bounding box through
-  `scalePanelPoints`; moving only changes `x`/`y`. A knife-split panel instead uses its shared split
-  metadata (below): resizing one half regenerates both halves so the cut edge keeps its angle.
-  Duplicate/copy clears split metadata. The ratio split refuses polygon panels.
+- Every panel resizes independently by scaling `points` together with its bounding box through
+  `scalePanelPoints`; moving only changes `x`/`y`. Knife-split halves are independent like the
+  upstream model. Duplicate/copy clears legacy split metadata. The ratio split refuses polygon panels.
 - Tests: the server round-trip test covers normalization, rejection and snapshot restore; the Manga
   browser suite covers triangle/concave clipping, polygon border pixels, the PageCanvas preview, PNG
   export and reopen. Old rectangle tests are unchanged.
@@ -194,8 +194,10 @@ Acceptance:
   but restores the document outline.
 - Snapping: panel edges (0/width/height), page edges and a page-anchored grid; the grid is coarsened
   as the view zooms out so grid lines stay at least 20 screen pixels apart, and the snap radius is
-  6 screen pixels. Points are clamped to the panel bounding box, and a drag that would create a
-  self-intersection, a duplicate edge or zero area is rejected before commit.
+  6 screen pixels. Points are clamped to the **page**, not the current panel box. On commit,
+  `updatePanelPoints` expands/translates the panel box to contain the ring, offsets layers, and
+  compensates the image centre so the picture does not jump. A drag that would create a
+  self-intersection, a duplicate edge or zero area is still rejected before commit.
 - Pure helpers live in `apps/manga/src/lib/vertex-edit.ts` (`snapVertexPoint`, `isValidOutline`,
   `moveVertex`, `insertVertex`, `removeVertex`, `sameOutline`). `PageCanvas.svelte` owns the Fabric
   overlay and pointer gestures; `App.svelte` owns the mode, one-shot document commit, history and

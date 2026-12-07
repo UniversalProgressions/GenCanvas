@@ -1240,7 +1240,7 @@ test('vertex editor turns a rectangle into a trapezoid with one undo step', asyn
     expect(exportSamples.outside.slice(0, 3)).toEqual([255, 255, 255])
 }, 60_000)
 
-test('vertex snapping prefers panel edges, page grid and bounds', async () => {
+test('vertex snapping prefers panel edges and page grid, but is page-bounded', async () => {
     await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
     const result = await page.evaluate(async () => {
         const { snapVertexPoint } = await import('/src/lib/vertex-edit.ts')
@@ -1252,12 +1252,14 @@ test('vertex snapping prefers panel edges, page grid and bounds', async () => {
         return {
             edge: snapVertexPoint({ x: 2, y: 498 }, options),
             grid: snapVertexPoint({ x: 203, y: 251 }, options),
-            clamped: snapVertexPoint({ x: -40, y: 900 }, options),
+            outsidePanel: snapVertexPoint({ x: -40, y: 900 }, options),
+            outsidePage: snapVertexPoint({ x: -400, y: 2500 }, options),
         }
     })
     expect(result.edge).toEqual({ x: 0, y: 500 })
     expect(result.grid.x).toBe(200)
-    expect(result.clamped).toEqual({ x: 0, y: 500 })
+    expect(result.outsidePanel).toEqual({ x: -40, y: 900 })
+    expect(result.outsidePage).toEqual({ x: -100, y: 1700 })
 }, 30_000)
 
 test('vertex editor inserts a midpoint vertex and deletes it again', async () => {
@@ -2355,3 +2357,27 @@ test('deletes a Manga project from the header', async () => {
     })) as { id: string }[]
     expect(projects.some((entry) => entry.id === project.id)).toBe(false)
 }, 30_000)
+
+test('vertex editing can extend the panel outside its old box', async () => {
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
+    const project = await createMangaProject('Vertex expand test', vertexTestDocument())
+    await openMangaProject(project.id)
+    await page.getByRole('button', { name: '顶点编辑' }).click()
+    await page.getByRole('button', { name: '完成顶点' }).waitFor()
+
+    const start = await canvasScreenPoint(1200, 1800, 100, 100)
+    await page.mouse.move(start.x, start.y)
+    await page.mouse.down()
+    await page.mouse.move(start.x - 40, start.y - 30, { steps: 8 })
+    await page.mouse.up()
+    await waitForSaveState('dirty')
+    await saveAndWait()
+
+    const saved = await projectDocument('Vertex expand test')
+    const panel = saved.document.pages[0]!.panels[0]!
+    expect(panel.x).toBeLessThan(100)
+    expect(panel.y).toBeLessThan(100)
+    expect(panel.width).toBeGreaterThan(600)
+    expect(panel.height).toBeGreaterThan(500)
+    expect(panel.points!.some((point) => point.x === 0 && point.y === 0)).toBe(true)
+}, 60_000)

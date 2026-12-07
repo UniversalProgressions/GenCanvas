@@ -18,10 +18,16 @@ export interface VertexSnapOptions {
     zoom: number
 }
 
-export function clampVertex(point: MangaPanelPoint, width: number, height: number): MangaPanelPoint {
+export function clampVertex(
+    point: MangaPanelPoint,
+    minX: number,
+    maxX: number,
+    minY: number,
+    maxY: number,
+): MangaPanelPoint {
     return {
-        x: Math.max(0, Math.min(width, point.x)),
-        y: Math.max(0, Math.min(height, point.y)),
+        x: Math.max(minX, Math.min(maxX, point.x)),
+        y: Math.max(minY, Math.min(maxY, point.y)),
     }
 }
 
@@ -59,8 +65,10 @@ export function snapVertexPoint(
             x: snapValue(point.x, candidatesX, threshold),
             y: snapValue(point.y, candidatesY, threshold),
         },
-        options.panel.width,
-        options.panel.height,
+        -options.panel.x,
+        options.page.width - options.panel.x,
+        -options.panel.y,
+        options.page.height - options.panel.y,
     )
 }
 
