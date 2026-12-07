@@ -26,8 +26,9 @@ renderer.
   would start a column hangs on the previous column, and an opening mark at a column bottom is
   carried to the next column. Closing marks sit at the upper-right of their cell and opening marks
   at the lower-left. The Studio still renders one glyph per Fabric Textbox line without these
-  offsets. Studio text layers now use the same `layoutVerticalText` positions and upright offsets as a
-  group of per-glyph Fabric texts; bubble text still uses a Fabric Textbox and remains approximate.
+  offsets. Studio text layers and vertical bubbles use the same `layoutVerticalText` positions and
+  upright offsets as groups of per-glyph Fabric texts; horizontal text and horizontal bubble text
+  still use Fabric Textbox wrapping.
 - **Studio parity:** Fabric's `charSpacing` is in 1/1000 em, while the document stores panel pixels.
   `PanelStudio.svelte` converts (`letterSpacing / fontSize * 1000`) and uses the same auto-fit
   helpers. The Studio still uses Fabric's own Textbox wrapping, so its live edit preview can wrap
@@ -78,8 +79,8 @@ function. Browser tests cover:
 
 ## Remaining typography work
 
-- Bubble text sharing the exact vertical punctuation/line-break rules (text layers now do; Fabric
-  Textbox still wraps bubble text);
+- Horizontal Studio Textbox wrapping parity (vertical text layers and bubbles now use glyph groups;
+  horizontal text still wraps through Fabric);
 - more outline variants/per-layer effects beyond the existing stroke and shadow;
 - optional bundled font faces/licensing presets (uploaded fonts already embed);
 - a true text-based PDF (selectable/searchable) would be a separate export mode.
