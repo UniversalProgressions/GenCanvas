@@ -65,7 +65,6 @@
             panelId: string,
             first: MangaPanelPoint[],
             second: MangaPanelPoint[],
-            line: { x1: number; y1: number; x2: number; y2: number },
         ) => void
         onknifecancel: () => void
         onknifeerror?: (message: string) => void
@@ -673,25 +672,13 @@
             start: { x: knifeStart.x - panel.x, y: knifeStart.y - panel.y },
             end: { x: knifeLast.x - panel.x, y: knifeLast.y - panel.y },
         }
-        const clipped = clipLineToBounds(localLine, panel.width, panel.height)
-        if (!clipped) {
-            clearKnifeState()
-            onknifeerror?.('切分线没有穿过分格。')
-            return
-        }
-        const line = {
-            x1: panel.x + clipped.start.x,
-            y1: panel.y + clipped.start.y,
-            x2: panel.x + clipped.end.x,
-            y2: panel.y + clipped.end.y,
-        }
         const result = splitOutlineByLine(panelOutline(panel), localLine)
         clearKnifeState()
         if (!result.ok) {
             onknifeerror?.(result.message)
             return
         }
-        onknife(panel.id, result.first, result.second, line)
+        onknife(panel.id, result.first, result.second)
     }
 
     function drawKnifePreview(

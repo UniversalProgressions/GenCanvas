@@ -1,8 +1,8 @@
 # Panel geometry upgrade: polygons, vertex editing and knife splits
 
-**Status: Stages A (polygon model and rendering), B (vertex editor), C (straight-line knife
-split) and linked split resizing implemented 2026-12-06/07.** Freehand knife paths and the other
-explicitly deferred items remain open. Read this with [`rendering-engine.md`](rendering-engine.md),
+**Status: Stages A (polygon model and rendering), B (vertex editor) and C (straight-line knife
+split) implemented 2026-12-06/07; split halves are independent, matching the upstream model.**
+Freehand knife paths and the other explicitly deferred items remain open. Read this with [`rendering-engine.md`](rendering-engine.md),
 [`panel-studio.md`](panel-studio.md) and [`rebuild.md`](rebuild.md).
 
 ## Goal
@@ -309,35 +309,13 @@ drafts, text/bubble presets and custom outlines, image transforms/crop/filters, 
 ratio, and shared Canvas/Fabric rendering are implemented. PDF cold optimization is frozen; AI
 multi-backend is deferred.
 
-### Linked split resizing (2026-12-07)
+### Split panels are independent (2026-12-07)
 
-A straight knife split stores shared metadata on both halves:
+The knife split follows the upstream model: it produces two independent polygons with fresh panel
+and layer ids. There is no shared edge constraint and no magnetic movement/resize coupling. Moving or
+resizing one half changes only that panel; the base image/layers and `points` are transformed
+independently. This is deliberately the simpler behavior of the borrowed project.
 
-```ts
-split: {
-  id: string
-  source: { x, y, width, height }  // page-space source rectangle
-  line: { x1, y1, x2, y2 }         // page-space cut line
-  side: 1 | -1                     // which half-plane this panel occupies
-}
-```
-
-Selected panel controls are brought above overlapping siblings so a split panel's inner top/bottom
-handles are not hit-tested against the other half.
-
-The metadata lives in `manga_panels.panel_split` (JSON; migration 0016) and is part of the Manga
-document, so snapshots and export retain it. The parser validates it and the repository copies it
-through save/read.
-
-Resizing either half of a linked split (`resizeSplitPanels` in `apps/manga/src/lib/split.ts`)
-computes the union of the requested box and the sibling box as the new source, keeps the cut line's
-**direction** fixed while moving it with the source, and re-splits the source rectangle. Both panels
-get new tight bounding boxes/points and their layers are scaled into the new boxes. The two half-planes
-therefore share exactly the same line endpoints and retain the original cut angle. Moving either half
-only moves that panel and detaches both halves from the split record, so post-cut movement is not
-magnetic; deleting one half also clears the survivor's split metadata.
-
-Manual vertex editing intentionally clears `split` (the outline is no longer the two half-planes of
-the recorded cut). Panels split before the metadata existed have no `split` record; re-split once to
-adopt the linked behavior. Tests: `linked split resize keeps the shared cut angle` (geometry) and
-`resizing one linked split panel keeps the shared cut angle` (UI/save/reload).
+Non-uniform resize therefore changes the angle of a slanted cut edge. Use vertex editing to adjust
+the outline when that matters. The legacy `split` JSON column remains readable for old snapshots but
+new splits do not write it; any resize or move clears it.

@@ -220,12 +220,6 @@ async function projectDocument(name: string): Promise<{
                 width: number
                 height: number
                 points?: { x: number; y: number }[]
-                split?: {
-                    id: string
-                    source: { x: number; y: number; width: number; height: number }
-                    line: { x1: number; y1: number; x2: number; y2: number }
-                    side: 1 | -1
-                }
                 layers: {
                     id: string
                     kind: string
@@ -1495,10 +1489,6 @@ test('knife split creates two panels, copies layers and undo restores the source
     expect(left!.id).not.toBe(right!.id)
     expect(left!.points).toHaveLength(4)
     expect(right!.points).toHaveLength(4)
-    expect(left!.split?.id).toBe(right!.split?.id)
-    expect(left!.split?.source).toEqual(right!.split?.source)
-    expect(left!.split?.line).toEqual(right!.split?.line)
-    expect(left!.split?.side).toBe(-right!.split?.side)
     const leftArea = outlineArea(left!.points!)
     const rightArea = outlineArea(right!.points!)
     expect(leftArea).toBeGreaterThan(140_000)
@@ -1518,6 +1508,26 @@ test('knife split creates two panels, copies layers and undo restores the source
     expect(left!.height).toBeCloseTo(500, 0)
     expect(right!.x).toBeCloseTo(100 + left!.width, 3)
     expect(right!.x + right!.width).toBeCloseTo(700, 3)
+
+    // The two halves are independent: resizing the selected half does not resize its sibling.
+    const heightField = page
+        .locator('aside')
+        .last()
+        .locator('label.field')
+        .filter({ hasText: /^高/ })
+        .last()
+        .locator('input')
+    await heightField.fill(String(Math.round(left!.height + 80)))
+    await heightField.press('Enter')
+    await waitForSaveState('dirty')
+    await saveAndWait()
+    saved = await projectDocument('Knife split test')
+    const resizedPanels = saved.document.pages[0]?.panels ?? []
+    const resizedLeft = resizedPanels.find((panel) => panel.id === left!.id)!
+    const resizedRight = resizedPanels.find((panel) => panel.id === right!.id)!
+    expect(resizedLeft.height).toBeGreaterThan(left!.height + 40)
+    expect(resizedRight.height).toBeCloseTo(right!.height, 5)
+    panels = resizedPanels
 
     // One split is one history entry: one undo restores the source panel.
     await page.keyboard.press('Control+z')
@@ -2332,162 +2342,6 @@ test('page canvas keeps the Fabric upper layer transparent and paints the panel'
     expect(result!.ink).toBeGreaterThan(0)
 }, 30_000)
 
-test('linked split resize keeps the shared cut angle', async () => {
-    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
-    const result = await page.evaluate(async () => {
-        const { splitOutlineByLine } = await import('/src/lib/knife.ts')
-        const { resizeSplitPanels } = await import('/src/lib/split.ts')
-        const source = { x: 100, y: 100, width: 600, height: 500 }
-        const line = { x1: 100, y1: 280, x2: 700, y2: 360 }
-        const split = splitOutlineByLine(
-            [
-                { x: 0, y: 0 },
-                { x: source.width, y: 0 },
-                { x: source.width, y: source.height },
-                { x: 0, y: source.height },
-            ],
-            {
-                start: { x: line.x1 - source.x, y: line.y1 - source.y },
-                end: { x: line.x2 - source.x, y: line.y2 - source.y },
-            },
-        )
-        if (!split.ok) throw new Error(split.message)
-        const makePanel = (points: { x: number; y: number }[], id: string, side: 1 | -1) => {
-            const minX = Math.min(...points.map((point) => point.x))
-            const minY = Math.min(...points.map((point) => point.y))
-            const maxX = Math.max(...points.map((point) => point.x))
-            const maxY = Math.max(...points.map((point) => point.y))
-            return {
-                id,
-                x: source.x + minX,
-                y: source.y + minY,
-                width: maxX - minX,
-                height: maxY - minY,
-                imageX: 0,
-                imageY: 0,
-                imageScale: 1,
-                points: points.map((point) => ({ x: point.x - minX, y: point.y - minY })),
-                split: { id: 'split-test', source, line, side },
-            }
-        }
-        const first = makePanel(split.first, 'first', 1)
-        const second = makePanel(split.second, 'second', -1)
-        const before = Math.atan2(line.y2 - line.y1, line.x2 - line.x1)
-        const resized = resizeSplitPanels(first, second, {
-            x: first.x,
-            y: first.y,
-            width: first.width,
-            height: first.height + 180,
-        })
-        if ('error' in resized) throw new Error(resized.error)
-        const after = Math.atan2(
-            resized.line.y2 - resized.line.y1,
-            resized.line.x2 - resized.line.x1,
-        )
-        return {
-            before,
-            after,
-            panelSide: resized.panel.split?.side,
-            siblingSide: resized.sibling.split?.side,
-            panelId: resized.panel.id,
-            siblingId: resized.sibling.id,
-        }
-    })
-    expect(result.after).toBeCloseTo(result.before, 10)
-    expect(result.panelSide).toBe(-result.siblingSide)
-    expect(result.panelId).toBe('first')
-    expect(result.siblingId).toBe('second')
-}, 30_000)
-
-test('resizing one linked split panel keeps the shared cut angle', async () => {
-    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
-    const built = await page.evaluate(async () => {
-        const { splitOutlineByLine } = await import('/src/lib/knife.ts')
-        const source = { x: 100, y: 100, width: 600, height: 500 }
-        const line = { x1: 100, y1: 280, x2: 700, y2: 360 }
-        const split = splitOutlineByLine(
-            [
-                { x: 0, y: 0 },
-                { x: source.width, y: 0 },
-                { x: source.width, y: source.height },
-                { x: 0, y: source.height },
-            ],
-            {
-                start: { x: line.x1 - source.x, y: line.y1 - source.y },
-                end: { x: line.x2 - source.x, y: line.y2 - source.y },
-            },
-        )
-        if (!split.ok) throw new Error(split.message)
-        const makePanel = (points: { x: number; y: number }[], id: string, side: 1 | -1) => {
-            const minX = Math.min(...points.map((point) => point.x))
-            const minY = Math.min(...points.map((point) => point.y))
-            const maxX = Math.max(...points.map((point) => point.x))
-            const maxY = Math.max(...points.map((point) => point.y))
-            return {
-                id,
-                x: source.x + minX,
-                y: source.y + minY,
-                width: maxX - minX,
-                height: maxY - minY,
-                imageHash: null,
-                imageX: 0,
-                imageY: 0,
-                imageScale: 1,
-                points: points.map((point) => ({ x: point.x - minX, y: point.y - minY })),
-                split: { id: 'split-link-test', source, line, side },
-                layers: [],
-            }
-        }
-        return {
-            line,
-            document: {
-                format: 'sdtoolbox-manga',
-                version: 2,
-                pages: [
-                    {
-                        id: 'page-split-link',
-                        width: 1200,
-                        height: 1800,
-                        background: '#ffffff',
-                        panels: [
-                            makePanel(split.first, 'split-a', 1),
-                            makePanel(split.second, 'split-b', -1),
-                        ],
-                    },
-                ],
-            },
-        }
-    })
-    const project = await createMangaProject('Linked split resize', built.document)
-    await openMangaProject(project.id)
-    const click = await canvasScreenPoint(1200, 1800, 300, 500)
-    await page.mouse.click(click.x, click.y)
-    const height = page.locator('aside').last().locator('label.field').filter({ hasText: /^高/ }).last().locator('input')
-    await height.waitFor()
-    const before = await projectDocument('Linked split resize')
-    const beforePanel = before.document.pages[0]!.panels.find((panel) => panel.id === 'split-b')!
-    const beforeAngle = Math.atan2(
-        built.line.y2 - built.line.y1,
-        built.line.x2 - built.line.x1,
-    )
-    await height.fill(String(Math.round(beforePanel.height + 180)))
-    await height.press('Enter')
-    await waitForSaveState('dirty')
-    await saveAndWait()
-    const after = await projectDocument('Linked split resize')
-    const panels = after.document.pages[0]!.panels
-    const first = panels.find((panel) => panel.id === 'split-a')!
-    const second = panels.find((panel) => panel.id === 'split-b')!
-    expect(first.split?.id).toBe(second.split?.id)
-    expect(first.split?.line).toEqual(second.split?.line)
-    expect(
-        Math.atan2(
-            first.split!.line.y2 - first.split!.line.y1,
-            first.split!.line.x2 - first.split!.line.x1,
-        ),
-    ).toBeCloseTo(beforeAngle, 10)
-}, 60_000)
-
 test('deletes a Manga project from the header', async () => {
     await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
     const project = await createMangaProject('Delete project test', typographyTestDocument())
@@ -2500,49 +2354,4 @@ test('deletes a Manga project from the header', async () => {
         return response.json()
     })) as { id: string }[]
     expect(projects.some((entry) => entry.id === project.id)).toBe(false)
-}, 30_000)
-
-test('moving one split half detaches it without moving the sibling', async () => {
-    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
-    const result = await page.evaluate(async () => {
-        const { resizeSplitPanels } = await import('/src/lib/split.ts')
-        const source = { x: 100, y: 100, width: 500, height: 400 }
-        const line = { x1: 100, y1: 200, x2: 600, y2: 300 }
-        const split = { id: 'move-split', source, line }
-        const panel = {
-            id: 'move-a',
-            x: 100,
-            y: 100,
-            width: 500,
-            height: 400,
-            imageX: 0,
-            imageY: 0,
-            imageScale: 1,
-            split: { ...split, side: 1 as const },
-        }
-        const sibling = {
-            id: 'move-b',
-            x: 100,
-            y: 100,
-            width: 500,
-            height: 400,
-            imageX: 0,
-            imageY: 0,
-            imageScale: 1,
-            split: { ...split, side: -1 as const },
-        }
-        const out = resizeSplitPanels(panel, sibling, {
-            x: 160,
-            y: 130,
-            width: 500,
-            height: 400,
-        })
-        if ('error' in out) throw new Error(out.error)
-        return {
-            panel: { x: out.panel.x, y: out.panel.y, split: out.panel.split },
-            sibling: { x: out.sibling.x, y: out.sibling.y, split: out.sibling.split },
-        }
-    })
-    expect(result.panel).toMatchObject({ x: 160, y: 130, split: undefined })
-    expect(result.sibling).toMatchObject({ x: 100, y: 100, split: undefined })
 }, 30_000)

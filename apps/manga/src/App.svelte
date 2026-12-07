@@ -22,7 +22,6 @@
     import { renderPageToCanvas } from './lib/render-panel'
     import { sameOutline } from './lib/vertex-edit'
     import { fingerprintDocument } from './lib/document-fingerprint'
-    import { resizeSplitPanels } from './lib/split'
 
     const api = createClient()
 
@@ -649,25 +648,9 @@
     }
 
     function updatePanel(id: string, patch: Partial<MangaPanel>): void {
-        const movedSplitId =
-            patch.x !== undefined || patch.y !== undefined
-                ? page?.panels.find((panel) => panel.id === id)?.split?.id
-                : undefined
         patchPage(pageIndex, (page) => ({
             ...page,
-            panels: page.panels.map((panel) => {
-                if (panel.id === id) {
-                    return {
-                        ...panel,
-                        ...patch,
-                        ...(movedSplitId ? { split: undefined } : {}),
-                    }
-                }
-                if (movedSplitId && panel.split?.id === movedSplitId) {
-                    return { ...panel, split: undefined }
-                }
-                return panel
-            }),
+            panels: page.panels.map((panel) => (panel.id === id ? { ...panel, ...patch } : panel)),
         }))
         markPageDirty()
     }
@@ -743,22 +726,12 @@
         panelId: string,
         firstPoints: MangaPanelPoint[],
         secondPoints: MangaPanelPoint[],
-        line: { x1: number; y1: number; x2: number; y2: number },
     ): void {
         if (!manga || !page) return
         const source = page.panels.find((panel) => panel.id === panelId)
         if (!source) return
         const first = halfPanel(source, firstPoints)
         const second = halfPanel(source, secondPoints)
-        const splitId = newId('split')
-        const splitSource = {
-            x: source.x,
-            y: source.y,
-            width: source.width,
-            height: source.height,
-        }
-        first.split = { id: splitId, source: splitSource, line, side: 1 }
-        second.split = { id: splitId, source: splitSource, line, side: -1 }
         finishKnifeSplit()
         patchPage(pageIndex, (current) => {
             const panels: MangaPanel[] = []
@@ -1279,41 +1252,6 @@
         if (!manga || !page) return
         const sourcePanel = page.panels.find((panel) => panel.id === panelId)
         if (!sourcePanel) return
-        if (sourcePanel.split) {
-            const sibling = page.panels.find(
-                (panel) =>
-                    panel.id !== sourcePanel.id &&
-                    panel.split?.id === sourcePanel.split!.id,
-            )
-            if (!sibling) {
-                error = '找不到这条切分的另一半，请重新切分。'
-                return
-            }
-            const result = resizeSplitPanels(sourcePanel, sibling, geometry)
-            if ('error' in result) {
-                error = result.error
-                return
-            }
-            const replacements = new Map([
-                [result.panel.id, result.panel],
-                [result.sibling.id, result.sibling],
-            ])
-            manga = {
-                ...manga,
-                pages: manga.pages.map((page, index) =>
-                    index === pageIndex
-                        ? {
-                              ...page,
-                              panels: page.panels.map(
-                                  (panel) => replacements.get(panel.id) ?? panel,
-                              ),
-                          }
-                        : page,
-                ),
-            }
-            markPageDirty()
-            return
-        }
         const pages = manga.pages.map((page, index) =>
             index !== pageIndex
                 ? page
@@ -1324,6 +1262,7 @@
                               ? {
                                     ...panel,
                                     ...geometry,
+                                    split: undefined,
                                     points: panel.points
                                         ? scalePanelPoints(
                                               panel.points,
@@ -1945,7 +1884,7 @@
                         {:else if knifeMode}
                             在选中分格上拖出一条直线进行切分；线不能穿过顶点，且必须恰好穿过轮廓两次；Esc 取消切分。
                         {:else}
-                            拖动分格移动（切分后的两半独立移动，移动会解除切分联动）；拖动紫色手柄改大小；拖动图片平移；上传图片后可用滑块缩放。使用「顶点编辑」改轮廓，或用「刀具切分」直线切分。
+                            拖动分格移动；拖动紫色手柄改大小；拖动图片平移；上传图片后可用滑块缩放。切分后的两半是独立分格，互不联动。使用「顶点编辑」改轮廓，或用「刀具切分」直线切分。
                         {/if}
                     </p>
                 </aside>
