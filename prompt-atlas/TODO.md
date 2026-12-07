@@ -191,8 +191,8 @@ asset-URL/direct-heavy-fetch are follow-ups. These are cleanup items, not blocke
       Cold PDF optimization is frozen at ~3.3 s/20 pages; revisit only on 50+ pages, reported pain,
       or a changed print/DPI requirement. Text now supports vertical writing and six bubble shapes. Rendering engine decision: Canvas 2D + Fabric, WebGL deferred (see
       `../docs/manga/rendering-engine.md`). Remaining M3: the richer brush engine
-      (pressure/texture, more brush types, smudge), more effects, inline text-edit overlay parity,
-      PWA/offline.
+      (pressure/texture, more brush types, smudge), more effects, exact CSS-textarea typing line
+      breaks, PWA/offline.
 - [x] `project_links` API + both UIs: a Manga project links Atlas experiments; Manga opens Atlas;
       Atlas shows “Used in” and opens Manga; Manga Styles searches Atlas annotations.
 - [x] Cross-tool capture: the Manga link panel can create a new Atlas exploration, link it, and
@@ -208,6 +208,9 @@ asset-URL/direct-heavy-fetch are follow-ups. These are cleanup items, not blocke
       the subset; the full font is retained for editing.
 - [x] Snapshot retention + deep asset GC (2026-12-07): `BACKUP_RETENTION` policy, Storage panel
       snapshot pruning, and deep GC that unlinks stale project assets before deleting them.
+- [x] Inline text editor parity (2026-12-07): the overlay uses the renderer's 12px inset, font,
+      line height, letter spacing, strict CJK line-break mode, and vertical writing mode; committed
+      text remains exact. Browser textarea line breaking can still differ while typing.
 - [x] Storage inventory + safe asset GC (2026-12-07): shared Atlas/Manga **存储** panel, live/
       snapshot/linked/orphan classification, and cleanup limited to assets with no document, snapshot
       or project-link reference; see `docs/platform/storage.md`.

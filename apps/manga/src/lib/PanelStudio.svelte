@@ -96,6 +96,7 @@
         color: string
         align: 'left' | 'center' | 'right'
         background: string
+        writingMode: 'horizontal' | 'vertical'
     }>()
     let prompt = $state('')
     let negativePrompt = $state('')
@@ -445,13 +446,14 @@
             fabric?.requestRenderAll()
         }
         activeLayerId = layerId
+        const padding = 12
         textEditor = {
             layerId,
             value: layer.text ?? '',
-            left: rect.left + layer.x * scale,
-            top: rect.top + layer.y * scale,
-            width: Math.max(80, layer.width * scale),
-            height: Math.max(36, layer.height * scale),
+            left: rect.left + (layer.x + padding) * scale,
+            top: rect.top + (layer.y + padding) * scale,
+            width: Math.max(40, (layer.width - padding * 2) * scale),
+            height: Math.max(36, (layer.height - padding * 2) * scale),
             fontSize: Math.max(10, effectiveFontSize(layer) * scale),
             fontFamily: fontFamilyForLayer(layer, false),
             fontWeight: layer.fontWeight ?? 400,
@@ -460,6 +462,7 @@
             color: layer.color ?? '#111111',
             align: layer.align ?? 'left',
             background: layer.kind === 'bubble' ? (layer.background ?? '#ffffff') : 'transparent',
+            writingMode: layer.writingMode === 'vertical' ? 'vertical' : 'horizontal',
         }
         await tick()
         editorEl?.focus()
@@ -2744,8 +2747,8 @@
 {#if textEditor}
     <textarea
         bind:this={editorEl}
-        class="fixed z-[70] resize-none rounded border-2 border-[#a78bfa] p-1 shadow-2xl outline-none"
-        style={`left:${textEditor.left}px;top:${textEditor.top}px;width:${textEditor.width}px;height:${textEditor.height}px;font-size:${textEditor.fontSize}px;font-family:${textEditor.fontFamily};font-weight:${textEditor.fontWeight};line-height:${textEditor.lineHeight};letter-spacing:${textEditor.letterSpacing}px;color:${textEditor.color};text-align:${textEditor.align};background:${textEditor.background};`}
+        class="fixed z-[70] resize-none rounded border-2 border-[#a78bfa] shadow-2xl outline-none"
+        style={`left:${textEditor.left}px;top:${textEditor.top}px;width:${textEditor.width}px;height:${textEditor.height}px;box-sizing:border-box;padding:0;font-size:${textEditor.fontSize}px;font-family:${textEditor.fontFamily};font-weight:${textEditor.fontWeight};line-height:${textEditor.lineHeight};letter-spacing:${textEditor.letterSpacing}px;color:${textEditor.color};text-align:${textEditor.writingMode === 'vertical' ? 'center' : textEditor.align};background:${textEditor.background};white-space:pre-wrap;overflow-wrap:break-word;word-break:normal;line-break:strict;writing-mode:${textEditor.writingMode === 'vertical' ? 'vertical-rl' : 'horizontal-tb'};text-orientation:${textEditor.writingMode === 'vertical' ? 'upright' : 'mixed'};`}
         value={textEditor.value}
         oninput={(event) => {
             if (textEditor) textEditor.value = (event.target as HTMLTextAreaElement).value

@@ -1,8 +1,8 @@
 # Manga typography
 
-**Status: CJK layout, auto-fit, text shadow, custom font embedding/subsetting, vertical punctuation
-and Studio line-group parity implemented 2026-12-06/07.** The remaining editor difference is the
-inline text-edit overlay, which is still a CSS textarea while typing.
+**Status: CJK layout, auto-fit, text shadow, custom font embedding/subsetting, vertical punctuation,
+Studio line-group parity and inline-editor geometry implemented 2026-12-06/07.** The inline editor
+still uses a CSS textarea whose browser line breaking can differ from Canvas for edge cases.
 
 ## What changed
 
@@ -80,8 +80,7 @@ function. Browser tests cover:
 
 ## Remaining typography work
 
-- Horizontal Studio Textbox wrapping parity (vertical text layers and bubbles now use glyph groups;
-  horizontal text still wraps through Fabric);
+- Exact CSS-textarea line breaking for edge cases while typing (committed layout is exact);
 - more outline variants/per-layer effects beyond the existing stroke and shadow;
 - optional bundled font faces/licensing presets (uploaded fonts already embed);
 - a true text-based PDF (selectable/searchable) would be a separate export mode.

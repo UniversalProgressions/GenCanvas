@@ -2194,3 +2194,57 @@ test('storage panel opens and reports assets', async () => {
     await dialog.getByRole('button', { name: '关闭', exact: true }).click()
     await dialog.waitFor({ state: 'detached' })
 }, 30_000)
+
+test('inline text editor uses the renderer inset and writing mode', async () => {
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
+    const horizontal = await createMangaProject('Inline editor horizontal', typographyTestDocument())
+    await openMangaProject(horizontal.id)
+    await openStudio()
+    const studio = page.getByRole('dialog', { name: 'Panel Studio' })
+    await studio.getByRole('button', { name: '在画布上编辑文字' }).click()
+    const horizontalStyle = await page.locator('textarea[aria-label="编辑文字"]').evaluate((element) => {
+        const style = getComputedStyle(element)
+        return {
+            whiteSpace: style.whiteSpace,
+            lineBreak: style.lineBreak,
+            writingMode: style.writingMode,
+            textOrientation: style.textOrientation,
+            boxSizing: style.boxSizing,
+            paddingTop: style.paddingTop,
+            width: Number.parseFloat(style.width),
+            height: Number.parseFloat(style.height),
+        }
+    })
+    expect(horizontalStyle.whiteSpace).toBe('pre-wrap')
+    expect(horizontalStyle.lineBreak).toBe('strict')
+    expect(horizontalStyle.writingMode).toBe('horizontal-tb')
+    expect(horizontalStyle.boxSizing).toBe('border-box')
+    expect(horizontalStyle.paddingTop).toBe('0px')
+    expect(horizontalStyle.width).toBeGreaterThan(0)
+    expect(horizontalStyle.height).toBeGreaterThan(0)
+    await page.keyboard.press('Escape')
+    await studio.getByRole('button', { name: '关闭' }).click()
+    await waitForStudioClosed()
+
+    const vertical = await createMangaProject('Inline editor vertical', verticalStudioTestDocument())
+    await openMangaProject(vertical.id)
+    await openStudio()
+    const verticalStudio = page.getByRole('dialog', { name: 'Panel Studio' })
+    await verticalStudio.getByRole('button', { name: '在画布上编辑文字' }).click()
+    const verticalStyle = await page.locator('textarea[aria-label="编辑文字"]').evaluate((element) => {
+        const style = getComputedStyle(element)
+        return {
+            writingMode: style.writingMode,
+            textOrientation: style.textOrientation,
+            width: Number.parseFloat(style.width),
+            height: Number.parseFloat(style.height),
+        }
+    })
+    expect(verticalStyle.writingMode).toBe('vertical-rl')
+    expect(verticalStyle.textOrientation).toBe('upright')
+    expect(verticalStyle.width).toBeGreaterThan(0)
+    expect(verticalStyle.height).toBeGreaterThan(0)
+    await page.keyboard.press('Escape')
+    await verticalStudio.getByRole('button', { name: '关闭' }).click()
+    await waitForStudioClosed()
+}, 60_000)
