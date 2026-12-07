@@ -536,6 +536,30 @@
         return panels
     }
 
+    async function deleteCurrentProject(): Promise<void> {
+        if (!current) return
+        if (
+            !window.confirm(
+                `删除项目「${current.name}」？\n项目会先写入恢复快照，再从列表移除。`,
+            )
+        ) {
+            return
+        }
+        busy = true
+        error = ''
+        autosavePaused = true
+        clearAutosaveTimers()
+        try {
+            await api.deleteProject(current.id)
+            clearDraft(current.id)
+            window.location.assign('/')
+        } catch (cause) {
+            autosavePaused = false
+            error = message(cause)
+            busy = false
+        }
+    }
+
     async function create(): Promise<void> {
         const name = prompt('漫画项目名称 / Manga project name', 'Untitled Manga')
         if (name === null || name.trim().length === 0) return
@@ -1661,6 +1685,7 @@
             <button class="toolbar" onclick={() => (linksOpen = true)} disabled={!current}>关联 Atlas</button>
             <button class="toolbar" onclick={() => (stylesOpen = true)}>Styles</button>
             <button class="toolbar" onclick={() => (storageOpen = true)}>存储</button>
+            <button class="toolbar text-red-700" onclick={() => void deleteCurrentProject()} disabled={!current || busy}>删除项目</button>
             <button class="toolbar" onclick={() => selected && openStudio(selected.id)} disabled={!selected || busy || vertexMode || knifeMode}>编辑分格</button>
             {#if vertexMode}
                 <button class="toolbar primary" onclick={finishVertexEdit}>完成顶点</button>

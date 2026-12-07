@@ -253,7 +253,12 @@
         }
         if (selected) {
             const active = groups.find((group) => group.get('panelId') === selected)
-            if (active) fabric.setActiveObject(active)
+            if (active) {
+                fabric.setActiveObject(active)
+                // Selected controls must be above an overlapping sibling, otherwise its top
+                // handle hit-tests the other panel and the resize silently does nothing.
+                fabric.bringObjectToFront(active)
+            }
         }
         if (vertex && selected) {
             const target = current.panels.find((panel) => panel.id === selected)

@@ -322,6 +322,9 @@ split: {
 }
 ```
 
+Selected panel controls are brought above overlapping siblings so a split panel's inner top/bottom
+handles are not hit-tested against the other half.
+
 The metadata lives in `manga_panels.panel_split` (JSON; migration 0016) and is part of the Manga
 document, so snapshots and export retain it. The parser validates it and the repository copies it
 through save/read.

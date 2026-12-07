@@ -2487,3 +2487,17 @@ test('resizing one linked split panel keeps the shared cut angle', async () => {
         ),
     ).toBeCloseTo(beforeAngle, 10)
 }, 60_000)
+
+test('deletes a Manga project from the header', async () => {
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
+    const project = await createMangaProject('Delete project test', typographyTestDocument())
+    await openMangaProject(project.id)
+    page.once('dialog', (dialog) => void dialog.accept())
+    await page.getByRole('button', { name: '删除项目' }).click()
+    await page.waitForURL(`http://127.0.0.1:${vitePort}/`)
+    const projects = (await page.evaluate(async () => {
+        const response = await fetch('/api/projects')
+        return response.json()
+    })) as { id: string }[]
+    expect(projects.some((entry) => entry.id === project.id)).toBe(false)
+}, 30_000)
