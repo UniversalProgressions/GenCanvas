@@ -342,7 +342,20 @@
         })
         applyPanelClip(image, panel)
         const border = panelBorder(panel, selected)
-        const group = new Group([image, border], {
+        const hitArea = panelHasCustomOutline(panel)
+            ? new Polygon(panelOutline(panel), {
+                  left: Math.min(...panelOutline(panel).map((point) => point.x)),
+                  top: Math.min(...panelOutline(panel).map((point) => point.y)),
+                  originX: 'left',
+                  originY: 'top',
+                  fill: 'rgba(0, 0, 0, 0.004)',
+                  strokeWidth: 0,
+                  selectable: false,
+                  evented: false,
+                  objectCaching: false,
+              })
+            : undefined
+        const group = new Group(hitArea ? [hitArea, image, border] : [image, border], {
             originX: 'left',
             originY: 'top',
             subTargetCheck: false,
@@ -353,6 +366,7 @@
             lockMovementX: editing,
             lockMovementY: editing,
             hoverCursor: editing ? 'default' : 'move',
+            perPixelTargetFind: panelHasCustomOutline(panel),
             lockRotation: true,
         })
         group.set({

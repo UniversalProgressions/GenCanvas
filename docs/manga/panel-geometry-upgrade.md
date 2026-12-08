@@ -150,7 +150,9 @@ Acceptance:
   `renderPanelToCanvas` clips the base image and every layer to the outline; `renderPageToCanvas`
   strokes the same outline (polygon path, or the existing `strokeRect` for rectangles).
 - `PageCanvas.svelte` uses a Fabric `Polygon` result for the clip and border when `points` exists,
-  and keeps the `Rect` path for old rectangles. Panel Studio's working canvas stays rectangular by
+  and keeps the `Rect` path for old rectangles. Custom outlines use `perPixelTargetFind` with a
+  nearly transparent polygon hit fill, so the empty part of the bounding box is not draggable while
+  the whole visible outline remains selectable. Panel Studio's working canvas stays rectangular by
   design: the outline is a rendering clip, not a second paint model.
 - Every panel resizes independently by scaling `points` together with its bounding box through
   `scalePanelPoints`; moving only changes `x`/`y`. Knife-split halves are independent like the

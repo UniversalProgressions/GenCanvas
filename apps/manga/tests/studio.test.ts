@@ -2381,3 +2381,25 @@ test('vertex editing can extend the panel outside its old box', async () => {
     expect(panel.height).toBeGreaterThan(500)
     expect(panel.points!.some((point) => point.x === 0 && point.y === 0)).toBe(true)
 }, 60_000)
+
+test('custom panel bbox outside the polygon is not draggable', async () => {
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
+    const project = await createMangaProject(
+        'Polygon hit test',
+        vertexTestDocument([
+            { x: 0, y: 0 },
+            { x: 600, y: 0 },
+            { x: 0, y: 500 },
+        ]),
+    )
+    await openMangaProject(project.id)
+    await page.getByRole('button', { name: '取消选择' }).click()
+    const outside = await canvasScreenPoint(1200, 1800, 500, 350)
+    await page.mouse.click(outside.x, outside.y)
+    await page.waitForTimeout(150)
+    expect(await page.getByText('图片缩放').count()).toBe(0)
+    const inside = await canvasScreenPoint(1200, 1800, 150, 150)
+    await page.mouse.click(inside.x, inside.y)
+    await page.waitForTimeout(150)
+    expect(await page.getByText('图片缩放').count()).toBe(1)
+}, 30_000)
