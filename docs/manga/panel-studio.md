@@ -221,3 +221,13 @@ The Studio keeps a working copy. Page and server are not mutated on every stroke
 - Whether panel resize scales all layer geometry or only the raster layers; M2 defaults to scaling
   layer geometry with the panel.
 - Whether the page can show a small “has paint layers” badge on panels that have a non-base stack.
+
+
+## Canvas resolution (2026-12-08)
+
+The Studio canvas and each paint/model layer are sized from the panel's page-space
+`width × height` in pixels. The Studio header shows this size, and the model-panel note repeats the
+exact input dimensions. To change it, close Studio and edit the selected panel's **宽 / 高** fields in
+the page sidebar; Panel Studio does not resize the document while open because that would rescale
+every layer and paint canvas. Paint/model raster layers are full-panel and are not selectable or
+movable on the canvas; select them from the layer list so there is no invisible drag box.

@@ -1050,6 +1050,10 @@
                 originY: 'top',
                 scaleX: layer.width / panel.width,
                 scaleY: layer.height / panel.height,
+                selectable: false,
+                evented: false,
+                hasControls: false,
+                hasBorders: false,
             } as never)
             image.set('layerId', layer.id)
             paintImages.set(layer.id, image)
@@ -1965,8 +1969,8 @@
         <header class="flex items-center gap-2 border-b border-white/10 px-3 py-2">
             <div class="mr-auto text-sm font-semibold">
                 Panel Studio
-                <span class="ml-2 text-[11px] font-normal text-white/50">
-                    {panel.width} × {panel.height}
+                <span class="ml-2 text-[11px] font-normal text-white/50" title="画布像素尺寸由当前分格的宽高决定">
+                    画布 {Math.round(panel.width)} × {Math.round(panel.height)} px
                 </span>
             </div>
             <button class="toolbar" onclick={undoHistory} disabled={historyIndex <= 0}>↶</button>
@@ -2153,6 +2157,9 @@
             </div>
 
             <aside class="flex w-64 shrink-0 flex-col border-l border-white/10">
+                <div class="border-b border-white/10 px-2 py-1.5 text-[9px] text-white/35">
+                    绘图层 / 模型输入 {Math.round(panel.width)} × {Math.round(panel.height)} px
+                </div>
                 <div class="flex items-center gap-1 border-b border-white/10 p-2">
                     <span class="mr-auto text-[11px] uppercase tracking-wider text-white/50">图层</span>
                     <button class="mini" onclick={() => addLayer('paint')}>+ 绘</button>
@@ -2348,6 +2355,8 @@
                             disabled={modelBusy}
                         >{modelBusy ? '生成中…' : '生成新涂层'}</button>
                         <p class="mt-2 text-[9px] leading-relaxed text-white/35">
+                            模型输入：{Math.round(panel.width)} × {Math.round(panel.height)} px（由分格尺寸决定）。
+                            要改尺寸，关闭 Studio 后在页面右侧的分格「宽 / 高」里设置。
                             红色是 mask。文字/气泡默认不进入模型输入。
                         </p>
                     </div>
