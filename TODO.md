@@ -243,6 +243,41 @@ asset-URL/direct-heavy-fetch are follow-ups. These are cleanup items, not blocke
 - [x] Tests: Manga document, canvas, history, links; cross-tool browser flow
       (`apps/manga/tests/cross-tool.test.ts`, run with `bun run cross-tool:test`).
 
+### Deferred — decouple page, panel and raster resolution (design agreed 2026-12-08)
+
+**Status: design decision only; not implemented.** The user's decision is **three fully independent
+layers**:
+
+1. **Page canvas** — paper/layout size (`MangaPage.width/height`);
+2. **Panel layout box** — page-space `x/y/width/height` plus optional polygon `points`;
+3. **Raster resolution** — paint/model canvas pixels and the size sent to the model.
+
+Today layer 3 is hard-bound to layer 2: `paintCanvasFor` and the Studio Fabric canvas use
+`round(panel.width) × round(panel.height)`, and `runModelPaint` sends the same size. The panel box is
+also visually limited by the page viewport when it extends outside the page.
+
+Acceptance criteria:
+
+- add an optional panel-level raster size (prefer explicit `rasterWidth`/`rasterHeight` over a
+  scale, so a non-proportional model input is possible) and default legacy panels to their current
+  panel pixel size;
+- allow a panel layout box to be sized/moved independently of the page canvas; decide and document
+  whether page preview/export clips a panel that extends outside the paper (do not silently clamp
+  the stored panel);
+- Studio shows **page / panel / raster** sizes separately and can set the raster size; changing it
+  must not silently rescale the panel's page geometry;
+- paint/model layers are created at the raster size; layer coordinates and text/bubble/image
+  transforms map between panel-local layout units and raster pixels;
+- model paint sends the raster size, and the returned layer is fitted back to the panel box;
+- page preview, PNG/CBZ/PDF export, layer copy/duplicate, undo/redo and autosave all use the same
+  mapping;
+- migration/parser/repository/DTO round-trip for the new field; old projects remain unchanged;
+- tests: non-proportional raster size, panel outside page, export/preview mapping, model request
+  dimensions, old-document defaults.
+
+Do not implement this by simply changing the page size or by scaling the panel box when the raster
+size changes; those are the two current couplings that caused the confusion.
+
 ## Phase 4 — migration, operations, cleanup
 
 - [x] Legacy Atlas importer: `project:import` scans `*.atlas.json`, verifies hashes, uploads assets,
