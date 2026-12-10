@@ -255,9 +255,11 @@ axes at fit size, and **适应** returns to that state. Because Fabric derives p
 from the transformed upper-canvas bounds, painting/erasing/selection continue to map correctly.
 
 Normal Studio editing keeps the real panel outline in document space, so it pans/zooms with the
-layers. **裁切预览** is a separate screen-space mode: it resets to the centered fit frame, fixes the
-panel outline/dim overlay in the viewport, and lets the canvas pan/zoom underneath. The frame is a
-view-only crop simulator; it never changes panel/outline/raster data.
+layers, matching the upstream model. Studio applies the panel polygon as a Fabric clip to every
+paint/model/text/bubble/reference object and the base image (panel masks are nested inside that
+clip). Generated/paint content therefore cannot appear outside the cell; a model layer can still be
+moved/scaled inside the clip with its X/Y/width/height controls. The outline itself remains visible
+and moveable with the viewport.
 
 Studio also has a **分格轮廓** toggle that draws the panel outline (including a custom polygon) as a
 dashed amber overlay over the layers and dims everything outside it with 42% black. The overlay is

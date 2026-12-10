@@ -820,6 +820,7 @@
                 evented: false,
             })
             baseImage = image
+            applyPanelClip(image)
             fabric.add(image)
             fabric.sendObjectToBack(image)
             fabric.requestRenderAll()
@@ -1388,6 +1389,7 @@
         outlineOffsetX = x
         outlineOffsetY = y
         syncPanelOutline()
+        refreshPanelClips()
         markDirty()
         if (groupPreview) void refreshPreview()
     }
@@ -1414,6 +1416,34 @@
         // evenodd: outer canvas minus the panel polygon. The inside stays fully transparent.
         context.fill('evenodd')
         context.restore()
+    }
+
+    function panelClip(): Polygon {
+        return new Polygon(effectiveOutline(), {
+            absolutePositioned: true,
+            fill: '#000000',
+            strokeWidth: 0,
+            selectable: false,
+            evented: false,
+            objectCaching: false,
+        })
+    }
+
+    function applyPanelClip(object: FabricObject): void {
+        if (object.get('panelOutline')) return
+        const clip = panelClip()
+        // A text/bubble mask is also stored in clipPath; nest the panel clip so the mask
+        // remains the inner intersection rather than being overwritten.
+        if (object.clipPath) object.clipPath.clipPath = clip
+        else object.clipPath = clip
+        object.dirty = true
+    }
+
+    function refreshPanelClips(): void {
+        for (const objects of layerObjects.values()) {
+            for (const object of objects) applyPanelClip(object)
+        }
+        if (baseImage) applyPanelClip(baseImage)
     }
 
     function syncPanelOutline(): void {
@@ -1502,6 +1532,7 @@
             const object = await makeLayerObject(layer)
             if (!object) continue
             layerObjects.set(layer.id, [object])
+            applyPanelClip(object)
             fabric.add(object)
         }
         syncPanelOutline()
@@ -2567,12 +2598,6 @@
                 aria-pressed={showPanelOutline}
                 onclick={togglePanelOutline}
             >分格轮廓</button>
-            <button
-                class={`toolbar ${cropPreview ? 'primary' : ''}`}
-                aria-label="固定裁切框预览"
-                aria-pressed={cropPreview}
-                onclick={() => void toggleCropPreview()}
-            >裁切预览</button>
             <button class="toolbar" aria-label="缩小视图" onclick={() => zoomView(0.9)}>−</button>
             <span class="w-10 text-center text-[10px] text-white/50">{Math.round(viewZoom * 100)}%</span>
             <button class="toolbar" aria-label="放大视图" onclick={() => zoomView(1.1)}>+</button>
