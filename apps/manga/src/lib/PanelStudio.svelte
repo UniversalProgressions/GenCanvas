@@ -354,6 +354,11 @@
         }
     }
 
+    function eraserPreviewColor(): string {
+        const background = fabric?.backgroundColor
+        return typeof background === 'string' ? background : '#ffffff'
+    }
+
     function createFreeDrawingBrush(color: string): StabilizedBrush {
         const brush = new StabilizedBrush(fabric!)
         brush.width = brushSize
@@ -2015,14 +2020,15 @@
         maskMode = false
         fabric.isDrawingMode = eraser
         if (eraser) {
-            fabric.freeDrawingBrush = createFreeDrawingBrush('#000000')
+            // Preview with the canvas colour; the committed stroke still uses destination-out.
+            fabric.freeDrawingBrush = createFreeDrawingBrush(eraserPreviewColor())
         }
     }
 
     function updateBrush(): void {
         if (!fabric?.freeDrawingBrush) return
         fabric.freeDrawingBrush.width = brushSize
-        fabric.freeDrawingBrush.color = brushColor
+        fabric.freeDrawingBrush.color = eraser ? eraserPreviewColor() : brushColor
         if (fabric.freeDrawingBrush instanceof StabilizedBrush) {
             fabric.freeDrawingBrush.stabilizer = brushStabilizer
             fabric.freeDrawingBrush.texture = brushTexture

@@ -38,6 +38,11 @@ canvas pixels.
 The live drag preview is still Fabric's uniform path; the pressure/texture result appears as soon as
 the pointer is released. That preview limitation is deliberate in this slice.
 
+The eraser has the same Fabric path preview, but uses the Studio canvas background colour for that
+preview while committing a real `destination-out` erase. On a white paint canvas it therefore looks
+like immediate erasing; on a base image or non-uniform background the preview can still show the
+background-colour stroke until release.
+
 ## Remaining brush work
 
 - tilt/azimuth-sensitive width and rotation;
