@@ -2502,6 +2502,19 @@ test('Studio can show and hide the panel outline overlay', async () => {
         return count
     })
     expect(amber).toBeGreaterThan(100)
+    const inside = await studio.locator('canvas.lower-canvas').first().evaluate((canvas) => {
+        const context = canvas.getContext('2d')
+        if (!context) return []
+        return Array.from(
+            context.getImageData(
+                Math.round(canvas.width * 0.5),
+                Math.round(canvas.height * 0.5),
+                1,
+                1,
+            ).data,
+        )
+    })
+    expect(inside.slice(0, 3)).toEqual([255, 255, 255])
     expect(await toggle.getAttribute('aria-pressed')).toBe('true')
     await toggle.click()
     expect(await toggle.getAttribute('aria-pressed')).toBe('false')

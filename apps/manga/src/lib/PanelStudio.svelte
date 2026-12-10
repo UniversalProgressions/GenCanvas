@@ -1391,15 +1391,15 @@
     ): void {
         context.save()
         context.fillStyle = 'rgba(0, 0, 0, 0.42)'
-        context.fillRect(0, 0, context.canvas.width, context.canvas.height)
-        context.globalCompositeOperation = 'destination-out'
         context.beginPath()
+        context.rect(0, 0, context.canvas.width, context.canvas.height)
         for (const [index, point] of points.entries()) {
             if (index === 0) context.moveTo(point.x * scaleX, point.y * scaleY)
             else context.lineTo(point.x * scaleX, point.y * scaleY)
         }
         context.closePath()
-        context.fill()
+        // evenodd: outer canvas minus the panel polygon. The inside stays fully transparent.
+        context.fill('evenodd')
         context.restore()
     }
 
