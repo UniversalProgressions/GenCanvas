@@ -2480,11 +2480,55 @@ test('Studio can show and hide the panel outline overlay', async () => {
     await openStudio()
     const studio = page.getByRole('dialog', { name: 'Panel Studio' })
     const toggle = studio.getByRole('button', { name: '显示或隐藏分格轮廓' })
+    const upper = studio.locator('canvas.upper-canvas').first()
+    expect(await upper.evaluate((canvas) => getComputedStyle(canvas).backgroundColor)).toBe(
+        'rgba(0, 0, 0, 0)',
+    )
+    const amber = await studio.locator('canvas.lower-canvas').first().evaluate((canvas) => {
+        const context = canvas.getContext('2d')
+        if (!context) return 0
+        const data = context.getImageData(0, 0, canvas.width, canvas.height).data
+        let count = 0
+        for (let index = 0; index < data.length; index += 4) {
+            if (
+                data[index]! > 150 &&
+                data[index + 1]! > 80 &&
+                data[index + 2]! < 120 &&
+                data[index + 3]! > 0
+            ) {
+                count += 1
+            }
+        }
+        return count
+    })
+    expect(amber).toBeGreaterThan(100)
     expect(await toggle.getAttribute('aria-pressed')).toBe('true')
     await toggle.click()
     expect(await toggle.getAttribute('aria-pressed')).toBe('false')
     await toggle.click()
     expect(await toggle.getAttribute('aria-pressed')).toBe('true')
+    await studio.getByRole('button', { name: '关闭' }).click()
+    await waitForStudioClosed()
+}, 30_000)
+
+
+test('group preview keeps the Studio canvas stage geometry', async () => {
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
+    const project = await createMangaProject('Group preview geometry', typographyTestDocument())
+    await openMangaProject(project.id)
+    await openStudio()
+    const studio = page.getByRole('dialog', { name: 'Panel Studio' })
+    const stage = studio.locator('.studio-canvas-stage')
+    const before = await stage.evaluate((element) => element.getBoundingClientRect().toJSON())
+    await studio.getByRole('button', { name: '组预览' }).click()
+    const image = studio.locator('img[alt="组混合预览"]')
+    await image.waitFor()
+    const after = await image.evaluate((element) => element.getBoundingClientRect().toJSON())
+    expect(after.x).toBeCloseTo(before.x, 0)
+    expect(after.y).toBeCloseTo(before.y, 0)
+    expect(after.width).toBeCloseTo(before.width, 0)
+    expect(after.height).toBeCloseTo(before.height, 0)
+    await studio.getByRole('button', { name: '组预览' }).click()
     await studio.getByRole('button', { name: '关闭' }).click()
     await waitForStudioClosed()
 }, 30_000)

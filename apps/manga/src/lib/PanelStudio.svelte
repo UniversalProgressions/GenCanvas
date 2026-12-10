@@ -1205,15 +1205,27 @@
             return
         }
         const points = panelOutline(panel)
-        panelOutlineObject = new Polygon(points, {
-            left: Math.min(...points.map((point) => point.x)),
-            top: Math.min(...points.map((point) => point.y)),
+        // Inset by ~2 panel pixels so the stroke is not clipped by the canvas edge (especially
+        // for a rectangular panel whose outline is otherwise exactly 0..width/height).
+        const cx = panel.width / 2
+        const cy = panel.height / 2
+        const insetPoints = points.map((point) => {
+            const dx = cx - point.x
+            const dy = cy - point.y
+            const distance = Math.hypot(dx, dy)
+            if (distance < 0.01) return point
+            const amount = Math.min(8, distance * 0.08 + 2)
+            return { x: point.x + (dx / distance) * amount, y: point.y + (dy / distance) * amount }
+        })
+        panelOutlineObject = new Polygon(insetPoints, {
+            left: Math.min(...insetPoints.map((point) => point.x)),
+            top: Math.min(...insetPoints.map((point) => point.y)),
             originX: 'left',
             originY: 'top',
             fill: 'transparent',
             stroke: '#fbbf24',
-            strokeWidth: 2,
-            strokeDashArray: [8, 6],
+            strokeWidth: 4,
+            strokeDashArray: [10, 5],
             selectable: false,
             evented: false,
             objectCaching: false,
@@ -2304,10 +2316,9 @@
                 }}
             />
             <div class="relative flex min-w-0 flex-1 items-center justify-center overflow-auto bg-[#0f0f13] p-5">
-                <canvas
-                    bind:this={canvasEl}
-                    class={`max-h-[70vh] max-w-full rounded-sm bg-white shadow-2xl ${groupPreview ? 'hidden' : ''}`}
-                ></canvas>
+                <div class={`studio-canvas-stage ${groupPreview ? 'hidden' : ''}`}>
+                    <canvas bind:this={canvasEl} class="studio-canvas-element rounded-sm shadow-2xl"></canvas>
+                </div>
                 {#if groupPreview && previewUrl}
                     <img
                         class="max-h-[70vh] max-w-full rounded-sm bg-white shadow-2xl"
@@ -3156,7 +3167,23 @@
 {/if}
 
 <style>
+:global(.studio-canvas-stage .canvas-container) {
+    width: auto !important;
+    height: auto !important;
+    max-width: 100%;
+    max-height: 70vh;
+}
+:global(.studio-canvas-stage canvas) {
+    display: block;
+    width: auto !important;
+    height: auto !important;
+    max-width: 100%;
+    max-height: 70vh;
+    object-fit: contain;
+}
+
     .toolbar {
+
         border: 1px solid rgba(255, 255, 255, 0.12);
         border-radius: 6px;
         background: rgba(255, 255, 255, 0.06);
