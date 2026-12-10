@@ -1587,6 +1587,8 @@
                 fabric.skipTargetFind = true
                 fabric.discardActiveObject()
             }
+            // Remove the document-space outline/dim; the fixed crop overlay replaces them.
+            syncPanelOutline()
             resetView()
             await tick()
             const viewport = studioViewportEl

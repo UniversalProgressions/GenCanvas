@@ -2610,6 +2610,24 @@ test('fixed crop preview keeps the frame while the canvas zooms', async () => {
     await page.waitForTimeout(300)
     const stage = studio.locator('.studio-canvas-stage')
     const overlay = studio.locator('canvas.crop-overlay')
+    const documentAmber = await studio.locator('canvas.lower-canvas').first().evaluate((canvas) => {
+        const context = canvas.getContext('2d')
+        if (!context) return 0
+        const data = context.getImageData(0, 0, canvas.width, canvas.height).data
+        let count = 0
+        for (let index = 0; index < data.length; index += 4) {
+            if (
+                data[index]! > 180 &&
+                data[index + 1]! > 120 &&
+                data[index + 2]! < 100 &&
+                data[index + 3]! > 0
+            ) {
+                count += 1
+            }
+        }
+        return count
+    })
+    expect(documentAmber).toBe(0)
     const frameBox = async (): Promise<number[]> =>
         overlay.evaluate((canvas) => {
             const context = canvas.getContext('2d')
