@@ -233,6 +233,11 @@
     let panMode = $state(false)
     let viewPanning = false
     let viewPanStart = { x: 0, y: 0 }
+    let cropPreview = $state(false)
+    let cropFrame = $state<{ left: number; top: number; width: number; height: number }>()
+    let studioViewportEl = $state<HTMLDivElement>()
+    let studioStageEl = $state<HTMLDivElement>()
+    let cropOverlayEl = $state<HTMLCanvasElement>()
     let draftAvailable = $state<StudioDraft>()
     let freehandBubbleMode = $state(false)
     let drawingBubble = false
@@ -456,6 +461,7 @@
     }
 
     function startLiveErase(event: Event): void {
+        if (cropPreview) return
         if (!fabric || !activeLayer || (activeLayer.kind !== 'paint' && activeLayer.kind !== 'model')) return
         const layer = activeLayer
         const canvas = paintCanvases.get(layer.id)
@@ -523,6 +529,7 @@
             selection: true,
         })
         instance.on('mouse:down', (event) => {
+            if (cropPreview) return
             if (eraser) {
                 startLiveErase(event.e)
                 return
@@ -1411,6 +1418,14 @@
 
     function syncPanelOutline(): void {
         if (!fabric) return
+        if (cropPreview) {
+            if (panelOutlineObject) fabric.remove(panelOutlineObject)
+            if (panelDimObject) fabric.remove(panelDimObject)
+            panelOutlineObject = undefined
+            panelDimObject = undefined
+            fabric.requestRenderAll()
+            return
+        }
         if (panelOutlineObject) {
             fabric.remove(panelOutlineObject)
             panelOutlineObject = undefined
@@ -1472,6 +1487,7 @@
     function togglePanelOutline(): void {
         showPanelOutline = !showPanelOutline
         syncPanelOutline()
+        drawCropOverlay()
         if (groupPreview) void refreshPreview()
     }
 
@@ -1515,18 +1531,103 @@
         if (layer.kind === 'text' || layer.kind === 'bubble') void renderLayers()
     }
 
+    function drawCropOverlay(): void {
+        const canvas = cropOverlayEl
+        const viewport = studioViewportEl
+        if (!canvas || !viewport) return
+        const bounds = viewport.getBoundingClientRect()
+        const dpr = window.devicePixelRatio || 1
+        canvas.width = Math.max(1, Math.round(bounds.width * dpr))
+        canvas.height = Math.max(1, Math.round(bounds.height * dpr))
+        const context = canvas.getContext('2d')
+        if (!context) return
+        context.setTransform(dpr, 0, 0, dpr, 0, 0)
+        context.clearRect(0, 0, bounds.width, bounds.height)
+        if (!cropPreview || !showPanelOutline || !cropFrame) return
+        const frame = cropFrame
+        const points = effectiveOutline().map((point) => ({
+            x: frame.left + (point.x / Math.max(1, panel.width)) * frame.width,
+            y: frame.top + (point.y / Math.max(1, panel.height)) * frame.height,
+        }))
+        context.fillStyle = 'rgba(0, 0, 0, 0.42)'
+        context.beginPath()
+        context.rect(0, 0, bounds.width, bounds.height)
+        for (const [index, point] of points.entries()) {
+            if (index === 0) context.moveTo(point.x, point.y)
+            else context.lineTo(point.x, point.y)
+        }
+        context.closePath()
+        context.fill('evenodd')
+        context.strokeStyle = '#fbbf24'
+        context.lineWidth = 2
+        context.setLineDash([8, 5])
+        context.beginPath()
+        for (const [index, point] of points.entries()) {
+            if (index === 0) context.moveTo(point.x, point.y)
+            else context.lineTo(point.x, point.y)
+        }
+        context.closePath()
+        context.stroke()
+        context.setLineDash([])
+    }
+
+    async function toggleCropPreview(): Promise<void> {
+        cropPreview = !cropPreview
+        if (cropPreview) {
+            groupPreview = false
+            previewUrl = undefined
+            panMode = true
+            brushOn = false
+            eraser = false
+            maskMode = false
+            liveErase = undefined
+            if (fabric) {
+                fabric.isDrawingMode = false
+                fabric.selection = false
+                fabric.skipTargetFind = true
+                fabric.discardActiveObject()
+            }
+            resetView()
+            await tick()
+            const viewport = studioViewportEl
+            const stage = studioStageEl
+            if (viewport && stage) {
+                const viewportBox = viewport.getBoundingClientRect()
+                const stageBox = stage.getBoundingClientRect()
+                cropFrame = {
+                    left: stageBox.left - viewportBox.left,
+                    top: stageBox.top - viewportBox.top,
+                    width: stageBox.width,
+                    height: stageBox.height,
+                }
+            }
+        } else {
+            panMode = false
+            cropFrame = undefined
+            if (fabric) {
+                fabric.selection = true
+                fabric.skipTargetFind = false
+            }
+            syncPanelOutline()
+        }
+        await tick()
+        drawCropOverlay()
+    }
+
     function clampViewZoom(value: number): number {
         return Math.max(0.25, Math.min(4, value))
     }
 
     function zoomView(factor: number): void {
         viewZoom = clampViewZoom(viewZoom * factor)
+        void tick().then(drawCropOverlay)
     }
 
     function resetView(): void {
         viewZoom = 1
         viewPanX = 0
         viewPanY = 0
+        void tick().then(drawCropOverlay)
     }
 
     function onViewWheel(event: WheelEvent): void {
@@ -1550,6 +1651,7 @@
         viewPanX += event.clientX - viewPanStart.x
         viewPanY += event.clientY - viewPanStart.y
         viewPanStart = { x: event.clientX, y: event.clientY }
+        drawCropOverlay()
     }
 
     function endViewPan(event: PointerEvent): void {
@@ -2463,6 +2565,12 @@
                 aria-pressed={showPanelOutline}
                 onclick={togglePanelOutline}
             >分格轮廓</button>
+            <button
+                class={`toolbar ${cropPreview ? 'primary' : ''}`}
+                aria-label="固定裁切框预览"
+                aria-pressed={cropPreview}
+                onclick={() => void toggleCropPreview()}
+            >裁切预览</button>
             <button class="toolbar" aria-label="缩小视图" onclick={() => zoomView(0.9)}>−</button>
             <span class="w-10 text-center text-[10px] text-white/50">{Math.round(viewZoom * 100)}%</span>
             <button class="toolbar" aria-label="放大视图" onclick={() => zoomView(1.1)}>+</button>
@@ -2643,6 +2751,7 @@
                 }}
             />
             <div
+                bind:this={studioViewportEl}
                 class="studio-viewport relative flex min-w-0 flex-1 items-center justify-center overflow-hidden bg-[#0f0f13] p-5"
                 onwheel={onViewWheel}
                 onpointerdown={startViewPan}
@@ -2654,7 +2763,7 @@
                     class="studio-view-transform"
                     style={`transform: translate(${viewPanX}px, ${viewPanY}px) scale(${viewZoom});`}
                 >
-                    <div class={`studio-canvas-stage ${groupPreview ? 'hidden' : ''}`}>
+                    <div bind:this={studioStageEl} class={`studio-canvas-stage ${groupPreview ? 'hidden' : ''}`}>
                         <canvas bind:this={canvasEl} class="studio-canvas-element rounded-sm shadow-2xl"></canvas>
                     </div>
                     {#if groupPreview && previewUrl}
@@ -2665,6 +2774,13 @@
                         />
                     {/if}
                 </div>
+                {#if cropPreview}
+                    <canvas
+                        bind:this={cropOverlayEl}
+                        class="crop-overlay"
+                        aria-label="固定裁切框"
+                    ></canvas>
+                {/if}
             </div>
 
             <aside class="flex w-64 shrink-0 flex-col border-l border-white/10">
@@ -3545,6 +3661,14 @@
 <style>
 .studio-viewport {
     touch-action: none;
+}
+.crop-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
 }
 .studio-view-transform {
     display: flex;

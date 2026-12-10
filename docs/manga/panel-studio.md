@@ -254,6 +254,11 @@ wrapper; it changes neither panel geometry nor outline points. The canvas starts
 axes at fit size, and **适应** returns to that state. Because Fabric derives pointer coordinates
 from the transformed upper-canvas bounds, painting/erasing/selection continue to map correctly.
 
+Normal Studio editing keeps the real panel outline in document space, so it pans/zooms with the
+layers. **裁切预览** is a separate screen-space mode: it resets to the centered fit frame, fixes the
+panel outline/dim overlay in the viewport, and lets the canvas pan/zoom underneath. The frame is a
+view-only crop simulator; it never changes panel/outline/raster data.
+
 Studio also has a **分格轮廓** toggle that draws the panel outline (including a custom polygon) as a
 dashed amber overlay over the layers and dims everything outside it with 42% black. The overlay is
 view-only and is never included in the model source, mask, page preview or export; group preview
