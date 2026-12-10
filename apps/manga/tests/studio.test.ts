@@ -2471,3 +2471,20 @@ test('raster fit contain preserves aspect and centers the raster', async () => {
     expect(result.stretch.width).toBe(600)
     expect(result.stretch.height).toBe(500)
 }, 30_000)
+
+
+test('Studio can show and hide the panel outline overlay', async () => {
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
+    const project = await createMangaProject('Panel outline toggle', typographyTestDocument())
+    await openMangaProject(project.id)
+    await openStudio()
+    const studio = page.getByRole('dialog', { name: 'Panel Studio' })
+    const toggle = studio.getByRole('button', { name: '显示或隐藏分格轮廓' })
+    expect(await toggle.getAttribute('aria-pressed')).toBe('true')
+    await toggle.click()
+    expect(await toggle.getAttribute('aria-pressed')).toBe('false')
+    await toggle.click()
+    expect(await toggle.getAttribute('aria-pressed')).toBe('true')
+    await studio.getByRole('button', { name: '关闭' }).click()
+    await waitForStudioClosed()
+}, 30_000)

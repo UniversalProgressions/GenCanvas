@@ -247,3 +247,9 @@ maps the result back into the panel box and clips at the page paper boundary; th
 is not clamped when it extends outside the page. The Studio warns when the raster is below the
 layout width and shows the source/layout ratio; aspect mismatch is annotated next to the fit
 control.
+
+Studio also has a **分格轮廓** toggle that draws the panel outline (including a custom polygon) as a
+dashed amber overlay over the layers; it is a view-only overlay and is never included in the model
+source, mask, preview or export. For a selected model layer, the inspector exposes `X/Y/宽/高`
+controls, so a generated image can be positioned/scaled relative to that rendered outline without
+turning the raster layer into an accidental drag target.

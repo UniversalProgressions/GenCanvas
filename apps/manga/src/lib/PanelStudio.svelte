@@ -20,6 +20,7 @@
     import {
         effectiveLayerOpacity,
         layerVisible,
+        panelOutline,
         panelRasterSize,
         rasterFitRect,
         type MangaPanel,
@@ -73,6 +74,8 @@
     let rasterDraftHeight = $state(initialRaster.height)
     let rasterDraftFit = $state<MangaRasterFit>(panel.rasterFit ?? 'contain')
     let activeLayerId = $state<string>()
+    let showPanelOutline = $state(true)
+    let panelOutlineObject: Polygon | undefined
     let dirty = $state(false)
     let busy = $state(false)
     let error = $state('')
@@ -1191,6 +1194,40 @@
         previewUrl = canvas.toDataURL('image/png')
     }
 
+    function syncPanelOutline(): void {
+        if (!fabric) return
+        if (panelOutlineObject) {
+            fabric.remove(panelOutlineObject)
+            panelOutlineObject = undefined
+        }
+        if (!showPanelOutline) {
+            fabric.requestRenderAll()
+            return
+        }
+        const points = panelOutline(panel)
+        panelOutlineObject = new Polygon(points, {
+            left: Math.min(...points.map((point) => point.x)),
+            top: Math.min(...points.map((point) => point.y)),
+            originX: 'left',
+            originY: 'top',
+            fill: 'transparent',
+            stroke: '#fbbf24',
+            strokeWidth: 2,
+            strokeDashArray: [8, 6],
+            selectable: false,
+            evented: false,
+            objectCaching: false,
+        })
+        panelOutlineObject.set('panelOutline', true)
+        fabric.add(panelOutlineObject)
+        fabric.requestRenderAll()
+    }
+
+    function togglePanelOutline(): void {
+        showPanelOutline = !showPanelOutline
+        syncPanelOutline()
+    }
+
     async function renderLayers(): Promise<void> {
         if (!fabric) return
         for (const object of [...fabric.getObjects()]) {
@@ -1204,6 +1241,7 @@
             layerObjects.set(layer.id, [object])
             fabric.add(object)
         }
+        syncPanelOutline()
         fabric.requestRenderAll()
         if (groupPreview) void refreshPreview()
     }
@@ -2090,6 +2128,12 @@
                     页面 {pageWidth ?? '?'} × {pageHeight ?? '?'} · 分格 {Math.round(panel.width)} × {Math.round(panel.height)} · 绘图 {rasterWidth} × {rasterHeight} px · {rasterFit}
                 </span>
             </div>
+            <button
+                class={`toolbar ${showPanelOutline ? 'primary' : ''}`}
+                aria-label="显示或隐藏分格轮廓"
+                aria-pressed={showPanelOutline}
+                onclick={togglePanelOutline}
+            >分格轮廓</button>
             <button class="toolbar" onclick={undoHistory} disabled={historyIndex <= 0}>↶</button>
             <button class="toolbar" onclick={redoHistory} disabled={historyIndex >= history.length - 1}>↷</button>
             <button
@@ -2591,6 +2635,70 @@
                                     />
                                 </label>
                             {/if}
+                        {/if}
+                        {#if activeLayer.kind === 'model'}
+                            <div class="mb-2 rounded border border-white/10 p-2">
+                                <div class="mb-1 text-[10px] uppercase tracking-wider text-white/40">
+                                    生成图位置 / 缩放
+                                </div>
+                                <div class="grid grid-cols-2 gap-2">
+                                    <label class="field">
+                                        X
+                                        <input
+                                            type="number"
+                                            value={Math.round(activeLayer.x)}
+                                            onchange={(event) =>
+                                                patchActive({
+                                                    x: Number((event.target as HTMLInputElement).value),
+                                                })}
+                                        />
+                                    </label>
+                                    <label class="field">
+                                        Y
+                                        <input
+                                            type="number"
+                                            value={Math.round(activeLayer.y)}
+                                            onchange={(event) =>
+                                                patchActive({
+                                                    y: Number((event.target as HTMLInputElement).value),
+                                                })}
+                                        />
+                                    </label>
+                                    <label class="field">
+                                        宽
+                                        <input
+                                            type="number"
+                                            min="1"
+                                            value={Math.round(activeLayer.width)}
+                                            onchange={(event) =>
+                                                patchActive({
+                                                    width: Math.max(
+                                                        1,
+                                                        Number((event.target as HTMLInputElement).value),
+                                                    ),
+                                                })}
+                                        />
+                                    </label>
+                                    <label class="field">
+                                        高
+                                        <input
+                                            type="number"
+                                            min="1"
+                                            value={Math.round(activeLayer.height)}
+                                            onchange={(event) =>
+                                                patchActive({
+                                                    height: Math.max(
+                                                        1,
+                                                        Number((event.target as HTMLInputElement).value),
+                                                    ),
+                                                })}
+                                        />
+                                    </label>
+                                </div>
+                                <p class="mt-1 text-[9px] leading-relaxed text-white/35">
+                                    打开顶部「分格轮廓」可以看到裁切边界；调整这里的框即可移动/缩放生成图。
+                                </p>
+                            </div>
                         {/if}
                         {#if activeLayer.kind === 'text' || activeLayer.kind === 'bubble'}
                             <label class="field">
