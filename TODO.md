@@ -382,6 +382,12 @@ migration:
 - **Pinning from the cover's thumbnail** (`docs/atlas/covers.md` §10).
 - **PWA/offline.** The server is required now, for both tools; offline editing is a different
   project, not a service-worker step.
+- **Non-destructive per-layer mask eraser.** The current eraser is live but destructive: it stamps
+  transparent pixels directly into the active paint/model canvas. A future advanced mode would erase
+  a per-layer mask instead, preserving the original pixels and allowing the erased areas to be
+  painted back later. Page/model preview and export would composite layer × mask. The existing
+  `maskHash`/`maskFeather` fields are an external-mask foundation, not this editable mask. Deferred
+  by explicit product decision; build only if repeated non-destructive editing is needed.
 - **Manga annotation targets.** v1 searches Atlas annotations from Manga; annotating pages/panels is
   a later `target_type`/`target_id` generalization.
 - **Multi-user.** Explicitly not now. If it arrives, it is a migration with users, access checks and

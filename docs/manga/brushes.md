@@ -46,6 +46,8 @@ committed to the stroke undo stack on up.
 
 ## Remaining brush work
 
+- non-destructive per-layer mask eraser (erase a mask, keep the original layer pixels); explicitly
+  deferred until repeated non-destructive editing is needed;
 - tilt/azimuth-sensitive width and rotation;
 - more engines/textures (ink, marker, watercolor) and configurable spacing;
 - further stabilizer modes and a visible guide;
