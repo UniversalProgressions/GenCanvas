@@ -1235,7 +1235,10 @@
         studioPanelId = panelId
     }
 
-    async function applyStudio(layers: MangaPanelLayer[]): Promise<void> {
+    async function applyStudio(
+        layers: MangaPanelLayer[],
+        raster: { width: number; height: number },
+    ): Promise<void> {
         if (saveInFlight) await saveInFlight
         if (!current || !manga || !studioPanelId) return
         const project = current
@@ -1247,7 +1250,14 @@
                     : {
                           ...page,
                           panels: page.panels.map((panel) =>
-                              panel.id === studioPanelId ? { ...panel, layers } : panel,
+                              panel.id === studioPanelId
+                                  ? {
+                                        ...panel,
+                                        layers,
+                                        rasterWidth: raster.width,
+                                        rasterHeight: raster.height,
+                                    }
+                                  : panel,
                           ),
                       },
             ),
@@ -1951,6 +1961,8 @@
             projectId={current.id}
             panel={studioPanel}
             {api}
+            pageWidth={page?.width}
+            pageHeight={page?.height}
             onapply={applyStudio}
             onclose={() => (studioPanelId = undefined)}
         />

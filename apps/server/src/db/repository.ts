@@ -985,6 +985,8 @@ export function getMangaDocument(projectId: string): {
         imageFilter: panel.imageFilter as MangaPanel['imageFilter'],
         points: panelPointsFromRow(panel.panelPoints),
         split: panelSplitFromRow(panel.panelSplit),
+        rasterWidth: panel.rasterWidth ?? undefined,
+        rasterHeight: panel.rasterHeight ?? undefined,
         layers: layersByPanel.get(panel.id) ?? [],
       })),
     })),
@@ -1090,6 +1092,8 @@ export function saveMangaDocument(
             imageFilter: panel.imageFilter ?? 'none',
             panelPoints: panel.points ? JSON.stringify(panel.points) : null,
             panelSplit: panel.split ? JSON.stringify(panel.split) : null,
+            rasterWidth: panel.rasterWidth ?? null,
+            rasterHeight: panel.rasterHeight ?? null,
             createdAt: timestamp,
             updatedAt: timestamp,
           })

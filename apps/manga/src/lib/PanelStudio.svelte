@@ -20,6 +20,7 @@
     import {
         effectiveLayerOpacity,
         layerVisible,
+        panelRasterSize,
         type MangaPanel,
         type MangaPanelLayer,
         type MangaLayerKind,
@@ -42,19 +43,31 @@
         projectId,
         panel,
         api,
+        pageWidth,
+        pageHeight,
         onapply,
         onclose,
     }: {
         projectId: string
         panel: MangaPanel
         api: ApiClient
-        onapply: (layers: MangaPanelLayer[]) => Promise<void>
+        pageWidth?: number | undefined
+        pageHeight?: number | undefined
+        onapply: (
+            layers: MangaPanelLayer[],
+            raster: { width: number; height: number },
+        ) => Promise<void>
         onclose: () => void
     } = $props()
 
     let canvasEl = $state<HTMLCanvasElement>()
     let fabric = $state<Canvas>()
     let layers = $state<MangaPanelLayer[]>([])
+    const initialRaster = panelRasterSize(panel)
+    let rasterWidth = $state(initialRaster.width)
+    let rasterHeight = $state(initialRaster.height)
+    let rasterDraftWidth = $state(initialRaster.width)
+    let rasterDraftHeight = $state(initialRaster.height)
     let activeLayerId = $state<string>()
     let dirty = $state(false)
     let busy = $state(false)
@@ -414,12 +427,17 @@
             context.save()
             if (eraser) context.globalCompositeOperation = 'destination-out'
             if (brush && brush.strokePoints().length > 0) {
+                const scaleX = canvas.width / Math.max(1, panel.width)
+                const scaleY = canvas.height / Math.max(1, panel.height)
                 drawBrushStroke(
                     context,
-                    brush.strokePoints().map((point) => ({ x: point.x, y: point.y })),
+                    brush.strokePoints().map((point) => ({
+                        x: point.x * scaleX,
+                        y: point.y * scaleY,
+                    })),
                     brush.pressures,
                     {
-                        size: brush.width || brushSize,
+                        size: (brush.width || brushSize) * Math.min(scaleX, scaleY),
                         color: brush.color || brushColor,
                         opacity: brushOpacity,
                         hardness: brushHardness,
@@ -703,8 +721,8 @@
         const existing = paintCanvases.get(layer.id)
         if (existing) return existing
         const canvas = document.createElement('canvas')
-        canvas.width = Math.round(panel.width)
-        canvas.height = Math.round(panel.height)
+        canvas.width = Math.round(rasterWidth)
+        canvas.height = Math.round(rasterHeight)
         if (layer.assetHash) {
             try {
                 const source = await loadCanvasImage(api.assetUrl(layer.assetHash))
@@ -1048,8 +1066,8 @@
                 ...activeLayerStyle(layer),
                 originX: 'left',
                 originY: 'top',
-                scaleX: layer.width / panel.width,
-                scaleY: layer.height / panel.height,
+                scaleX: layer.width / canvas.width,
+                scaleY: layer.height / canvas.height,
                 selectable: false,
                 evented: false,
                 hasControls: false,
@@ -1364,6 +1382,39 @@
         } catch (cause) {
             error = message(cause)
         }
+    }
+
+    async function applyRasterSize(): Promise<void> {
+        const width = Math.round(rasterDraftWidth)
+        const height = Math.round(rasterDraftHeight)
+        if (!Number.isFinite(width) || !Number.isFinite(height) || width < 16 || height < 16 || width > 16384 || height > 16384) {
+            error = '绘图/模型分辨率必须在 16 到 16384 px 之间。'
+            return
+        }
+        if (width === rasterWidth && height === rasterHeight) return
+        for (const [layerId, source] of paintCanvases) {
+            const canvas = document.createElement('canvas')
+            canvas.width = width
+            canvas.height = height
+            canvas.getContext('2d')?.drawImage(source, 0, 0, width, height)
+            paintCanvases.set(layerId, canvas)
+            const image = paintImages.get(layerId)
+            const layer = layers.find((entry) => entry.id === layerId)
+            if (image && layer) {
+                image.setElement(canvas)
+                image.set({
+                    scaleX: layer.width / width,
+                    scaleY: layer.height / height,
+                })
+                image.dirty = true
+            }
+        }
+        rasterWidth = width
+        rasterHeight = height
+        strokeUndo = []
+        strokeRedo = []
+        markDirty()
+        await renderLayers()
     }
 
     function addLayer(kind: MangaLayerKind): void {
@@ -1735,36 +1786,34 @@
     }
 
     async function exportPanelSource(): Promise<string> {
-        if (!fabric) throw new Error('canvas is not ready')
-        const hidden: { object: FabricObject; visible: boolean }[] = []
-        for (const [layerId, objects] of layerObjects) {
-            const layer = layers.find((entry) => entry.id === layerId)
-            if (!layer) continue
-            for (const object of objects) {
-                hidden.push({ object, visible: object.visible })
-                object.visible = layer.includeInModel
-            }
-        }
-        for (const path of maskPaths) {
-            hidden.push({ object: path, visible: path.visible })
-            path.visible = false
-        }
-        fabric.discardActiveObject()
-        fabric.renderAll()
-        const data = fabric.toDataURL({ format: 'png', multiplier: 1 })
-        for (const entry of hidden) entry.object.visible = entry.visible
-        fabric.renderAll()
-        return dataUrlBase64(data)
+        commitTextEdit()
+        const modelLayers = layers.map((layer) => ({
+            ...layer,
+            visible: layer.visible && layer.includeInModel,
+        }))
+        const canvas = await renderPanelToCanvas(
+            { ...panel, layers: modelLayers },
+            {
+                assetUrl: api.assetUrl,
+                layerCanvas: (layer) => paintCanvases.get(layer.id),
+                scaleX: rasterWidth / Math.max(1, panel.width),
+                scaleY: rasterHeight / Math.max(1, panel.height),
+            },
+        )
+        return dataUrlBase64(canvas.toDataURL('image/png'))
     }
 
     function exportMask(): string {
         const canvas = document.createElement('canvas')
-        canvas.width = Math.round(panel.width)
-        canvas.height = Math.round(panel.height)
+        canvas.width = Math.round(rasterWidth)
+        canvas.height = Math.round(rasterHeight)
         const context = canvas.getContext('2d')
         if (!context) throw new Error('could not create mask canvas')
+        const scaleX = rasterWidth / Math.max(1, panel.width)
+        const scaleY = rasterHeight / Math.max(1, panel.height)
+        context.scale(scaleX, scaleY)
         context.fillStyle = '#000000'
-        context.fillRect(0, 0, canvas.width, canvas.height)
+        context.fillRect(0, 0, panel.width, panel.height)
         for (const path of maskPaths) {
             const previousStroke = path.stroke
             const previousFill = path.fill
@@ -1795,8 +1844,8 @@
                 mask,
                 prompt: prompt.trim(),
                 ...(negativePrompt.trim() ? { negativePrompt: negativePrompt.trim() } : {}),
-                width: Math.round(panel.width),
-                height: Math.round(panel.height),
+                width: Math.round(rasterWidth),
+                height: Math.round(rasterHeight),
                 denoisingStrength: denoising,
                 steps: modelSteps,
                 cfgScale: modelCfg,
@@ -1911,7 +1960,7 @@
                     updated.push(await exportPaintLayer(layer))
                 }
             }
-            await onapply(updated)
+            await onapply(updated, { width: rasterWidth, height: rasterHeight })
             layers = updated
             dirtyPaint.clear()
             strokeUndo = []
@@ -1969,8 +2018,11 @@
         <header class="flex items-center gap-2 border-b border-white/10 px-3 py-2">
             <div class="mr-auto text-sm font-semibold">
                 Panel Studio
-                <span class="ml-2 text-[11px] font-normal text-white/50" title="画布像素尺寸由当前分格的宽高决定">
-                    画布 {Math.round(panel.width)} × {Math.round(panel.height)} px
+                <span
+                    class="ml-2 text-[11px] font-normal text-white/50"
+                    title="页面尺寸 / 分格布局尺寸 / 绘图与模型栅格尺寸"
+                >
+                    页面 {pageWidth ?? '?'} × {pageHeight ?? '?'} · 分格 {Math.round(panel.width)} × {Math.round(panel.height)} · 绘图 {rasterWidth} × {rasterHeight} px
                 </span>
             </div>
             <button class="toolbar" onclick={undoHistory} disabled={historyIndex <= 0}>↶</button>
@@ -2157,8 +2209,31 @@
             </div>
 
             <aside class="flex w-64 shrink-0 flex-col border-l border-white/10">
-                <div class="border-b border-white/10 px-2 py-1.5 text-[9px] text-white/35">
-                    绘图层 / 模型输入 {Math.round(panel.width)} × {Math.round(panel.height)} px
+                <div class="flex flex-wrap items-center gap-1 border-b border-white/10 px-2 py-1.5 text-[9px] text-white/35">
+                    <span class="mr-auto">绘图/模型</span>
+                    <input
+                        class="w-10 rounded border border-white/10 bg-white/5 px-1 py-0.5 text-[9px] text-white/80"
+                        type="number"
+                        min="16"
+                        max="16384"
+                        aria-label="绘图分辨率宽"
+                        bind:value={rasterDraftWidth}
+                    />
+                    <span>×</span>
+                    <input
+                        class="w-10 rounded border border-white/10 bg-white/5 px-1 py-0.5 text-[9px] text-white/80"
+                        type="number"
+                        min="16"
+                        max="16384"
+                        aria-label="绘图分辨率高"
+                        bind:value={rasterDraftHeight}
+                    />
+                    <span>px</span>
+                    <button
+                        class="mini"
+                        aria-label="设置绘图分辨率"
+                        onclick={() => void applyRasterSize()}
+                    >设置</button>
                 </div>
                 <div class="flex items-center gap-1 border-b border-white/10 p-2">
                     <span class="mr-auto text-[11px] uppercase tracking-wider text-white/50">图层</span>
@@ -2355,8 +2430,8 @@
                             disabled={modelBusy}
                         >{modelBusy ? '生成中…' : '生成新涂层'}</button>
                         <p class="mt-2 text-[9px] leading-relaxed text-white/35">
-                            模型输入：{Math.round(panel.width)} × {Math.round(panel.height)} px（由分格尺寸决定）。
-                            要改尺寸，关闭 Studio 后在页面右侧的分格「宽 / 高」里设置。
+                            模型输入：{rasterWidth} × {rasterHeight} px（可在右侧「绘图/模型」里改）。
+                            分格布局尺寸仍为 {Math.round(panel.width)} × {Math.round(panel.height)} px。
                             红色是 mask。文字/气泡默认不进入模型输入。
                         </p>
                     </div>

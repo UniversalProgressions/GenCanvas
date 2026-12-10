@@ -15,6 +15,9 @@ export interface RenderPanelOptions {
     layerCanvas?: (layer: MangaPanelLayer) => HTMLCanvasElement | undefined
     /** Supersampling factor for previews; exports use 1. */
     scale?: number
+    /** Optional non-uniform raster scale; `scale` remains the fallback. */
+    scaleX?: number
+    scaleY?: number
 }
 
 export function loadImage(src: string): Promise<HTMLImageElement | undefined> {
@@ -498,7 +501,10 @@ async function drawLayerTree(
             canvas.height = context.canvas.height
             const groupContext = canvas.getContext('2d')
             if (!groupContext) continue
-            groupContext.scale(options.scale ?? 1, options.scale ?? 1)
+            groupContext.scale(
+                options.scaleX ?? options.scale ?? 1,
+                options.scaleY ?? options.scale ?? 1,
+            )
             await drawLayerTree(groupContext, layers, layer.id, options)
             if (layer.maskHash) {
                 await applyCanvasMask(
@@ -515,8 +521,8 @@ async function drawLayerTree(
                 canvas,
                 0,
                 0,
-                canvas.width / (options.scale ?? 1),
-                canvas.height / (options.scale ?? 1),
+                canvas.width / (options.scaleX ?? options.scale ?? 1),
+                canvas.height / (options.scaleY ?? options.scale ?? 1),
             )
             context.restore()
         } else if (layer.visible) {
@@ -529,14 +535,15 @@ export async function renderPanelToCanvas(
     panel: MangaPanel,
     options: RenderPanelOptions,
 ): Promise<HTMLCanvasElement> {
-    const scale = Math.max(0.1, options.scale ?? 1)
+    const scaleX = Math.max(0.01, options.scaleX ?? options.scale ?? 1)
+    const scaleY = Math.max(0.01, options.scaleY ?? options.scale ?? 1)
     const canvas = document.createElement('canvas')
-    canvas.width = Math.max(1, Math.round(panel.width * scale))
-    canvas.height = Math.max(1, Math.round(panel.height * scale))
+    canvas.width = Math.max(1, Math.round(panel.width * scaleX))
+    canvas.height = Math.max(1, Math.round(panel.height * scaleY))
     const context = canvas.getContext('2d')
     if (!context) return canvas
     await ensurePanelFonts(panel, options.assetUrl)
-    context.scale(scale, scale)
+    context.scale(scaleX, scaleY)
     const clipped = panelHasCustomOutline(panel)
     if (clipped) {
         context.save()

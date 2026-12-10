@@ -183,6 +183,9 @@ export interface MangaPanel {
    * points alone, resizing scales them with the box.
    */
   points?: MangaPanelPoint[] | undefined
+  /** Paint/model raster size in pixels; defaults to the panel layout box size. */
+  rasterWidth?: number | undefined
+  rasterHeight?: number | undefined
   /** Shared knife-split metadata; both halves have the same `id`. */
   split?: MangaPanelSplit | undefined
   /** Panel-internal layers above the base image; absent in v1 documents. */
@@ -407,6 +410,17 @@ export function panelHasCustomOutline(panel: Pick<MangaPanel, 'points'>): boolea
   return (panel.points?.length ?? 0) >= MANGA_PANEL_POINTS_MIN
 }
 
+/** Raster size used by paint/model layers and the model request. */
+export function panelRasterSize(panel: Pick<MangaPanel, 'width' | 'height' | 'rasterWidth' | 'rasterHeight'>): {
+  width: number
+  height: number
+} {
+  return {
+    width: Math.max(1, Math.round(panel.rasterWidth ?? panel.width)),
+    height: Math.max(1, Math.round(panel.rasterHeight ?? panel.height)),
+  }
+}
+
 /** Scale panel-local points from one bounding box to another. */
 export function scalePanelPoints(
   points: MangaPanelPoint[],
@@ -479,6 +493,15 @@ function layerKind(value: unknown, field: string): MangaLayerKind {
     return value
   }
   throw new Malformed(`${field} is not a layer kind`)
+}
+
+function parseRasterSize(value: unknown, fallback: number, field: string): number {
+  if (value === undefined || value === null) return Math.max(1, Math.round(fallback))
+  const size = Math.round(finite(value, field))
+  if (!Number.isInteger(size) || size < 1 || size > 16384) {
+    throw new Malformed(`${field} must be an integer between 1 and 16384`)
+  }
+  return size
 }
 
 function parseSplit(value: unknown, field: string): MangaPanelSplit | undefined {
@@ -744,6 +767,16 @@ export function parseMangaDocument(value: unknown): MangaRead {
               `pages[${pageIndex}].panels[${panelIndex}].points`,
               panelWidth,
               panelHeight,
+            ),
+            rasterWidth: parseRasterSize(
+              panel.rasterWidth,
+              panelWidth,
+              `pages[${pageIndex}].panels[${panelIndex}].rasterWidth`,
+            ),
+            rasterHeight: parseRasterSize(
+              panel.rasterHeight,
+              panelHeight,
+              `pages[${pageIndex}].panels[${panelIndex}].rasterHeight`,
             ),
             split: parseSplit(
               panel.split,

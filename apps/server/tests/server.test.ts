@@ -395,6 +395,8 @@ describe('platform + atlas', () => {
               imageCropWidth: 0.7,
               imageCropHeight: 0.6,
               imageFilter: 'mono',
+              rasterWidth: 1024,
+              rasterHeight: 768,
               split: {
                 id: 'split-1',
                 source: { x: 80, y: 100, width: 500, height: 400 },
@@ -518,6 +520,8 @@ describe('platform + atlas', () => {
     expect(savedBody.document.pages[0]?.panels[0]?.layers?.[1]?.maskHash).toBe(assetHash)
     expect(savedBody.document.pages[0]?.panels[0]?.layers?.[1]?.maskFeather).toBe(8)
     expect(savedBody.document.pages[0]?.panels[0]?.layers?.[3]?.kind).toBe('reference')
+    expect(savedBody.document.pages[0]?.panels[0]?.rasterWidth).toBe(1024)
+    expect(savedBody.document.pages[0]?.panels[0]?.rasterHeight).toBe(768)
     expect(savedBody.document.pages[0]?.panels[0]?.split?.id).toBe('split-1')
     expect(savedBody.document.pages[0]?.panels[0]?.split?.line).toEqual({
       x1: 80,

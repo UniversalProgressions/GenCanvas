@@ -208,6 +208,9 @@ export const mangaPanels = sqliteTable(
     panelPoints: text('panel_points'),
     /** Optional shared knife-split metadata JSON; null means this panel is unlinked. */
     panelSplit: text('panel_split'),
+    /** Optional paint/model raster dimensions; null means use the panel layout box. */
+    rasterWidth: integer('raster_width'),
+    rasterHeight: integer('raster_height'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().$defaultFn(now),
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().$defaultFn(now),
   },

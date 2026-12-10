@@ -220,6 +220,8 @@ async function projectDocument(name: string): Promise<{
                 width: number
                 height: number
                 points?: { x: number; y: number }[]
+                rasterWidth?: number
+                rasterHeight?: number
                 layers: {
                     id: string
                     kind: string
@@ -2403,3 +2405,47 @@ test('custom panel bbox outside the polygon is not draggable', async () => {
     await page.waitForTimeout(150)
     expect(await page.getByText('图片缩放').count()).toBe(1)
 }, 30_000)
+
+
+test('Studio raster resolution is independent from the panel box', async () => {
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
+    const project = await createMangaProject('Raster resolution test', typographyTestDocument())
+    await openMangaProject(project.id)
+    await openStudio()
+    const studio = page.getByRole('dialog', { name: 'Panel Studio' })
+    await studio.getByLabel('绘图分辨率宽').fill('640')
+    await studio.getByLabel('绘图分辨率高').fill('480')
+    await studio.getByLabel('设置绘图分辨率').click()
+    await page.waitForTimeout(250)
+    await studio.getByRole('button', { name: '+ 绘' }).click()
+    await studio.getByRole('button', { name: '✎' }).click()
+    const studioCanvas = page.locator('[aria-label="Panel Studio"] canvas.upper-canvas').first()
+    const box = await studioCanvas.boundingBox()
+    if (!box) throw new Error('studio canvas has no box')
+    await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.3)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.5, { steps: 6 })
+    await page.mouse.up()
+    await studio.getByRole('button', { name: '应用', exact: true }).click()
+    await page.waitForTimeout(250)
+    await studio.getByRole('button', { name: '关闭' }).click()
+    await page.waitForTimeout(250)
+    const saved = await projectDocument('Raster resolution test')
+    const panel = saved.document.pages[0]!.panels[0]!
+    expect(panel.width).toBe(600)
+    expect(panel.height).toBe(500)
+    expect(panel.rasterWidth).toBe(640)
+    expect(panel.rasterHeight).toBe(480)
+    const paint = panel.layers.find((layer) => layer.kind === 'paint')
+    expect(paint?.assetHash).toBeTruthy()
+    const assetSize = await page.evaluate(async (hash) => {
+        const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+            const element = new Image()
+            element.onload = () => resolve(element)
+            element.onerror = reject
+            element.src = `/api/assets/${hash}`
+        })
+        return [image.naturalWidth, image.naturalHeight]
+    }, paint!.assetHash!)
+    expect(assetSize).toEqual([640, 480])
+}, 60_000)

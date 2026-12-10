@@ -75,7 +75,8 @@ manga_panel_layers
 Layer behavior:
 
 - **Base image**: always visible, locked, included in the model input; not a row.
-- **paint**: manual raster layer. `asset_hash` points at a transparent PNG at panel resolution.
+- **paint**: manual raster layer. `asset_hash` points at a transparent PNG at the panel's raster
+  resolution (which defaults to, but is independent from, the panel layout size).
   `include_in_model` defaults to true.
 - **model**: a Forge result stored as a raster asset. New layer, never an overwrite.
   `include_in_model` defaults to true.
@@ -223,11 +224,22 @@ The Studio keeps a working copy. Page and server are not mutated on every stroke
 - Whether the page can show a small “has paint layers” badge on panels that have a non-base stack.
 
 
-## Canvas resolution (2026-12-08)
+## Canvas and raster resolution (2026-12-10)
 
-The Studio canvas and each paint/model layer are sized from the panel's page-space
-`width × height` in pixels. The Studio header shows this size, and the model-panel note repeats the
-exact input dimensions. To change it, close Studio and edit the selected panel's **宽 / 高** fields in
-the page sidebar; Panel Studio does not resize the document while open because that would rescale
-every layer and paint canvas. Paint/model raster layers are full-panel and are not selectable or
-movable on the canvas; select them from the layer list so there is no invisible drag box.
+Three sizes are now separate:
+
+- **Page** — the paper layout (`page.width × page.height`);
+- **Panel** — the page-space `x/y/width/height` box and optional polygon outline;
+- **Raster** — the paint/model canvas pixels and the model request size.
+
+`panel.rasterWidth/rasterHeight` are optional; when absent the panel box is used. The Studio header
+shows all three (`页面 · 分格 · 绘图`). The layer sidebar has editable raster width/height fields and
+a **设置** button; the change is resampled into existing paint canvases and persisted when Studio is
+applied. Paint/model layers remain full-panel and are not selectable or movable on the canvas; use
+the layer list.
+
+The page renderer keeps layer coordinates in panel layout units and scales paint assets into the
+panel box. The model source is rendered at the raster size (`renderPanelToCanvas` accepts separate
+`scaleX/scaleY`), and the mask is exported at the same size. Page preview/export still maps the
+result back into the panel box and clips at the page paper boundary; the stored panel itself is not
+clamped when it extends outside the page.
