@@ -249,7 +249,12 @@ layout width and shows the source/layout ratio; aspect mismatch is annotated nex
 control.
 
 Studio also has a **分格轮廓** toggle that draws the panel outline (including a custom polygon) as a
-dashed amber overlay over the layers; it is a view-only overlay and is never included in the model
-source, mask, preview or export. For a selected model layer, the inspector exposes `X/Y/宽/高`
-controls, so a generated image can be positioned/scaled relative to that rendered outline without
-turning the raster layer into an accidental drag target.
+dashed amber overlay over the layers and dims everything outside it with 42% black. The overlay is
+view-only and is never included in the model source, mask, page preview or export; group preview
+uses the same dimming. The inspector's **分格轮廓 · 相对画布** X/Y fields offset the outline within
+the canvas. Applying an offset expands/shifts the panel box (the same rule as vertex editing) and
+closes Studio so its canvas can be reopened at the new geometry.
+
+For a selected model layer, the inspector exposes `X/Y/宽/高` controls, so a generated image can be
+positioned/scaled relative to the rendered outline without turning the raster layer into an
+accidental drag target.

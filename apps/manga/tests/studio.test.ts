@@ -2532,3 +2532,21 @@ test('group preview keeps the Studio canvas stage geometry', async () => {
     await studio.getByRole('button', { name: '关闭' }).click()
     await waitForStudioClosed()
 }, 30_000)
+
+test('outline offset is applied by expanding the panel box', async () => {
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
+    const project = await createMangaProject('Outline offset test', typographyTestDocument())
+    await openMangaProject(project.id)
+    await openStudio()
+    const studio = page.getByRole('dialog', { name: 'Panel Studio' })
+    const offsetX = studio.getByLabel('分格轮廓X偏移')
+    await offsetX.fill('40')
+    await offsetX.press('Enter')
+    await studio.getByRole('button', { name: '应用', exact: true }).click()
+    await page.waitForTimeout(300)
+    await waitForStudioClosed()
+    const saved = await projectDocument('Outline offset test')
+    const panel = saved.document.pages[0]!.panels[0]!
+    expect(panel.width).toBe(640)
+    expect(panel.points?.[0]?.x).toBe(40)
+}, 60_000)

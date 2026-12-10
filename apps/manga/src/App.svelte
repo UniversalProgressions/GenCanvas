@@ -746,6 +746,36 @@
         error = ''
     }
 
+    function expandPanelOutline(
+        panel: MangaPanel,
+        points: MangaPanelPoint[],
+    ): MangaPanel {
+        const left = Math.min(0, ...points.map((point) => point.x))
+        const top = Math.min(0, ...points.map((point) => point.y))
+        const right = Math.max(panel.width, ...points.map((point) => point.x))
+        const bottom = Math.max(panel.height, ...points.map((point) => point.y))
+        const width = Math.max(1, right - left)
+        const height = Math.max(1, bottom - top)
+        const deltaWidth = width - panel.width
+        const deltaHeight = height - panel.height
+        return {
+            ...panel,
+            x: panel.x + left,
+            y: panel.y + top,
+            width,
+            height,
+            imageX: (panel.imageX ?? 0) - left - deltaWidth / 2,
+            imageY: (panel.imageY ?? 0) - top - deltaHeight / 2,
+            points: points.map((point) => ({ x: point.x - left, y: point.y - top })),
+            split: undefined,
+            layers: (panel.layers ?? []).map((layer) => ({
+                ...layer,
+                x: layer.x - left,
+                y: layer.y - top,
+            })),
+        }
+    }
+
     function updatePanelPoints(
         panelId: string,
         points: MangaPanelPoint[] | undefined,
@@ -755,41 +785,13 @@
         if (!panel) return
         if (sameOutline(panel.points, points)) return
         const adjusted = points?.map((point) => ({ x: point.x, y: point.y }))
-        let left = 0
-        let top = 0
-        let right = panel.width
-        let bottom = panel.height
-        if (adjusted) {
-            left = Math.min(0, ...adjusted.map((point) => point.x))
-            top = Math.min(0, ...adjusted.map((point) => point.y))
-            right = Math.max(panel.width, ...adjusted.map((point) => point.x))
-            bottom = Math.max(panel.height, ...adjusted.map((point) => point.y))
-        }
-        const width = Math.max(1, right - left)
-        const height = Math.max(1, bottom - top)
-        const shifted = adjusted?.map((point) => ({ x: point.x - left, y: point.y - top }))
-        const deltaWidth = width - panel.width
-        const deltaHeight = height - panel.height
         patchPage(pageIndex, (current) => ({
             ...current,
             panels: current.panels.map((entry) =>
                 entry.id === panelId
-                    ? {
-                          ...entry,
-                          x: entry.x + left,
-                          y: entry.y + top,
-                          width,
-                          height,
-                          imageX: (entry.imageX ?? 0) - left - deltaWidth / 2,
-                          imageY: (entry.imageY ?? 0) - top - deltaHeight / 2,
-                          points: shifted,
-                          split: undefined,
-                          layers: (entry.layers ?? []).map((layer) => ({
-                              ...layer,
-                              x: layer.x - left,
-                              y: layer.y - top,
-                          })),
-                      }
+                    ? adjusted
+                        ? expandPanelOutline(entry, adjusted)
+                        : { ...entry, points: undefined, split: undefined }
                     : entry,
             ),
         }))
@@ -1238,6 +1240,7 @@
     async function applyStudio(
         layers: MangaPanelLayer[],
         raster: { width: number; height: number; fit: 'contain' | 'cover' | 'stretch' },
+        outline?: MangaPanelPoint[],
     ): Promise<void> {
         if (saveInFlight) await saveInFlight
         if (!current || !manga || !studioPanelId) return
@@ -1252,7 +1255,9 @@
                           panels: page.panels.map((panel) =>
                               panel.id === studioPanelId
                                   ? {
-                                        ...panel,
+                                        ...(outline
+                                            ? expandPanelOutline(panel, outline)
+                                            : panel),
                                         layers,
                                         rasterWidth: raster.width,
                                         rasterHeight: raster.height,

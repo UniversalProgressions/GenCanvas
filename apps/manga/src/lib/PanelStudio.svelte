@@ -24,6 +24,7 @@
         panelRasterSize,
         rasterFitRect,
         type MangaPanel,
+        type MangaPanelPoint,
         type MangaRasterFit,
         type MangaPanelLayer,
         type MangaLayerKind,
@@ -59,6 +60,7 @@
         onapply: (
             layers: MangaPanelLayer[],
             raster: { width: number; height: number; fit: MangaRasterFit },
+            outline: MangaPanelPoint[] | undefined,
         ) => Promise<void>
         onclose: () => void
     } = $props()
@@ -75,7 +77,10 @@
     let rasterDraftFit = $state<MangaRasterFit>(panel.rasterFit ?? 'contain')
     let activeLayerId = $state<string>()
     let showPanelOutline = $state(true)
+    let outlineOffsetX = $state(0)
+    let outlineOffsetY = $state(0)
     let panelOutlineObject: Polygon | undefined
+    let panelDimObject: FabricImage | undefined
     let dirty = $state(false)
     let busy = $state(false)
     let error = $state('')
@@ -1332,15 +1337,70 @@
             return
         }
         commitTextEdit()
+        const points = hasOutlineOffset() ? effectiveOutline() : panel.points
         const canvas = await renderPanelToCanvas(
-            { ...panel, layers },
+            { ...panel, ...(points ? { points } : {}), layers },
             {
                 assetUrl: api.assetUrl,
                 layerCanvas: (layer) => paintCanvases.get(layer.id),
                 scale: Math.min(2, window.devicePixelRatio || 1),
             },
         )
+        if (showPanelOutline) {
+            const context = canvas.getContext('2d')
+            if (context) {
+                paintOutsideDim(
+                    context,
+                    effectiveOutline(),
+                    canvas.width / Math.max(1, panel.width),
+                    canvas.height / Math.max(1, panel.height),
+                )
+            }
+        }
         previewUrl = canvas.toDataURL('image/png')
+    }
+
+    function effectiveOutline(): MangaPanelPoint[] {
+        return panelOutline(panel).map((point) => ({
+            x: point.x + outlineOffsetX,
+            y: point.y + outlineOffsetY,
+        }))
+    }
+
+    function hasOutlineOffset(): boolean {
+        return Math.abs(outlineOffsetX) > 0.01 || Math.abs(outlineOffsetY) > 0.01
+    }
+
+    function setOutlineOffset(x: number, y: number): void {
+        outlineOffsetX = x
+        outlineOffsetY = y
+        syncPanelOutline()
+        markDirty()
+        if (groupPreview) void refreshPreview()
+    }
+
+    function resetOutlineOffset(): void {
+        setOutlineOffset(0, 0)
+    }
+
+    function paintOutsideDim(
+        context: CanvasRenderingContext2D,
+        points: MangaPanelPoint[],
+        scaleX = 1,
+        scaleY = 1,
+    ): void {
+        context.save()
+        context.fillStyle = 'rgba(0, 0, 0, 0.42)'
+        context.fillRect(0, 0, context.canvas.width, context.canvas.height)
+        context.globalCompositeOperation = 'destination-out'
+        context.beginPath()
+        for (const [index, point] of points.entries()) {
+            if (index === 0) context.moveTo(point.x * scaleX, point.y * scaleY)
+            else context.lineTo(point.x * scaleX, point.y * scaleY)
+        }
+        context.closePath()
+        context.fill()
+        context.restore()
     }
 
     function syncPanelOutline(): void {
@@ -1349,13 +1409,32 @@
             fabric.remove(panelOutlineObject)
             panelOutlineObject = undefined
         }
+        if (panelDimObject) {
+            fabric.remove(panelDimObject)
+            panelDimObject = undefined
+        }
         if (!showPanelOutline) {
             fabric.requestRenderAll()
             return
         }
-        const points = panelOutline(panel)
-        // Inset by ~2 panel pixels so the stroke is not clipped by the canvas edge (especially
-        // for a rectangular panel whose outline is otherwise exactly 0..width/height).
+        const points = effectiveOutline()
+        const dimCanvas = document.createElement('canvas')
+        dimCanvas.width = Math.max(1, Math.round(panel.width))
+        dimCanvas.height = Math.max(1, Math.round(panel.height))
+        const dimContext = dimCanvas.getContext('2d')
+        if (dimContext) {
+            paintOutsideDim(dimContext, points)
+            panelDimObject = new FabricImage(dimCanvas, {
+                left: 0,
+                top: 0,
+                originX: 'left',
+                originY: 'top',
+                selectable: false,
+                evented: false,
+                objectCaching: false,
+            })
+            fabric.add(panelDimObject)
+        }
         const cx = panel.width / 2
         const cy = panel.height / 2
         const insetPoints = points.map((point) => {
@@ -1387,6 +1466,7 @@
     function togglePanelOutline(): void {
         showPanelOutline = !showPanelOutline
         syncPanelOutline()
+        if (groupPreview) void refreshPreview()
     }
 
     async function renderLayers(): Promise<void> {
@@ -2053,8 +2133,9 @@
             ...layer,
             visible: layer.visible && layer.includeInModel,
         }))
+        const points = hasOutlineOffset() ? effectiveOutline() : panel.points
         const canvas = await renderPanelToCanvas(
-            { ...panel, layers: modelLayers },
+            { ...panel, ...(points ? { points } : {}), layers: modelLayers },
             {
                 assetUrl: api.assetUrl,
                 layerCanvas: (layer) => paintCanvases.get(layer.id),
@@ -2228,12 +2309,24 @@
                     updated.push(await exportPaintLayer(layer))
                 }
             }
-            await onapply(updated, {
-                width: rasterWidth,
-                height: rasterHeight,
-                fit: rasterFit,
-            })
+            const outlineChanged = hasOutlineOffset()
+            await onapply(
+                updated,
+                {
+                    width: rasterWidth,
+                    height: rasterHeight,
+                    fit: rasterFit,
+                },
+                outlineChanged ? effectiveOutline() : undefined,
+            )
+            outlineOffsetX = 0
+            outlineOffsetY = 0
             layers = updated
+            if (outlineChanged) {
+                dirty = false
+                onclose()
+                return
+            }
             dirtyPaint.clear()
             strokeUndo = []
             strokeRedo = []
@@ -2534,6 +2627,43 @@
                         绘图与分格比例不同，默认完整显示并留透明边；导出时会被放入分格框。
                     </div>
                 {/if}
+                <div class="border-b border-white/10 px-2 py-1.5 text-[9px] text-white/35">
+                    <div class="mb-1 flex items-center gap-1">
+                        <span class="mr-auto">分格轮廓 · 相对画布</span>
+                        <button class="mini" onclick={resetOutlineOffset}>重置</button>
+                    </div>
+                    <p class="mb-1 leading-relaxed text-white/30">
+                        相对画布移动轮廓；应用后会扩展分格框并关闭 Studio。
+                    </p>
+                    <div class="flex items-center gap-1">
+                        <label class="flex items-center gap-1">X
+                            <input
+                                class="w-10 rounded border border-white/10 bg-white/5 px-1 py-0.5 text-[9px] text-white/80"
+                                type="number"
+                                aria-label="分格轮廓X偏移"
+                                value={Math.round(outlineOffsetX)}
+                                onchange={(event) =>
+                                    setOutlineOffset(
+                                        Number((event.target as HTMLInputElement).value),
+                                        outlineOffsetY,
+                                    )}
+                            />
+                        </label>
+                        <label class="flex items-center gap-1">Y
+                            <input
+                                class="w-10 rounded border border-white/10 bg-white/5 px-1 py-0.5 text-[9px] text-white/80"
+                                type="number"
+                                aria-label="分格轮廓Y偏移"
+                                value={Math.round(outlineOffsetY)}
+                                onchange={(event) =>
+                                    setOutlineOffset(
+                                        outlineOffsetX,
+                                        Number((event.target as HTMLInputElement).value),
+                                    )}
+                            />
+                        </label>
+                    </div>
+                </div>
                 <div class="flex items-center gap-1 border-b border-white/10 p-2">
                     <span class="mr-auto text-[11px] uppercase tracking-wider text-white/50">图层</span>
                     <button class="mini" onclick={() => addLayer('paint')}>+ 绘</button>
