@@ -233,13 +233,17 @@ Three sizes are now separate:
 - **Raster** — the paint/model canvas pixels and the model request size.
 
 `panel.rasterWidth/rasterHeight` are optional; when absent the panel box is used. The Studio header
-shows all three (`页面 · 分格 · 绘图`). The layer sidebar has editable raster width/height fields and
-a **设置** button; the change is resampled into existing paint canvases and persisted when Studio is
-applied. Paint/model layers remain full-panel and are not selectable or movable on the canvas; use
-the layer list.
+shows all three (`页面 · 分格 · 绘图`). The layer sidebar has editable raster width/height fields,
+a **设置** button and a `contain` / `cover` / `stretch` fit select; the change is resampled into
+existing paint canvases and persisted when Studio is applied. The default is `contain`: a mismatched
+aspect keeps its proportions, centers, and leaves transparent margins. `cover` fills the panel by
+cropping; `stretch` is explicit and warned. Paint/model layers remain full-panel and are not
+selectable or movable on the canvas; use the layer list.
 
-The page renderer keeps layer coordinates in panel layout units and scales paint assets into the
-panel box. The model source is rendered at the raster size (`renderPanelToCanvas` accepts separate
-`scaleX/scaleY`), and the mask is exported at the same size. Page preview/export still maps the
-result back into the panel box and clips at the page paper boundary; the stored panel itself is not
-clamped when it extends outside the page.
+The page renderer keeps layer coordinates in panel layout units and uses the same `rasterFitRect`
+mapping for paint assets. The model source is rendered at the raster size (`renderPanelToCanvas`
+accepts separate `scaleX/scaleY`), and the mask is exported at the same size. Page preview/export
+maps the result back into the panel box and clips at the page paper boundary; the stored panel itself
+is not clamped when it extends outside the page. The Studio warns when the raster is below the
+layout width and shows the source/layout ratio; aspect mismatch is annotated next to the fit
+control.

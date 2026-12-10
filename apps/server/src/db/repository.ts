@@ -987,6 +987,12 @@ export function getMangaDocument(projectId: string): {
         split: panelSplitFromRow(panel.panelSplit),
         rasterWidth: panel.rasterWidth ?? undefined,
         rasterHeight: panel.rasterHeight ?? undefined,
+        rasterFit:
+          panel.rasterFit === 'contain' ||
+          panel.rasterFit === 'cover' ||
+          panel.rasterFit === 'stretch'
+            ? panel.rasterFit
+            : undefined,
         layers: layersByPanel.get(panel.id) ?? [],
       })),
     })),
@@ -1094,6 +1100,7 @@ export function saveMangaDocument(
             panelSplit: panel.split ? JSON.stringify(panel.split) : null,
             rasterWidth: panel.rasterWidth ?? null,
             rasterHeight: panel.rasterHeight ?? null,
+            rasterFit: panel.rasterFit ?? null,
             createdAt: timestamp,
             updatedAt: timestamp,
           })

@@ -17,6 +17,9 @@ export type MangaBlendMode = (typeof MANGA_BLEND_MODES)[number]
 export const MANGA_WRITING_MODES = ['horizontal', 'vertical'] as const
 export type MangaWritingMode = (typeof MANGA_WRITING_MODES)[number]
 
+export const MANGA_RASTER_FITS = ['contain', 'cover', 'stretch'] as const
+export type MangaRasterFit = (typeof MANGA_RASTER_FITS)[number]
+
 export const MANGA_BUBBLE_STYLES = [
   'rounded',
   'rectangle',
@@ -186,6 +189,8 @@ export interface MangaPanel {
   /** Paint/model raster size in pixels; defaults to the panel layout box size. */
   rasterWidth?: number | undefined
   rasterHeight?: number | undefined
+  /** How a mismatched raster aspect is fitted into the panel box; defaults to contain. */
+  rasterFit?: MangaRasterFit | undefined
   /** Shared knife-split metadata; both halves have the same `id`. */
   split?: MangaPanelSplit | undefined
   /** Panel-internal layers above the base image; absent in v1 documents. */
@@ -421,6 +426,62 @@ export function panelRasterSize(panel: Pick<MangaPanel, 'width' | 'height' | 'ra
   }
 }
 
+export interface RasterFitRect {
+  x: number
+  y: number
+  width: number
+  height: number
+  sourceX: number
+  sourceY: number
+  sourceWidth: number
+  sourceHeight: number
+}
+
+/** Map a raster source into a container using the panel's fit policy. */
+export function rasterFitRect(
+  containerWidth: number,
+  containerHeight: number,
+  sourceWidth: number,
+  sourceHeight: number,
+  fit: MangaRasterFit,
+): RasterFitRect {
+  const cw = Math.max(1, containerWidth)
+  const ch = Math.max(1, containerHeight)
+  const sw = Math.max(1, sourceWidth)
+  const sh = Math.max(1, sourceHeight)
+  if (fit === 'stretch') {
+    return { x: 0, y: 0, width: cw, height: ch, sourceX: 0, sourceY: 0, sourceWidth: sw, sourceHeight: sh }
+  }
+  if (fit === 'cover') {
+    const scale = Math.max(cw / sw, ch / sh)
+    const visibleWidth = cw / scale
+    const visibleHeight = ch / scale
+    return {
+      x: 0,
+      y: 0,
+      width: cw,
+      height: ch,
+      sourceX: (sw - visibleWidth) / 2,
+      sourceY: (sh - visibleHeight) / 2,
+      sourceWidth: visibleWidth,
+      sourceHeight: visibleHeight,
+    }
+  }
+  const scale = Math.min(cw / sw, ch / sh)
+  const width = sw * scale
+  const height = sh * scale
+  return {
+    x: (cw - width) / 2,
+    y: (ch - height) / 2,
+    width,
+    height,
+    sourceX: 0,
+    sourceY: 0,
+    sourceWidth: sw,
+    sourceHeight: sh,
+  }
+}
+
 /** Scale panel-local points from one bounding box to another. */
 export function scalePanelPoints(
   points: MangaPanelPoint[],
@@ -493,6 +554,14 @@ function layerKind(value: unknown, field: string): MangaLayerKind {
     return value
   }
   throw new Malformed(`${field} is not a layer kind`)
+}
+
+function parseRasterFit(value: unknown, field: string): MangaRasterFit {
+  if (value === undefined || value === null) return 'contain'
+  if (typeof value === 'string' && (MANGA_RASTER_FITS as readonly string[]).includes(value)) {
+    return value as MangaRasterFit
+  }
+  throw new Malformed(`${field} is not a raster fit`)
 }
 
 function parseRasterSize(value: unknown, fallback: number, field: string): number {
@@ -777,6 +846,10 @@ export function parseMangaDocument(value: unknown): MangaRead {
               panel.rasterHeight,
               panelHeight,
               `pages[${pageIndex}].panels[${panelIndex}].rasterHeight`,
+            ),
+            rasterFit: parseRasterFit(
+              panel.rasterFit,
+              `pages[${pageIndex}].panels[${panelIndex}].rasterFit`,
             ),
             split: parseSplit(
               panel.split,

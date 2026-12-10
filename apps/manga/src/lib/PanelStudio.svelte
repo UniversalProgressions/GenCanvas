@@ -21,7 +21,9 @@
         effectiveLayerOpacity,
         layerVisible,
         panelRasterSize,
+        rasterFitRect,
         type MangaPanel,
+        type MangaRasterFit,
         type MangaPanelLayer,
         type MangaLayerKind,
     } from '@gencanvas/shared'
@@ -55,7 +57,7 @@
         pageHeight?: number | undefined
         onapply: (
             layers: MangaPanelLayer[],
-            raster: { width: number; height: number },
+            raster: { width: number; height: number; fit: MangaRasterFit },
         ) => Promise<void>
         onclose: () => void
     } = $props()
@@ -66,8 +68,10 @@
     const initialRaster = panelRasterSize(panel)
     let rasterWidth = $state(initialRaster.width)
     let rasterHeight = $state(initialRaster.height)
+    let rasterFit = $state<MangaRasterFit>(panel.rasterFit ?? 'contain')
     let rasterDraftWidth = $state(initialRaster.width)
     let rasterDraftHeight = $state(initialRaster.height)
+    let rasterDraftFit = $state<MangaRasterFit>(panel.rasterFit ?? 'contain')
     let activeLayerId = $state<string>()
     let dirty = $state(false)
     let busy = $state(false)
@@ -264,6 +268,17 @@
     const canPaint = $derived(
         activeLayer !== undefined && (activeLayer.kind === 'paint' || activeLayer.kind === 'model'),
     )
+    const aspectMismatch = $derived(
+        Math.abs(rasterWidth / Math.max(1, rasterHeight) - panel.width / Math.max(1, panel.height)) >
+            0.01,
+    )
+    const fitLabel = $derived(
+        rasterFit === 'contain'
+            ? '完整显示，留透明边'
+            : rasterFit === 'cover'
+              ? '填满分格，裁掉边缘'
+              : '拉伸到分格',
+    )
 
     function updateBubblePreview(points: { x: number; y: number }[]): void {
         if (!fabric) return
@@ -427,17 +442,40 @@
             context.save()
             if (eraser) context.globalCompositeOperation = 'destination-out'
             if (brush && brush.strokePoints().length > 0) {
-                const scaleX = canvas.width / Math.max(1, panel.width)
-                const scaleY = canvas.height / Math.max(1, panel.height)
+                const fit = rasterFitRect(
+                    layer.width,
+                    layer.height,
+                    canvas.width,
+                    canvas.height,
+                    rasterFit,
+                )
+                const points = brush.strokePoints().flatMap((point, index) => {
+                    const x = point.x - layer.x
+                    const y = point.y - layer.y
+                    if (
+                        x < fit.x ||
+                        y < fit.y ||
+                        x > fit.x + fit.width ||
+                        y > fit.y + fit.height
+                    ) {
+                        return []
+                    }
+                    return [
+                        {
+                            x: fit.sourceX + ((x - fit.x) / fit.width) * fit.sourceWidth,
+                            y: fit.sourceY + ((y - fit.y) / fit.height) * fit.sourceHeight,
+                            pressure: brush.pressures[index],
+                        },
+                    ]
+                })
+                const pressures = points.map((point) => point.pressure ?? 1)
+                const scale = fit.sourceWidth / fit.width
                 drawBrushStroke(
                     context,
-                    brush.strokePoints().map((point) => ({
-                        x: point.x * scaleX,
-                        y: point.y * scaleY,
-                    })),
-                    brush.pressures,
+                    points.map((point) => ({ x: point.x, y: point.y })),
+                    pressures,
                     {
-                        size: (brush.width || brushSize) * Math.min(scaleX, scaleY),
+                        size: (brush.width || brushSize) * scale,
                         color: brush.color || brushColor,
                         opacity: brushOpacity,
                         hardness: brushHardness,
@@ -1062,12 +1100,25 @@
         if (layer.kind === 'group') return undefined
         if (layer.kind === 'paint' || layer.kind === 'model') {
             const canvas = await maskedCanvas(await paintCanvasFor(layer), layer.maskHash, layer.maskFeather ?? 0)
+            const fit = rasterFitRect(
+                layer.width,
+                layer.height,
+                canvas.width,
+                canvas.height,
+                rasterFit,
+            )
             const image = new FabricImage(canvas, {
                 ...activeLayerStyle(layer),
                 originX: 'left',
                 originY: 'top',
-                scaleX: layer.width / canvas.width,
-                scaleY: layer.height / canvas.height,
+                left: layer.x + fit.x,
+                top: layer.y + fit.y,
+                width: fit.sourceWidth,
+                height: fit.sourceHeight,
+                cropX: fit.sourceX,
+                cropY: fit.sourceY,
+                scaleX: fit.width / fit.sourceWidth,
+                scaleY: fit.height / fit.sourceHeight,
                 selectable: false,
                 evented: false,
                 hasControls: false,
@@ -1391,8 +1442,10 @@
             error = '绘图/模型分辨率必须在 16 到 16384 px 之间。'
             return
         }
-        if (width === rasterWidth && height === rasterHeight) return
-        for (const [layerId, source] of paintCanvases) {
+        if (width === rasterWidth && height === rasterHeight && rasterDraftFit === rasterFit) return
+        const sizeChanged = width !== rasterWidth || height !== rasterHeight
+        rasterFit = rasterDraftFit
+        for (const [layerId, source] of sizeChanged ? paintCanvases : []) {
             const canvas = document.createElement('canvas')
             canvas.width = width
             canvas.height = height
@@ -1401,10 +1454,17 @@
             const image = paintImages.get(layerId)
             const layer = layers.find((entry) => entry.id === layerId)
             if (image && layer) {
+                const fit = rasterFitRect(layer.width, layer.height, width, height, rasterFit)
                 image.setElement(canvas)
                 image.set({
-                    scaleX: layer.width / width,
-                    scaleY: layer.height / height,
+                    left: layer.x + fit.x,
+                    top: layer.y + fit.y,
+                    width: fit.sourceWidth,
+                    height: fit.sourceHeight,
+                    cropX: fit.sourceX,
+                    cropY: fit.sourceY,
+                    scaleX: fit.width / fit.sourceWidth,
+                    scaleY: fit.height / fit.sourceHeight,
                 })
                 image.dirty = true
             }
@@ -1798,6 +1858,7 @@
                 layerCanvas: (layer) => paintCanvases.get(layer.id),
                 scaleX: rasterWidth / Math.max(1, panel.width),
                 scaleY: rasterHeight / Math.max(1, panel.height),
+                rasterFit,
             },
         )
         return dataUrlBase64(canvas.toDataURL('image/png'))
@@ -1960,7 +2021,11 @@
                     updated.push(await exportPaintLayer(layer))
                 }
             }
-            await onapply(updated, { width: rasterWidth, height: rasterHeight })
+            await onapply(updated, {
+                width: rasterWidth,
+                height: rasterHeight,
+                fit: rasterFit,
+            })
             layers = updated
             dirtyPaint.clear()
             strokeUndo = []
@@ -2022,7 +2087,7 @@
                     class="ml-2 text-[11px] font-normal text-white/50"
                     title="页面尺寸 / 分格布局尺寸 / 绘图与模型栅格尺寸"
                 >
-                    页面 {pageWidth ?? '?'} × {pageHeight ?? '?'} · 分格 {Math.round(panel.width)} × {Math.round(panel.height)} · 绘图 {rasterWidth} × {rasterHeight} px
+                    页面 {pageWidth ?? '?'} × {pageHeight ?? '?'} · 分格 {Math.round(panel.width)} × {Math.round(panel.height)} · 绘图 {rasterWidth} × {rasterHeight} px · {rasterFit}
                 </span>
             </div>
             <button class="toolbar" onclick={undoHistory} disabled={historyIndex <= 0}>↶</button>
@@ -2229,12 +2294,34 @@
                         bind:value={rasterDraftHeight}
                     />
                     <span>px</span>
+                </div>
+                <div class="flex flex-wrap items-center gap-1 border-b border-white/10 px-2 py-1.5 text-[9px] text-white/35">
+                    <select
+                        class="min-w-0 flex-1 rounded border border-white/10 bg-white/5 px-1 py-0.5 text-[9px] text-white/80"
+                        aria-label="绘图比例适配"
+                        bind:value={rasterDraftFit}
+                    >
+                        <option value="contain">contain · 完整显示</option>
+                        <option value="cover">cover · 填满裁切</option>
+                        <option value="stretch">stretch · 拉伸</option>
+                    </select>
                     <button
                         class="mini"
                         aria-label="设置绘图分辨率"
                         onclick={() => void applyRasterSize()}
                     >设置</button>
                 </div>
+                <div class="border-b border-white/10 px-2 py-1 text-[9px] text-white/35">
+                    源/布局 {rasterWidth} / {Math.round(panel.width)} px
+                    {#if rasterWidth < panel.width * 0.75}
+                        · <span class="text-amber-200/80">低于布局，导出会放大变软</span>
+                    {/if}
+                </div>
+                {#if aspectMismatch && rasterDraftFit === 'contain'}
+                    <div class="border-b border-white/10 px-2 py-1 text-[9px] text-amber-200/70">
+                        绘图与分格比例不同，默认完整显示并留透明边；导出时会被放入分格框。
+                    </div>
+                {/if}
                 <div class="flex items-center gap-1 border-b border-white/10 p-2">
                     <span class="mr-auto text-[11px] uppercase tracking-wider text-white/50">图层</span>
                     <button class="mini" onclick={() => addLayer('paint')}>+ 绘</button>

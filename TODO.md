@@ -260,6 +260,8 @@ Implemented:
 - Paint/model canvases use the raster size; layer coordinates stay in panel layout units and are
   mapped by image scale. Brush points, undo ImageData and model source/mask use the same mapping.
 - Model paint sends raster dimensions and fits the returned layer back into the panel.
+- `rasterFit` defaults to `contain`; `cover` and explicit `stretch` are available. Studio warns about
+  aspect mismatch and below-layout raster density.
 - Page preview/export scales paint assets back into the panel box and clips at the page boundary.
   Stored panels may extend outside the page; the page canvas viewport remains page-sized.
 - Tests: UI raster `640×480` on a `600×500` panel, paint asset dimensions, server round-trip,

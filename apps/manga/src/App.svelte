@@ -1237,7 +1237,7 @@
 
     async function applyStudio(
         layers: MangaPanelLayer[],
-        raster: { width: number; height: number },
+        raster: { width: number; height: number; fit: 'contain' | 'cover' | 'stretch' },
     ): Promise<void> {
         if (saveInFlight) await saveInFlight
         if (!current || !manga || !studioPanelId) return
@@ -1256,6 +1256,7 @@
                                         layers,
                                         rasterWidth: raster.width,
                                         rasterHeight: raster.height,
+                                        rasterFit: raster.fit,
                                     }
                                   : panel,
                           ),

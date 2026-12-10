@@ -1,13 +1,17 @@
 import {
     panelHasCustomOutline,
     panelOutline,
+    rasterFitRect,
     type MangaPage,
     type MangaPanel,
     type MangaPanelLayer,
+    type MangaRasterFit,
 } from '@gencanvas/shared'
 import { fitFontSize, fitVerticalFontSize, wrapTextLines } from './text-layout'
 import { layoutVerticalText } from './vertical-text'
 import { ensurePanelFonts, fontFamilyForLayer } from './fonts'
+
+export { rasterFitRect } from '@gencanvas/shared'
 
 export interface RenderPanelOptions {
     assetUrl: (hash: string) => string
@@ -18,6 +22,8 @@ export interface RenderPanelOptions {
     /** Optional non-uniform raster scale; `scale` remains the fallback. */
     scaleX?: number
     scaleY?: number
+    /** How a paint/model raster is fitted into its panel box. */
+    rasterFit?: MangaRasterFit | undefined
 }
 
 export function loadImage(src: string): Promise<HTMLImageElement | undefined> {
@@ -112,6 +118,19 @@ async function drawMaskedTextLayer(
     context.drawImage(canvas, x, y)
 }
 
+function sourceSize(source: CanvasImageSource): { width: number; height: number } {
+    if (source instanceof HTMLImageElement) {
+        return { width: source.naturalWidth || source.width, height: source.naturalHeight || source.height }
+    }
+    if (source instanceof HTMLCanvasElement) {
+        return { width: source.width, height: source.height }
+    }
+    if (source instanceof HTMLVideoElement) {
+        return { width: source.videoWidth, height: source.videoHeight }
+    }
+    return { width: 1, height: 1 }
+}
+
 async function loadLayerImage(
     layer: MangaPanelLayer,
     options: RenderPanelOptions,
@@ -141,9 +160,10 @@ async function loadLayerImage(
     if (!layer.maskHash) return image
     const mask = await loadImage(options.assetUrl(layer.maskHash))
     if (!mask) return image
+    const size = sourceSize(image)
     const canvas = document.createElement('canvas')
-    canvas.width = Math.max(1, Math.round(layer.width))
-    canvas.height = Math.max(1, Math.round(layer.height))
+    canvas.width = Math.max(1, Math.round(size.width))
+    canvas.height = Math.max(1, Math.round(size.height))
     const context = canvas.getContext('2d')
     if (!context) return image
     context.drawImage(image, 0, 0, canvas.width, canvas.height)
@@ -470,10 +490,31 @@ async function drawLayerLocal(
     context.save()
     context.globalAlpha = layer.opacity
     context.globalCompositeOperation = layer.blendMode ?? 'source-over'
-    if ((layer.kind === 'paint' || layer.kind === 'model') && layer.assetHash) {
+    if (
+        (layer.kind === 'paint' || layer.kind === 'model') &&
+        (layer.assetHash || options.layerCanvas?.(layer))
+    ) {
         const image = await loadLayerImage(layer, options)
         if (image) {
-            context.drawImage(image, layer.x, layer.y, layer.width, layer.height)
+            const size = sourceSize(image)
+            const fit = rasterFitRect(
+                layer.width,
+                layer.height,
+                size.width,
+                size.height,
+                options.rasterFit ?? 'contain',
+            )
+            context.drawImage(
+                image,
+                fit.sourceX,
+                fit.sourceY,
+                fit.sourceWidth,
+                fit.sourceHeight,
+                layer.x + fit.x,
+                layer.y + fit.y,
+                fit.width,
+                fit.height,
+            )
         }
     } else if (layer.kind === 'text' || layer.kind === 'bubble') {
         if (layer.maskHash) {
@@ -584,7 +625,10 @@ export async function renderPanelToCanvas(
             context.restore()
         }
     }
-    await drawLayerTree(context, panel.layers ?? [], null, options)
+    await drawLayerTree(context, panel.layers ?? [], null, {
+        ...options,
+        rasterFit: panel.rasterFit ?? options.rasterFit,
+    })
     if (clipped) context.restore()
     return canvas
 }

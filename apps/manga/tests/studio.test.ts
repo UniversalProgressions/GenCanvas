@@ -2436,6 +2436,7 @@ test('Studio raster resolution is independent from the panel box', async () => {
     expect(panel.height).toBe(500)
     expect(panel.rasterWidth).toBe(640)
     expect(panel.rasterHeight).toBe(480)
+    expect(panel.rasterFit).toBe('contain')
     const paint = panel.layers.find((layer) => layer.kind === 'paint')
     expect(paint?.assetHash).toBeTruthy()
     const assetSize = await page.evaluate(async (hash) => {
@@ -2449,3 +2450,24 @@ test('Studio raster resolution is independent from the panel box', async () => {
     }, paint!.assetHash!)
     expect(assetSize).toEqual([640, 480])
 }, 60_000)
+
+
+test('raster fit contain preserves aspect and centers the raster', async () => {
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
+    const result = await page.evaluate(async () => {
+        const { rasterFitRect } = await import('/src/lib/render-panel.ts')
+        return {
+            contain: rasterFitRect(600, 500, 640, 480, 'contain'),
+            cover: rasterFitRect(600, 500, 640, 480, 'cover'),
+            stretch: rasterFitRect(600, 500, 640, 480, 'stretch'),
+        }
+    })
+    expect(result.contain.width).toBeCloseTo(600, 5)
+    expect(result.contain.height).toBeCloseTo(450, 5)
+    expect(result.contain.y).toBeCloseTo(25, 5)
+    expect(result.cover.width).toBe(600)
+    expect(result.cover.height).toBe(500)
+    expect(result.cover.sourceHeight).toBeCloseTo(480, 5)
+    expect(result.stretch.width).toBe(600)
+    expect(result.stretch.height).toBe(500)
+}, 30_000)

@@ -211,6 +211,8 @@ export const mangaPanels = sqliteTable(
     /** Optional paint/model raster dimensions; null means use the panel layout box. */
     rasterWidth: integer('raster_width'),
     rasterHeight: integer('raster_height'),
+    /** How mismatched raster aspect is fitted; null means contain. */
+    rasterFit: text('raster_fit'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().$defaultFn(now),
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().$defaultFn(now),
   },
