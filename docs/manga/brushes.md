@@ -38,10 +38,11 @@ canvas pixels.
 The live drag preview is still Fabric's uniform path; the pressure/texture result appears as soon as
 the pointer is released. That preview limitation is deliberate in this slice.
 
-The eraser has the same Fabric path preview, but uses the Studio canvas background colour for that
-preview while committing a real `destination-out` erase. On a white paint canvas it therefore looks
-like immediate erasing; on a base image or non-uniform background the preview can still show the
-background-colour stroke until release.
+The eraser bypasses Fabric's `path:created` preview. With the eraser active, Studio handles
+`mouse:down/move/up` itself, applies incremental `destination-out` stamps to the active paint/model
+canvas and updates the Fabric image on every pointer move. The actual pixels are erased live; lower
+layers show through immediately. The `before` ImageData is captured on down and the `after` image is
+committed to the stroke undo stack on up.
 
 ## Remaining brush work
 

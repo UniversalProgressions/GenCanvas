@@ -354,11 +354,6 @@
         }
     }
 
-    function eraserPreviewColor(): string {
-        const background = fabric?.backgroundColor
-        return typeof background === 'string' ? background : '#ffffff'
-    }
-
     function createFreeDrawingBrush(color: string): StabilizedBrush {
         const brush = new StabilizedBrush(fabric!)
         brush.width = brushSize
@@ -367,6 +362,143 @@
         brush.texture = brushTexture
         brush.pressureEnabled = brushPressure
         return brush
+    }
+
+    interface LiveErase {
+        layerId: string
+        layer: MangaPanelLayer
+        canvas: HTMLCanvasElement
+        image: FabricImage
+        before: ImageData
+        lastPanel: { x: number; y: number }
+        lastRaster: { x: number; y: number } | undefined
+        lastPressure: number
+        touched: boolean
+    }
+    let liveErase: LiveErase | undefined
+
+    function pointerPressure(event: Event): number {
+        const pointer = event as PointerEvent
+        if (pointer.pointerType !== 'pen' || !(pointer.pressure > 0)) return 1
+        return pointer.pressure
+    }
+
+    function panelToRaster(
+        layer: MangaPanelLayer,
+        canvas: HTMLCanvasElement,
+        point: { x: number; y: number },
+    ): { x: number; y: number; scale: number } | undefined {
+        const fit = rasterFitRect(layer.width, layer.height, canvas.width, canvas.height, rasterFit)
+        const x = point.x - layer.x
+        const y = point.y - layer.y
+        if (x < fit.x || y < fit.y || x > fit.x + fit.width || y > fit.y + fit.height) {
+            return undefined
+        }
+        return {
+            x: fit.sourceX + ((x - fit.x) / fit.width) * fit.sourceWidth,
+            y: fit.sourceY + ((y - fit.y) / fit.height) * fit.sourceHeight,
+            scale: Math.min(fit.sourceWidth / fit.width, fit.sourceHeight / fit.height),
+        }
+    }
+
+    function stampEraser(live: LiveErase, point: { x: number; y: number; scale: number }, pressure: number): void {
+        const context = live.canvas.getContext('2d')
+        if (!context) return
+        context.save()
+        context.globalCompositeOperation = 'destination-out'
+        if (live.lastRaster) {
+            drawBrushStroke(
+                context,
+                [live.lastRaster, { x: point.x, y: point.y }],
+                [live.lastPressure, pressure],
+                {
+                    size: brushSize * point.scale,
+                    color: '#000000',
+                    opacity: brushOpacity,
+                    hardness: brushHardness,
+                    texture: brushTexture,
+                    pressure: brushPressure,
+                },
+            )
+        } else {
+            drawBrushStroke(
+                context,
+                [{ x: point.x, y: point.y }],
+                [pressure],
+                {
+                    size: brushSize * point.scale,
+                    color: '#000000',
+                    opacity: brushOpacity,
+                    hardness: brushHardness,
+                    texture: brushTexture,
+                    pressure: brushPressure,
+                },
+            )
+        }
+        context.restore()
+        live.lastRaster = { x: point.x, y: point.y }
+        live.lastPressure = pressure
+        live.touched = true
+        live.image.setElement(live.canvas)
+        live.image.dirty = true
+        fabric?.requestRenderAll()
+    }
+
+    function startLiveErase(event: Event): void {
+        if (!fabric || !activeLayer || (activeLayer.kind !== 'paint' && activeLayer.kind !== 'model')) return
+        const layer = activeLayer
+        const canvas = paintCanvases.get(layer.id)
+        const image = paintImages.get(layer.id)
+        if (!canvas || !image) return
+        const context = canvas.getContext('2d')
+        if (!context) return
+        const scene = fabric.getScenePoint(event as never)
+        const point = { x: scene.x, y: scene.y }
+        liveErase = {
+            layerId: layer.id,
+            layer,
+            canvas,
+            image,
+            before: context.getImageData(0, 0, canvas.width, canvas.height),
+            lastPanel: point,
+            lastRaster: undefined,
+            lastPressure: pointerPressure(event),
+            touched: false,
+        }
+        const raster = panelToRaster(layer, canvas, point)
+        if (raster) stampEraser(liveErase, raster, liveErase.lastPressure)
+    }
+
+    function moveLiveErase(event: Event): void {
+        if (!liveErase || !fabric) return
+        const scene = fabric.getScenePoint(event as never)
+        const raw = { x: scene.x, y: scene.y }
+        const smoothed = stabilizePoint(liveErase.lastPanel, raw, brushStabilizer)
+        if (Math.hypot(smoothed.x - liveErase.lastPanel.x, smoothed.y - liveErase.lastPanel.y) < 0.1) {
+            return
+        }
+        liveErase.lastPanel = smoothed
+        const raster = panelToRaster(liveErase.layer, liveErase.canvas, smoothed)
+        if (raster) stampEraser(liveErase, raster, pointerPressure(event))
+    }
+
+    function finishLiveErase(): void {
+        const live = liveErase
+        liveErase = undefined
+        if (!live || !live.touched) return
+        const context = live.canvas.getContext('2d')
+        if (!context) return
+        const after = context.getImageData(0, 0, live.canvas.width, live.canvas.height)
+        strokeUndo.push({
+            kind: 'paint',
+            layerId: live.layerId,
+            before: live.before,
+            after,
+        })
+        strokeRedo = []
+        dirtyPaint.add(live.layerId)
+        dirty = true
+        scheduleStudioDraft()
     }
 
     onMount(() => {
@@ -380,6 +512,10 @@
             selection: true,
         })
         instance.on('mouse:down', (event) => {
+            if (eraser) {
+                startLiveErase(event.e)
+                return
+            }
             if (!freehandBubbleMode || !fabric) return
             const pointer = fabric.getScenePoint(event.e)
             bubbleDraftPoints = [{ x: pointer.x, y: pointer.y }]
@@ -388,12 +524,20 @@
             event.e.preventDefault?.()
         })
         instance.on('mouse:move', (event) => {
+            if (eraser) {
+                moveLiveErase(event.e)
+                return
+            }
             if (!freehandBubbleMode || !drawingBubble || !fabric) return
             const pointer = fabric.getScenePoint(event.e)
             bubbleDraftPoints = [...bubbleDraftPoints, { x: pointer.x, y: pointer.y }]
             updateBubblePreview(bubbleDraftPoints)
         })
         instance.on('mouse:up', () => {
+            if (eraser) {
+                finishLiveErase()
+                return
+            }
             if (!freehandBubbleMode || !drawingBubble) return
             drawingBubble = false
             const layer = activeLayer
@@ -1293,6 +1437,7 @@
         maskMode = false
         fabric.isDrawingMode = false
         fabric.selection = !groupPreview
+        fabric.skipTargetFind = groupPreview
         fabric.discardActiveObject()
         if (groupPreview) {
             await refreshPreview()
@@ -1844,6 +1989,8 @@
         maskMode = !maskMode
         brushOn = false
         eraser = false
+        fabric.selection = true
+        fabric.skipTargetFind = false
         fabric.isDrawingMode = maskMode || (brushOn && canPaint)
         if (maskMode) {
             fabric.freeDrawingBrush = createFreeDrawingBrush('#ff3b30')
@@ -2008,6 +2155,8 @@
             eraser = false
         }
         fabric.isDrawingMode = brushOn && canPaint
+        fabric.selection = !eraser
+        fabric.skipTargetFind = eraser
         if (brushOn && canPaint) {
             fabric.freeDrawingBrush = createFreeDrawingBrush(brushColor)
         }
@@ -2018,17 +2167,19 @@
         eraser = !eraser
         brushOn = false
         maskMode = false
-        fabric.isDrawingMode = eraser
+        fabric.isDrawingMode = false
+        fabric.selection = !eraser
+        fabric.skipTargetFind = eraser
         if (eraser) {
-            // Preview with the canvas colour; the committed stroke still uses destination-out.
-            fabric.freeDrawingBrush = createFreeDrawingBrush(eraserPreviewColor())
+            fabric.discardActiveObject()
+            liveErase = undefined
         }
     }
 
     function updateBrush(): void {
         if (!fabric?.freeDrawingBrush) return
         fabric.freeDrawingBrush.width = brushSize
-        fabric.freeDrawingBrush.color = eraser ? eraserPreviewColor() : brushColor
+        fabric.freeDrawingBrush.color = brushColor
         if (fabric.freeDrawingBrush instanceof StabilizedBrush) {
             fabric.freeDrawingBrush.stabilizer = brushStabilizer
             fabric.freeDrawingBrush.texture = brushTexture

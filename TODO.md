@@ -206,6 +206,8 @@ asset-URL/direct-heavy-fetch are follow-ups. These are cleanup items, not blocke
       see `docs/manga/brushes.md`.
 - [x] M3 pressure + texture brush (2026-12-07): pen pressure modulates stamp radius/opacity; solid,
       grain and spray textures; stamped rasterization at release; see `docs/manga/brushes.md`.
+- [x] Live raster eraser (2026-12-10): the active paint/model canvas is stamped with live
+      `destination-out` strokes on pointer move; no Fabric path preview/white workaround.
 - [x] Project deletion (2026-12-07): the Manga header snapshots and soft-deletes the current
       project, then returns to the project list.
 - [x] M3 effects first slice (2026-12-06): parameterized screentone and speed-line paint layers
