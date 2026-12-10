@@ -227,6 +227,12 @@
     let layerListEl = $state<HTMLDivElement>()
     let groupPreview = $state(false)
     let previewUrl = $state<string>()
+    let viewZoom = $state(1)
+    let viewPanX = $state(0)
+    let viewPanY = $state(0)
+    let panMode = $state(false)
+    let viewPanning = false
+    let viewPanStart = { x: 0, y: 0 }
     let draftAvailable = $state<StudioDraft>()
     let freehandBubbleMode = $state(false)
     let drawingBubble = false
@@ -1509,6 +1515,64 @@
         if (layer.kind === 'text' || layer.kind === 'bubble') void renderLayers()
     }
 
+    function clampViewZoom(value: number): number {
+        return Math.max(0.25, Math.min(4, value))
+    }
+
+    function zoomView(factor: number): void {
+        viewZoom = clampViewZoom(viewZoom * factor)
+    }
+
+    function resetView(): void {
+        viewZoom = 1
+        viewPanX = 0
+        viewPanY = 0
+    }
+
+    function onViewWheel(event: WheelEvent): void {
+        event.preventDefault()
+        zoomView(event.deltaY < 0 ? 1.1 : 0.9)
+    }
+
+    function startViewPan(event: PointerEvent): void {
+        if (!panMode && event.button !== 1) return
+        event.preventDefault()
+        event.stopPropagation()
+        viewPanning = true
+        viewPanStart = { x: event.clientX, y: event.clientY }
+        ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
+    }
+
+    function moveViewPan(event: PointerEvent): void {
+        if (!viewPanning) return
+        event.preventDefault()
+        event.stopPropagation()
+        viewPanX += event.clientX - viewPanStart.x
+        viewPanY += event.clientY - viewPanStart.y
+        viewPanStart = { x: event.clientX, y: event.clientY }
+    }
+
+    function endViewPan(event: PointerEvent): void {
+        if (!viewPanning) return
+        viewPanning = false
+        ;(event.currentTarget as HTMLElement).releasePointerCapture?.(event.pointerId)
+    }
+
+    function togglePanMode(): void {
+        if (!fabric) return
+        panMode = !panMode
+        if (panMode) {
+            brushOn = false
+            eraser = false
+            maskMode = false
+            liveErase = undefined
+        }
+        fabric.isDrawingMode = false
+        fabric.selection = !panMode && !groupPreview
+        fabric.skipTargetFind = panMode || groupPreview
+        if (panMode) fabric.discardActiveObject()
+    }
+
     async function toggleGroupPreview(): Promise<void> {
         if (!fabric) return
         groupPreview = !groupPreview
@@ -2069,6 +2133,7 @@
         maskMode = !maskMode
         brushOn = false
         eraser = false
+        panMode = false
         fabric.selection = true
         fabric.skipTargetFind = false
         fabric.isDrawingMode = maskMode || (brushOn && canPaint)
@@ -2231,6 +2296,7 @@
     function toggleBrush(): void {
         if (!fabric) return
         brushOn = !brushOn
+        panMode = false
         if (brushOn) {
             maskMode = false
             eraser = false
@@ -2248,6 +2314,7 @@
         eraser = !eraser
         brushOn = false
         maskMode = false
+        panMode = false
         fabric.isDrawingMode = false
         fabric.selection = !eraser
         fabric.skipTargetFind = eraser
@@ -2396,6 +2463,16 @@
                 aria-pressed={showPanelOutline}
                 onclick={togglePanelOutline}
             >分格轮廓</button>
+            <button class="toolbar" aria-label="缩小视图" onclick={() => zoomView(0.9)}>−</button>
+            <span class="w-10 text-center text-[10px] text-white/50">{Math.round(viewZoom * 100)}%</span>
+            <button class="toolbar" aria-label="放大视图" onclick={() => zoomView(1.1)}>+</button>
+            <button class="toolbar" aria-label="适应视图" onclick={resetView}>适应</button>
+            <button
+                class={`toolbar ${panMode ? 'primary' : ''}`}
+                aria-label="平移视图"
+                aria-pressed={panMode}
+                onclick={togglePanMode}
+            >✋</button>
             <button class="toolbar" onclick={undoHistory} disabled={historyIndex <= 0}>↶</button>
             <button class="toolbar" onclick={redoHistory} disabled={historyIndex >= history.length - 1}>↷</button>
             <button
@@ -2565,17 +2642,29 @@
                     ;(event.currentTarget as HTMLInputElement).value = ''
                 }}
             />
-            <div class="relative flex min-w-0 flex-1 items-center justify-center overflow-auto bg-[#0f0f13] p-5">
-                <div class={`studio-canvas-stage ${groupPreview ? 'hidden' : ''}`}>
-                    <canvas bind:this={canvasEl} class="studio-canvas-element rounded-sm shadow-2xl"></canvas>
+            <div
+                class="studio-viewport relative flex min-w-0 flex-1 items-center justify-center overflow-hidden bg-[#0f0f13] p-5"
+                onwheel={onViewWheel}
+                onpointerdown={startViewPan}
+                onpointermove={moveViewPan}
+                onpointerup={endViewPan}
+                onpointercancel={endViewPan}
+            >
+                <div
+                    class="studio-view-transform"
+                    style={`transform: translate(${viewPanX}px, ${viewPanY}px) scale(${viewZoom});`}
+                >
+                    <div class={`studio-canvas-stage ${groupPreview ? 'hidden' : ''}`}>
+                        <canvas bind:this={canvasEl} class="studio-canvas-element rounded-sm shadow-2xl"></canvas>
+                    </div>
+                    {#if groupPreview && previewUrl}
+                        <img
+                            class="max-h-[70vh] max-w-full rounded-sm bg-white shadow-2xl"
+                            src={previewUrl}
+                            alt="组混合预览"
+                        />
+                    {/if}
                 </div>
-                {#if groupPreview && previewUrl}
-                    <img
-                        class="max-h-[70vh] max-w-full rounded-sm bg-white shadow-2xl"
-                        src={previewUrl}
-                        alt="组混合预览"
-                    />
-                {/if}
             </div>
 
             <aside class="flex w-64 shrink-0 flex-col border-l border-white/10">
@@ -3454,6 +3543,15 @@
 {/if}
 
 <style>
+.studio-viewport {
+    touch-action: none;
+}
+.studio-view-transform {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transform-origin: center center;
+}
 :global(.studio-canvas-stage .canvas-container) {
     width: auto !important;
     height: auto !important;

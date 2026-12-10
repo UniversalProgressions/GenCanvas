@@ -248,6 +248,12 @@ is not clamped when it extends outside the page. The Studio warns when the raste
 layout width and shows the source/layout ratio; aspect mismatch is annotated next to the fit
 control.
 
+Studio's viewport is independent of the document: it has zoom in/out/reset, mouse-wheel zoom and a
+hand tool (plus middle-button drag) for panning. The view transform is CSS-only on the studio view
+wrapper; it changes neither panel geometry nor outline points. The canvas starts centered on both
+axes at fit size, and **适应** returns to that state. Because Fabric derives pointer coordinates
+from the transformed upper-canvas bounds, painting/erasing/selection continue to map correctly.
+
 Studio also has a **分格轮廓** toggle that draws the panel outline (including a custom polygon) as a
 dashed amber overlay over the layers and dims everything outside it with 42% black. The overlay is
 view-only and is never included in the model source, mask, page preview or export; group preview

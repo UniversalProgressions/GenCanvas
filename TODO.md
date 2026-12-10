@@ -210,6 +210,8 @@ asset-URL/direct-heavy-fetch are follow-ups. These are cleanup items, not blocke
       `destination-out` strokes on pointer move; no Fabric path preview/white workaround.
 - [x] Studio outline placement/preview (2026-12-10): the panel outline can be offset relative to the
       canvas, outside-crop is dimmed, and applying an offset expands the panel box.
+- [x] Studio viewport pan/zoom (2026-12-10): view-only CSS zoom/pan with wheel and hand tool, centered
+      fit start, without touching panel/outline data.
 - [x] Project deletion (2026-12-07): the Manga header snapshots and soft-deletes the current
       project, then returns to the project list.
 - [x] M3 effects first slice (2026-12-06): parameterized screentone and speed-line paint layers
