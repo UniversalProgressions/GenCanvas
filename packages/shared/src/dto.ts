@@ -46,6 +46,23 @@ export interface AtlasProjectResponse {
   annotations: AnnotationSummary[]
 }
 
+export interface ForgeModelInfo {
+  title: string
+  modelName: string
+  filename?: string
+}
+
+export interface ForgeLoraInfo {
+  name: string
+  alias?: string
+  path?: string
+}
+
+export interface PanelPaintLora {
+  name: string
+  weight: number
+}
+
 export interface PanelPaintInput {
   image: string
   mask: string
@@ -62,6 +79,8 @@ export interface PanelPaintInput {
   inpaintFullRes?: boolean | undefined
   inpaintFullResPadding?: number | undefined
   seed?: number | undefined
+  modelCheckpoint?: string | undefined
+  loras?: PanelPaintLora[] | undefined
 }
 
 export interface PanelPaintResponse {

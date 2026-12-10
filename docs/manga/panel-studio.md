@@ -258,15 +258,8 @@ Normal Studio editing keeps the real panel outline in document space, so it pans
 layers, matching the upstream model. Studio applies the panel polygon as a Fabric clip to every
 paint/model/text/bubble/reference object and the base image (panel masks are nested inside that
 clip). Generated/paint content therefore cannot appear outside the cell; a model layer can still be
-moved/scaled inside the clip with its X/Y/width/height controls. The outline itself remains visible
-and moveable with the viewport.
-
-Studio also has a **分格轮廓** toggle that draws the panel outline (including a custom polygon) as a
-dashed amber overlay over the layers and dims everything outside it with 42% black. The overlay is
-view-only and is never included in the model source, mask, page preview or export; group preview
-uses the same dimming. The inspector's **分格轮廓 · 相对画布** X/Y fields offset the outline within
-the canvas. Applying an offset expands/shifts the panel box (the same rule as vertex editing) and
-closes Studio so its canvas can be reopened at the new geometry.
+moved/scaled inside the clip with its X/Y/width/height controls. There is no separate visible
+outline/dim overlay: the clip boundary is the cell boundary.
 
 For a selected model layer, the inspector exposes `X/Y/宽/高` controls, so a generated image can be
 positioned/scaled relative to the rendered outline without turning the raster layer into an

@@ -1240,7 +1240,6 @@
     async function applyStudio(
         layers: MangaPanelLayer[],
         raster: { width: number; height: number; fit: 'contain' | 'cover' | 'stretch' },
-        outline?: MangaPanelPoint[],
     ): Promise<void> {
         if (saveInFlight) await saveInFlight
         if (!current || !manga || !studioPanelId) return
@@ -1255,9 +1254,7 @@
                           panels: page.panels.map((panel) =>
                               panel.id === studioPanelId
                                   ? {
-                                        ...(outline
-                                            ? expandPanelOutline(panel, outline)
-                                            : panel),
+                                        ...panel,
                                         layers,
                                         rasterWidth: raster.width,
                                         rasterHeight: raster.height,

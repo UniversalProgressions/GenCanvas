@@ -2473,58 +2473,6 @@ test('raster fit contain preserves aspect and centers the raster', async () => {
 }, 30_000)
 
 
-test('Studio can show and hide the panel outline overlay', async () => {
-    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
-    const project = await createMangaProject('Panel outline toggle', typographyTestDocument())
-    await openMangaProject(project.id)
-    await openStudio()
-    const studio = page.getByRole('dialog', { name: 'Panel Studio' })
-    const toggle = studio.getByRole('button', { name: '显示或隐藏分格轮廓' })
-    const upper = studio.locator('canvas.upper-canvas').first()
-    expect(await upper.evaluate((canvas) => getComputedStyle(canvas).backgroundColor)).toBe(
-        'rgba(0, 0, 0, 0)',
-    )
-    const amber = await studio.locator('canvas.lower-canvas').first().evaluate((canvas) => {
-        const context = canvas.getContext('2d')
-        if (!context) return 0
-        const data = context.getImageData(0, 0, canvas.width, canvas.height).data
-        let count = 0
-        for (let index = 0; index < data.length; index += 4) {
-            if (
-                data[index]! > 150 &&
-                data[index + 1]! > 80 &&
-                data[index + 2]! < 120 &&
-                data[index + 3]! > 0
-            ) {
-                count += 1
-            }
-        }
-        return count
-    })
-    expect(amber).toBeGreaterThan(100)
-    const inside = await studio.locator('canvas.lower-canvas').first().evaluate((canvas) => {
-        const context = canvas.getContext('2d')
-        if (!context) return []
-        return Array.from(
-            context.getImageData(
-                Math.round(canvas.width * 0.5),
-                Math.round(canvas.height * 0.5),
-                1,
-                1,
-            ).data,
-        )
-    })
-    expect(inside.slice(0, 3)).toEqual([255, 255, 255])
-    expect(await toggle.getAttribute('aria-pressed')).toBe('true')
-    await toggle.click()
-    expect(await toggle.getAttribute('aria-pressed')).toBe('false')
-    await toggle.click()
-    expect(await toggle.getAttribute('aria-pressed')).toBe('true')
-    await studio.getByRole('button', { name: '关闭' }).click()
-    await waitForStudioClosed()
-}, 30_000)
-
-
 test('group preview keeps the Studio canvas stage geometry', async () => {
     await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
     const project = await createMangaProject('Group preview geometry', typographyTestDocument())
@@ -2545,24 +2493,6 @@ test('group preview keeps the Studio canvas stage geometry', async () => {
     await studio.getByRole('button', { name: '关闭' }).click()
     await waitForStudioClosed()
 }, 30_000)
-
-test('outline offset is applied by expanding the panel box', async () => {
-    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
-    const project = await createMangaProject('Outline offset test', typographyTestDocument())
-    await openMangaProject(project.id)
-    await openStudio()
-    const studio = page.getByRole('dialog', { name: 'Panel Studio' })
-    const offsetX = studio.getByLabel('分格轮廓X偏移')
-    await offsetX.fill('40')
-    await offsetX.press('Enter')
-    await studio.getByRole('button', { name: '应用', exact: true }).click()
-    await page.waitForTimeout(300)
-    await waitForStudioClosed()
-    const saved = await projectDocument('Outline offset test')
-    const panel = saved.document.pages[0]!.panels[0]!
-    expect(panel.width).toBe(640)
-    expect(panel.points?.[0]?.x).toBe(40)
-}, 60_000)
 
 test('Studio view zoom and pan are view-only and start centered', async () => {
     await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
@@ -2596,6 +2526,19 @@ test('Studio view zoom and pan are view-only and start centered', async () => {
     await studio.getByLabel('适应视图').click()
     const saved = await projectDocument('Studio viewport test')
     expect(saved.document.pages[0]?.panels[0]?.width).toBe(600)
+    await studio.getByRole('button', { name: '关闭' }).click()
+    await waitForStudioClosed()
+}, 30_000)
+
+test('model repaint exposes base model and LoRA controls', async () => {
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
+    const project = await createMangaProject('Model options test', typographyTestDocument())
+    await openMangaProject(project.id)
+    await openStudio()
+    const studio = page.getByRole('dialog', { name: 'Panel Studio' })
+    await studio.getByRole('button', { name: '模型重绘' }).click()
+    await studio.getByLabel('Base model').waitFor()
+    await studio.getByLabel('添加 LoRA').waitFor()
     await studio.getByRole('button', { name: '关闭' }).click()
     await waitForStudioClosed()
 }, 30_000)

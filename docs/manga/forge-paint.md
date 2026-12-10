@@ -89,7 +89,35 @@ Field notes, read from the source:
 - Generation can take minutes. The bridge needs a long timeout and a UI “painting…” state; a
   progress endpoint (`GET /sdapi/v1/progress`) is optional for M2.
 
-## 2.1 WSL2 + Windows Forge
+## 2.1 Base model and LoRA selection
+
+The bridge exposes two read-only Forge catalogue routes, proxied through GenCanvas so the browser
+never needs CORS or the Forge password:
+
+```text
+GET /api/manga/forge/models  -> {FORGE_URL}/sdapi/v1/sd-models
+GET /api/manga/forge/loras   -> {FORGE_URL}/sdapi/v1/loras
+```
+
+The model list is mapped from `{ title, model_name }`. A selected base model is sent as the img2img
+override:
+
+```json
+{ "override_settings": { "sd_model_checkpoint": "anime.safetensors" } }
+```
+
+A selected LoRA is appended to the prompt as a standard Forge tag, with a clamped strength:
+
+```text
+<lora:style:0.75>
+```
+
+The Studio sends the selections with the paint request; it stores the last used checkpoint/LoRA
+selection per project in `localStorage` (the document schema does not own model preferences).
+If Forge is unavailable or the LoRA extension is not exposing `/sdapi/v1/loras`, the selectors show
+the bridge error and generation still uses Forge's current checkpoint with no LoRA.
+
+## 2.2 WSL2 + Windows Forge
 
 The GenCanvas server can run in WSL2 while Forge runs on Windows. This workspace is WSL2 NAT,
 so `127.0.0.1:7860` inside WSL is **not** Windows loopback.

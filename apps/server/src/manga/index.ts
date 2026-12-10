@@ -11,7 +11,7 @@ import {
 import { snapshotProject } from '../backup/snapshot'
 import { withProjectLock } from '../backup/lock'
 import { AssetStore } from '../storage/assets'
-import { ForgeError } from '../forge/client'
+import { ForgeError, forgeListLoras, forgeListModels } from '../forge/client'
 import { paintProviderFromEnv } from '../paint/provider'
 import { attachFontSubsets } from './fonts'
 
@@ -51,6 +51,8 @@ export const manga = new Elysia({ name: 'manga' })
     }
   })
   .get('/manga/projects/:id', ({ params }) => getMangaDocument(params.id))
+  .get('/manga/forge/models', () => forgeListModels())
+  .get('/manga/forge/loras', () => forgeListLoras())
   .post(
     '/manga/projects/:id/panels/:panelId/paint',
     async ({ body, params, set }) => {
@@ -83,6 +85,8 @@ export const manga = new Elysia({ name: 'manga' })
           ? {}
           : { inpaintFullResPadding: body.inpaintFullResPadding }),
         ...(body.seed === undefined ? {} : { seed: body.seed }),
+        ...(body.modelCheckpoint === undefined ? {} : { modelCheckpoint: body.modelCheckpoint }),
+        ...(body.loras === undefined ? {} : { loras: body.loras }),
       })
 
       const hash = await hashBytes(result.bytes as Uint8Array<ArrayBuffer>)
@@ -117,6 +121,16 @@ export const manga = new Elysia({ name: 'manga' })
         inpaintFullRes: t.Optional(t.Boolean()),
         inpaintFullResPadding: t.Optional(t.Integer({ minimum: 0, maximum: 512 })),
         seed: t.Optional(t.Integer({ minimum: -1 })),
+        modelCheckpoint: t.Optional(t.String({ maxLength: 500 })),
+        loras: t.Optional(
+          t.Array(
+            t.Object({
+              name: t.String({ minLength: 1, maxLength: 300 }),
+              weight: t.Number({ minimum: -2, maximum: 2 }),
+            }),
+            { maxItems: 20 },
+          ),
+        ),
       }),
     },
   )

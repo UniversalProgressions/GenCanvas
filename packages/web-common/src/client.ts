@@ -6,6 +6,8 @@ import type {
   AtlasProjectRecord,
   AtlasProjectResponse,
   CollectionSummary,
+  ForgeLoraInfo,
+  ForgeModelInfo,
   MangaDocument,
   MangaProjectResponse,
   PanelPaintInput,
@@ -88,6 +90,8 @@ export interface ApiClient {
     panelId: string,
     input: PanelPaintInput,
   ): Promise<PanelPaintResponse>
+  listForgeModels(): Promise<ForgeModelInfo[]>
+  listForgeLoras(): Promise<ForgeLoraInfo[]>
   saveAtlasProject(
     id: string,
     document: AtlasProjectRecord,
@@ -234,6 +238,10 @@ export function createClient(baseUrl = ''): ApiClient {
           ? {}
           : { inpaintFullResPadding: input.inpaintFullResPadding }),
         ...(input.seed === undefined ? {} : { seed: input.seed }),
+        ...(input.modelCheckpoint === undefined
+          ? {}
+          : { modelCheckpoint: input.modelCheckpoint }),
+        ...(input.loras === undefined ? {} : { loras: input.loras }),
       }
       const { data, error, status } = await api.api.manga
         .projects({ id: projectId })
@@ -259,6 +267,18 @@ export function createClient(baseUrl = ''): ApiClient {
         })
       if (error) fail(status, error)
       return data as MangaProjectResponse
+    },
+
+    async listForgeModels() {
+      const { data, error, status } = await api.api.manga.forge.models.get()
+      if (error) fail(status, error)
+      return data as ForgeModelInfo[]
+    },
+
+    async listForgeLoras() {
+      const { data, error, status } = await api.api.manga.forge.loras.get()
+      if (error) fail(status, error)
+      return data as ForgeLoraInfo[]
     },
 
     async saveAtlasProject(id, document, revision) {

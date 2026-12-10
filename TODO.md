@@ -208,13 +208,14 @@ asset-URL/direct-heavy-fetch are follow-ups. These are cleanup items, not blocke
       grain and spray textures; stamped rasterization at release; see `docs/manga/brushes.md`.
 - [x] Live raster eraser (2026-12-10): the active paint/model canvas is stamped with live
       `destination-out` strokes on pointer move; no Fabric path preview/white workaround.
-- [x] Studio outline placement/preview (2026-12-10): the panel outline can be offset relative to the
-      canvas, outside-crop is dimmed, and applying an offset expands the panel box.
 - [x] Studio viewport pan/zoom (2026-12-10): view-only CSS zoom/pan with wheel and hand tool, centered
       fit start, without touching panel/outline data.
 - [x] Studio panel clipping (2026-12-10): Studio clips base/layer content to the panel polygon like
-      the upstream `clipPath` model; the outline remains in document space. Model/paint content can
-      move inside the clip via its own controls.
+      the upstream `clipPath` model; the visible outline/dim/offset overlay was removed. Model/paint
+      content can move inside the clip via its own controls.
+- [x] Model paint checkpoint + LoRA selectors (2026-12-10): proxied Forge model/LoRA catalogues,
+      `override_settings.sd_model_checkpoint`, LoRA prompt tags/strengths, and per-project last-use
+      preferences.
 - [x] Project deletion (2026-12-07): the Manga header snapshots and soft-deletes the current
       project, then returns to the project list.
 - [x] M3 effects first slice (2026-12-06): parameterized screentone and speed-line paint layers

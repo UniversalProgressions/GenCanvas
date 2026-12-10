@@ -24,8 +24,10 @@
         panelRasterSize,
         rasterFitRect,
         type MangaPanel,
-        type MangaPanelPoint,
+        type PanelPaintLora,
         type MangaRasterFit,
+        type ForgeLoraInfo,
+        type ForgeModelInfo,
         type MangaPanelLayer,
         type MangaLayerKind,
     } from '@gencanvas/shared'
@@ -60,7 +62,6 @@
         onapply: (
             layers: MangaPanelLayer[],
             raster: { width: number; height: number; fit: MangaRasterFit },
-            outline: MangaPanelPoint[] | undefined,
         ) => Promise<void>
         onclose: () => void
     } = $props()
@@ -76,11 +77,6 @@
     let rasterDraftHeight = $state(initialRaster.height)
     let rasterDraftFit = $state<MangaRasterFit>(panel.rasterFit ?? 'contain')
     let activeLayerId = $state<string>()
-    let showPanelOutline = $state(true)
-    let outlineOffsetX = $state(0)
-    let outlineOffsetY = $state(0)
-    let panelOutlineObject: Polygon | undefined
-    let panelDimObject: FabricImage | undefined
     let dirty = $state(false)
     let busy = $state(false)
     let error = $state('')
@@ -134,6 +130,12 @@
     let modelCfg = $state(7)
     let modelBusy = $state(false)
     let modelError = $state('')
+    let availableModels = $state<ForgeModelInfo[]>([])
+    let availableLoras = $state<ForgeLoraInfo[]>([])
+    let modelCheckpoint = $state('')
+    let selectedLoras = $state<PanelPaintLora[]>([])
+    let forgeOptionsError = $state('')
+    const modelSettingsKey = `gencanvas:model-settings:${projectId}`
     let layerObjects = new Map<string, FabricObject[]>()
     let history = $state<MangaPanelLayer[][]>([])
     let historyIndex = $state(-1)
@@ -233,11 +235,6 @@
     let panMode = $state(false)
     let viewPanning = false
     let viewPanStart = { x: 0, y: 0 }
-    let cropPreview = $state(false)
-    let cropFrame = $state<{ left: number; top: number; width: number; height: number }>()
-    let studioViewportEl = $state<HTMLDivElement>()
-    let studioStageEl = $state<HTMLDivElement>()
-    let cropOverlayEl = $state<HTMLCanvasElement>()
     let draftAvailable = $state<StudioDraft>()
     let freehandBubbleMode = $state(false)
     let drawingBubble = false
@@ -461,7 +458,6 @@
     }
 
     function startLiveErase(event: Event): void {
-        if (cropPreview) return
         if (!fabric || !activeLayer || (activeLayer.kind !== 'paint' && activeLayer.kind !== 'model')) return
         const layer = activeLayer
         const canvas = paintCanvases.get(layer.id)
@@ -520,6 +516,8 @@
 
     onMount(() => {
         if (!canvasEl) return
+        loadModelSettings()
+        void loadForgeOptions()
         layers = structuredClone(panel.layers ?? [])
         const instance = new Canvas(canvasEl, {
             width: panel.width,
@@ -529,7 +527,6 @@
             selection: true,
         })
         instance.on('mouse:down', (event) => {
-            if (cropPreview) return
             if (eraser) {
                 startLiveErase(event.e)
                 return
@@ -1351,75 +1348,19 @@
             return
         }
         commitTextEdit()
-        const points = hasOutlineOffset() ? effectiveOutline() : panel.points
         const canvas = await renderPanelToCanvas(
-            { ...panel, ...(points ? { points } : {}), layers },
+            { ...panel, layers },
             {
                 assetUrl: api.assetUrl,
                 layerCanvas: (layer) => paintCanvases.get(layer.id),
                 scale: Math.min(2, window.devicePixelRatio || 1),
             },
         )
-        if (showPanelOutline) {
-            const context = canvas.getContext('2d')
-            if (context) {
-                paintOutsideDim(
-                    context,
-                    effectiveOutline(),
-                    canvas.width / Math.max(1, panel.width),
-                    canvas.height / Math.max(1, panel.height),
-                )
-            }
-        }
         previewUrl = canvas.toDataURL('image/png')
     }
 
-    function effectiveOutline(): MangaPanelPoint[] {
-        return panelOutline(panel).map((point) => ({
-            x: point.x + outlineOffsetX,
-            y: point.y + outlineOffsetY,
-        }))
-    }
-
-    function hasOutlineOffset(): boolean {
-        return Math.abs(outlineOffsetX) > 0.01 || Math.abs(outlineOffsetY) > 0.01
-    }
-
-    function setOutlineOffset(x: number, y: number): void {
-        outlineOffsetX = x
-        outlineOffsetY = y
-        syncPanelOutline()
-        refreshPanelClips()
-        markDirty()
-        if (groupPreview) void refreshPreview()
-    }
-
-    function resetOutlineOffset(): void {
-        setOutlineOffset(0, 0)
-    }
-
-    function paintOutsideDim(
-        context: CanvasRenderingContext2D,
-        points: MangaPanelPoint[],
-        scaleX = 1,
-        scaleY = 1,
-    ): void {
-        context.save()
-        context.fillStyle = 'rgba(0, 0, 0, 0.42)'
-        context.beginPath()
-        context.rect(0, 0, context.canvas.width, context.canvas.height)
-        for (const [index, point] of points.entries()) {
-            if (index === 0) context.moveTo(point.x * scaleX, point.y * scaleY)
-            else context.lineTo(point.x * scaleX, point.y * scaleY)
-        }
-        context.closePath()
-        // evenodd: outer canvas minus the panel polygon. The inside stays fully transparent.
-        context.fill('evenodd')
-        context.restore()
-    }
-
     function panelClip(): Polygon {
-        return new Polygon(effectiveOutline(), {
+        return new Polygon(panelOutline(panel), {
             absolutePositioned: true,
             fill: '#000000',
             strokeWidth: 0,
@@ -1430,7 +1371,6 @@
     }
 
     function applyPanelClip(object: FabricObject): void {
-        if (object.get('panelOutline')) return
         const clip = panelClip()
         // A text/bubble mask is also stored in clipPath; nest the panel clip so the mask
         // remains the inner intersection rather than being overwritten.
@@ -1444,81 +1384,6 @@
             for (const object of objects) applyPanelClip(object)
         }
         if (baseImage) applyPanelClip(baseImage)
-    }
-
-    function syncPanelOutline(): void {
-        if (!fabric) return
-        if (cropPreview) {
-            if (panelOutlineObject) fabric.remove(panelOutlineObject)
-            if (panelDimObject) fabric.remove(panelDimObject)
-            panelOutlineObject = undefined
-            panelDimObject = undefined
-            fabric.requestRenderAll()
-            return
-        }
-        if (panelOutlineObject) {
-            fabric.remove(panelOutlineObject)
-            panelOutlineObject = undefined
-        }
-        if (panelDimObject) {
-            fabric.remove(panelDimObject)
-            panelDimObject = undefined
-        }
-        if (!showPanelOutline) {
-            fabric.requestRenderAll()
-            return
-        }
-        const points = effectiveOutline()
-        const dimCanvas = document.createElement('canvas')
-        dimCanvas.width = Math.max(1, Math.round(panel.width))
-        dimCanvas.height = Math.max(1, Math.round(panel.height))
-        const dimContext = dimCanvas.getContext('2d')
-        if (dimContext) {
-            paintOutsideDim(dimContext, points)
-            panelDimObject = new FabricImage(dimCanvas, {
-                left: 0,
-                top: 0,
-                originX: 'left',
-                originY: 'top',
-                selectable: false,
-                evented: false,
-                objectCaching: false,
-            })
-            fabric.add(panelDimObject)
-        }
-        const cx = panel.width / 2
-        const cy = panel.height / 2
-        const insetPoints = points.map((point) => {
-            const dx = cx - point.x
-            const dy = cy - point.y
-            const distance = Math.hypot(dx, dy)
-            if (distance < 0.01) return point
-            const amount = Math.min(8, distance * 0.08 + 2)
-            return { x: point.x + (dx / distance) * amount, y: point.y + (dy / distance) * amount }
-        })
-        panelOutlineObject = new Polygon(insetPoints, {
-            left: Math.min(...insetPoints.map((point) => point.x)),
-            top: Math.min(...insetPoints.map((point) => point.y)),
-            originX: 'left',
-            originY: 'top',
-            fill: 'transparent',
-            stroke: '#fbbf24',
-            strokeWidth: 4,
-            strokeDashArray: [10, 5],
-            selectable: false,
-            evented: false,
-            objectCaching: false,
-        })
-        panelOutlineObject.set('panelOutline', true)
-        fabric.add(panelOutlineObject)
-        fabric.requestRenderAll()
-    }
-
-    function togglePanelOutline(): void {
-        showPanelOutline = !showPanelOutline
-        syncPanelOutline()
-        drawCropOverlay()
-        if (groupPreview) void refreshPreview()
     }
 
     async function renderLayers(): Promise<void> {
@@ -1535,7 +1400,6 @@
             applyPanelClip(object)
             fabric.add(object)
         }
-        syncPanelOutline()
         fabric.requestRenderAll()
         if (groupPreview) void refreshPreview()
     }
@@ -1562,105 +1426,18 @@
         if (layer.kind === 'text' || layer.kind === 'bubble') void renderLayers()
     }
 
-    function drawCropOverlay(): void {
-        const canvas = cropOverlayEl
-        const viewport = studioViewportEl
-        if (!canvas || !viewport) return
-        const bounds = viewport.getBoundingClientRect()
-        const dpr = window.devicePixelRatio || 1
-        canvas.width = Math.max(1, Math.round(bounds.width * dpr))
-        canvas.height = Math.max(1, Math.round(bounds.height * dpr))
-        const context = canvas.getContext('2d')
-        if (!context) return
-        context.setTransform(dpr, 0, 0, dpr, 0, 0)
-        context.clearRect(0, 0, bounds.width, bounds.height)
-        if (!cropPreview || !showPanelOutline || !cropFrame) return
-        const frame = cropFrame
-        const points = effectiveOutline().map((point) => ({
-            x: frame.left + (point.x / Math.max(1, panel.width)) * frame.width,
-            y: frame.top + (point.y / Math.max(1, panel.height)) * frame.height,
-        }))
-        context.fillStyle = 'rgba(0, 0, 0, 0.42)'
-        context.beginPath()
-        context.rect(0, 0, bounds.width, bounds.height)
-        for (const [index, point] of points.entries()) {
-            if (index === 0) context.moveTo(point.x, point.y)
-            else context.lineTo(point.x, point.y)
-        }
-        context.closePath()
-        context.fill('evenodd')
-        context.strokeStyle = '#fbbf24'
-        context.lineWidth = 2
-        context.setLineDash([8, 5])
-        context.beginPath()
-        for (const [index, point] of points.entries()) {
-            if (index === 0) context.moveTo(point.x, point.y)
-            else context.lineTo(point.x, point.y)
-        }
-        context.closePath()
-        context.stroke()
-        context.setLineDash([])
-    }
-
-    async function toggleCropPreview(): Promise<void> {
-        cropPreview = !cropPreview
-        if (cropPreview) {
-            groupPreview = false
-            previewUrl = undefined
-            panMode = true
-            brushOn = false
-            eraser = false
-            maskMode = false
-            liveErase = undefined
-            if (fabric) {
-                fabric.isDrawingMode = false
-                fabric.selection = false
-                fabric.skipTargetFind = true
-                fabric.discardActiveObject()
-            }
-            // Remove the document-space outline/dim; the fixed crop overlay replaces them.
-            syncPanelOutline()
-            resetView()
-            await tick()
-            const viewport = studioViewportEl
-            const stage = studioStageEl
-            if (viewport && stage) {
-                const viewportBox = viewport.getBoundingClientRect()
-                const stageBox = stage.getBoundingClientRect()
-                cropFrame = {
-                    left: stageBox.left - viewportBox.left,
-                    top: stageBox.top - viewportBox.top,
-                    width: stageBox.width,
-                    height: stageBox.height,
-                }
-            }
-        } else {
-            panMode = false
-            cropFrame = undefined
-            if (fabric) {
-                fabric.selection = true
-                fabric.skipTargetFind = false
-            }
-            syncPanelOutline()
-        }
-        await tick()
-        drawCropOverlay()
-    }
-
     function clampViewZoom(value: number): number {
         return Math.max(0.25, Math.min(4, value))
     }
 
     function zoomView(factor: number): void {
         viewZoom = clampViewZoom(viewZoom * factor)
-        void tick().then(drawCropOverlay)
     }
 
     function resetView(): void {
         viewZoom = 1
         viewPanX = 0
         viewPanY = 0
-        void tick().then(drawCropOverlay)
     }
 
     function onViewWheel(event: WheelEvent): void {
@@ -1684,7 +1461,6 @@
         viewPanX += event.clientX - viewPanStart.x
         viewPanY += event.clientY - viewPanStart.y
         viewPanStart = { x: event.clientX, y: event.clientY }
-        drawCropOverlay()
     }
 
     function endViewPan(event: PointerEvent): void {
@@ -2333,9 +2109,8 @@
             ...layer,
             visible: layer.visible && layer.includeInModel,
         }))
-        const points = hasOutlineOffset() ? effectiveOutline() : panel.points
         const canvas = await renderPanelToCanvas(
-            { ...panel, ...(points ? { points } : {}), layers: modelLayers },
+            { ...panel, layers: modelLayers },
             {
                 assetUrl: api.assetUrl,
                 layerCanvas: (layer) => paintCanvases.get(layer.id),
@@ -2368,6 +2143,84 @@
         return canvas.toDataURL('image/png').replace(/^data:[^;]+;base64,/, '')
     }
 
+    function persistModelSettings(): void {
+        try {
+            localStorage.setItem(
+                modelSettingsKey,
+                JSON.stringify({ modelCheckpoint, loras: selectedLoras }),
+            )
+        } catch {
+            // Settings are a convenience; storage failures must not break generation.
+        }
+    }
+
+    function loadModelSettings(): void {
+        try {
+            const raw = localStorage.getItem(modelSettingsKey)
+            if (!raw) return
+            const parsed = JSON.parse(raw) as {
+                modelCheckpoint?: unknown
+                loras?: unknown
+            }
+            if (typeof parsed.modelCheckpoint === 'string') {
+                modelCheckpoint = parsed.modelCheckpoint
+            }
+            if (Array.isArray(parsed.loras)) {
+                selectedLoras = parsed.loras.flatMap((entry) => {
+                    if (
+                        typeof entry === 'object' &&
+                        entry !== null &&
+                        typeof (entry as { name?: unknown }).name === 'string' &&
+                        typeof (entry as { weight?: unknown }).weight === 'number'
+                    ) {
+                        return [{
+                            name: (entry as { name: string }).name,
+                            weight: Math.max(-2, Math.min(2, (entry as { weight: number }).weight)),
+                        }]
+                    }
+                    return []
+                })
+            }
+        } catch {
+            // Ignore malformed local preferences.
+        }
+    }
+
+    async function loadForgeOptions(): Promise<void> {
+        forgeOptionsError = ''
+        try {
+            const [models, loras] = await Promise.all([
+                api.listForgeModels(),
+                api.listForgeLoras(),
+            ])
+            availableModels = models
+            availableLoras = loras
+        } catch (cause) {
+            forgeOptionsError = message(cause)
+        }
+    }
+
+    function addLora(name: string): void {
+        if (!name || selectedLoras.length >= 20) return
+        if (selectedLoras.some((lora) => lora.name === name)) return
+        selectedLoras = [...selectedLoras, { name, weight: 1 }]
+        persistModelSettings()
+    }
+
+    function removeLora(index: number): void {
+        selectedLoras = selectedLoras.filter((_, itemIndex) => itemIndex !== index)
+        persistModelSettings()
+    }
+
+    function setLoraWeight(index: number, weight: number): void {
+        selectedLoras = selectedLoras.map((lora, itemIndex) =>
+            itemIndex === index
+                ? { ...lora, weight: Math.max(-2, Math.min(2, weight)) }
+                : lora,
+        )
+        persistModelSettings()
+    }
+
     async function runModelPaint(): Promise<void> {
         if (!fabric || modelBusy) return
         if (maskPaths.length === 0) {
@@ -2398,6 +2251,8 @@
                 inpaintingFill: 1,
                 inpaintFullRes: true,
                 inpaintFullResPadding: 32,
+                ...(modelCheckpoint ? { modelCheckpoint } : {}),
+                ...(selectedLoras.length > 0 ? { loras: selectedLoras } : {}),
             })
             const layer: MangaPanelLayer = {
                 id: crypto.randomUUID(),
@@ -2511,24 +2366,12 @@
                     updated.push(await exportPaintLayer(layer))
                 }
             }
-            const outlineChanged = hasOutlineOffset()
-            await onapply(
-                updated,
-                {
-                    width: rasterWidth,
-                    height: rasterHeight,
-                    fit: rasterFit,
-                },
-                outlineChanged ? effectiveOutline() : undefined,
-            )
-            outlineOffsetX = 0
-            outlineOffsetY = 0
+            await onapply(updated, {
+                width: rasterWidth,
+                height: rasterHeight,
+                fit: rasterFit,
+            })
             layers = updated
-            if (outlineChanged) {
-                dirty = false
-                onclose()
-                return
-            }
             dirtyPaint.clear()
             strokeUndo = []
             strokeRedo = []
@@ -2592,12 +2435,6 @@
                     页面 {pageWidth ?? '?'} × {pageHeight ?? '?'} · 分格 {Math.round(panel.width)} × {Math.round(panel.height)} · 绘图 {rasterWidth} × {rasterHeight} px · {rasterFit}
                 </span>
             </div>
-            <button
-                class={`toolbar ${showPanelOutline ? 'primary' : ''}`}
-                aria-label="显示或隐藏分格轮廓"
-                aria-pressed={showPanelOutline}
-                onclick={togglePanelOutline}
-            >分格轮廓</button>
             <button class="toolbar" aria-label="缩小视图" onclick={() => zoomView(0.9)}>−</button>
             <span class="w-10 text-center text-[10px] text-white/50">{Math.round(viewZoom * 100)}%</span>
             <button class="toolbar" aria-label="放大视图" onclick={() => zoomView(1.1)}>+</button>
@@ -2778,7 +2615,6 @@
                 }}
             />
             <div
-                bind:this={studioViewportEl}
                 class="studio-viewport relative flex min-w-0 flex-1 items-center justify-center overflow-hidden bg-[#0f0f13] p-5"
                 onwheel={onViewWheel}
                 onpointerdown={startViewPan}
@@ -2790,7 +2626,7 @@
                     class="studio-view-transform"
                     style={`transform: translate(${viewPanX}px, ${viewPanY}px) scale(${viewZoom});`}
                 >
-                    <div bind:this={studioStageEl} class={`studio-canvas-stage ${groupPreview ? 'hidden' : ''}`}>
+                    <div class={`studio-canvas-stage ${groupPreview ? 'hidden' : ''}`}>
                         <canvas bind:this={canvasEl} class="studio-canvas-element rounded-sm shadow-2xl"></canvas>
                     </div>
                     {#if groupPreview && previewUrl}
@@ -2801,13 +2637,6 @@
                         />
                     {/if}
                 </div>
-                {#if cropPreview}
-                    <canvas
-                        bind:this={cropOverlayEl}
-                        class="crop-overlay"
-                        aria-label="固定裁切框"
-                    ></canvas>
-                {/if}
             </div>
 
             <aside class="flex w-64 shrink-0 flex-col border-l border-white/10">
@@ -2859,43 +2688,6 @@
                         绘图与分格比例不同，默认完整显示并留透明边；导出时会被放入分格框。
                     </div>
                 {/if}
-                <div class="border-b border-white/10 px-2 py-1.5 text-[9px] text-white/35">
-                    <div class="mb-1 flex items-center gap-1">
-                        <span class="mr-auto">分格轮廓 · 相对画布</span>
-                        <button class="mini" onclick={resetOutlineOffset}>重置</button>
-                    </div>
-                    <p class="mb-1 leading-relaxed text-white/30">
-                        相对画布移动轮廓；应用后会扩展分格框并关闭 Studio。
-                    </p>
-                    <div class="flex items-center gap-1">
-                        <label class="flex items-center gap-1">X
-                            <input
-                                class="w-10 rounded border border-white/10 bg-white/5 px-1 py-0.5 text-[9px] text-white/80"
-                                type="number"
-                                aria-label="分格轮廓X偏移"
-                                value={Math.round(outlineOffsetX)}
-                                onchange={(event) =>
-                                    setOutlineOffset(
-                                        Number((event.target as HTMLInputElement).value),
-                                        outlineOffsetY,
-                                    )}
-                            />
-                        </label>
-                        <label class="flex items-center gap-1">Y
-                            <input
-                                class="w-10 rounded border border-white/10 bg-white/5 px-1 py-0.5 text-[9px] text-white/80"
-                                type="number"
-                                aria-label="分格轮廓Y偏移"
-                                value={Math.round(outlineOffsetY)}
-                                onchange={(event) =>
-                                    setOutlineOffset(
-                                        outlineOffsetX,
-                                        Number((event.target as HTMLInputElement).value),
-                                    )}
-                            />
-                        </label>
-                    </div>
-                </div>
                 <div class="flex items-center gap-1 border-b border-white/10 p-2">
                     <span class="mr-auto text-[11px] uppercase tracking-wider text-white/50">图层</span>
                     <button class="mini" onclick={() => addLayer('paint')}>+ 绘</button>
@@ -3059,6 +2851,62 @@
                         <div class="mb-2 flex items-center justify-between">
                             <span class="text-[10px] uppercase tracking-wider text-white/40">模型重绘</span>
                             <button class="mini" onclick={clearMask}>清空 mask</button>
+                        </div>
+                        <label class="field">
+                            Base model
+                            <select
+                                bind:value={modelCheckpoint}
+                                onchange={persistModelSettings}
+                                aria-label="Base model"
+                            >
+                                <option value="">使用 Forge 当前模型</option>
+                                {#each availableModels as model (model.modelName)}
+                                    <option value={model.modelName}>{model.title}</option>
+                                {/each}
+                            </select>
+                        </label>
+                        <div class="field">
+                            LoRA
+                            <select
+                                aria-label="添加 LoRA"
+                                value=""
+                                onchange={(event) => {
+                                    addLora((event.target as HTMLSelectElement).value)
+                                    ;(event.target as HTMLSelectElement).value = ''
+                                }}
+                            >
+                                <option value="">添加 LoRA…</option>
+                                {#each availableLoras.filter((lora) => !selectedLoras.some((item) => item.name === lora.name)) as lora (lora.name)}
+                                    <option value={lora.name}>{lora.name}</option>
+                                {/each}
+                            </select>
+                            {#each selectedLoras as lora, index (lora.name)}
+                                <div class="mt-1 flex items-center gap-1">
+                                    <span class="min-w-0 flex-1 truncate text-[10px] text-white/70" title={lora.name}>
+                                        {lora.name}
+                                    </span>
+                                    <input
+                                        class="w-12 rounded border border-white/10 bg-white/5 px-1 py-0.5 text-[10px]"
+                                        type="number"
+                                        min="-2"
+                                        max="2"
+                                        step="0.05"
+                                        aria-label={`LoRA 权重 ${lora.name}`}
+                                        value={lora.weight}
+                                        onchange={(event) =>
+                                            setLoraWeight(
+                                                index,
+                                                Number((event.target as HTMLInputElement).value),
+                                            )}
+                                    />
+                                    <button class="mini" onclick={() => removeLora(index)}>×</button>
+                                </div>
+                            {/each}
+                            {#if forgeOptionsError}
+                                <p class="mt-1 text-[9px] leading-relaxed text-amber-200/70">
+                                    Forge 模型列表不可用：{forgeOptionsError}
+                                </p>
+                            {/if}
                         </div>
                         <label class="field">
                             Prompt
@@ -3226,7 +3074,7 @@
                                     </label>
                                 </div>
                                 <p class="mt-1 text-[9px] leading-relaxed text-white/35">
-                                    打开顶部「分格轮廓」可以看到裁切边界；调整这里的框即可移动/缩放生成图。
+                                    生成图会自动裁切在分格 polygon 内；调整这里的框即可在分格内移动/缩放。
                                 </p>
                             </div>
                         {/if}
@@ -3688,14 +3536,6 @@
 <style>
 .studio-viewport {
     touch-action: none;
-}
-.crop-overlay {
-    position: absolute;
-    inset: 0;
-    z-index: 2;
-    width: 100%;
-    height: 100%;
-    pointer-events: none;
 }
 .studio-view-transform {
     display: flex;
