@@ -200,3 +200,13 @@ reference scope, PWA and WebGL. The list is kept as the discussion history.
 - 尚未选择重构的第一个功能切入点；后续讨论由项目所有者确定何时开始收敛。
 - 尚未确定采用 WebGL 的功能、GPU/CPU 回退方式和性能基准。
 - 尚未规划具体 API 列表、持久化格式、测试环境/CI provider。
+
+## 2026-12-11 更新：两个界面，而不是一个 Panel Studio
+
+项目所有者重新收敛产品形态：Manga 侧应拆成 **Page Editor** 与 **Generation Workspace** 两个界面。
+前者参考 Manga Editor Desu 的非 AI 页面/分格编辑；后者参考 Krita AI Diffusion，以当前单元格画布
+为中心、用紧凑生成面板和可悬浮/可缩放窗口尽可能利用屏幕空间。完整讨论、源码观察和四个待确认问题见
+[`two-surface-app-vision.md`](./two-surface-app-vision.md)。
+
+这次更新不把现有 Panel Studio 当作最终形态，也不在讨论记录里预先决定 Generation Workspace 的
+窗口实现、文档 schema 或前后端任务队列。

@@ -10,3 +10,6 @@
 	path = repos/sd-metadata
 	url = https://github.com/enslo/sd-metadata.git
 	branch = main
+[submodule "repos/krita-ai-diffusion"]
+	path = repos/krita-ai-diffusion
+	url = https://github.com/Acly/krita-ai-diffusion.git
