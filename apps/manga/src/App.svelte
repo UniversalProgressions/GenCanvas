@@ -1061,6 +1061,54 @@
         markPageDirty()
     }
 
+    function splitPanelGrid(rows: number, cols: number): void {
+        if (!page || !selected) return
+        if (selected.points && selected.points.length >= 3) {
+            error = '多边形分格需要使用刀具切分。'
+            return
+        }
+        if (selected.imageHash || (selected.layers?.length ?? 0) > 0) {
+            error = '分格内已有内容；请先清空，再套用分格模板。'
+            return
+        }
+        if (rows * cols < 2 || rows * cols > 9) return
+        const gap = 8
+        const usableWidth = selected.width - gap * (cols - 1)
+        const usableHeight = selected.height - gap * (rows - 1)
+        if (usableWidth < cols * 40 || usableHeight < rows * 40) {
+            error = '分格太小，无法套用这个模板。'
+            return
+        }
+        const cellWidth = Math.floor(usableWidth / cols)
+        const cellHeight = Math.floor(usableHeight / rows)
+        const created: MangaPanel[] = []
+        for (let row = 0; row < rows; row += 1) {
+            for (let col = 0; col < cols; col += 1) {
+                const cell = clonePanel(selected)
+                cell.x = selected.x + col * (cellWidth + gap)
+                cell.y = selected.y + row * (cellHeight + gap)
+                cell.width = col === cols - 1 ? selected.width - col * (cellWidth + gap) : cellWidth
+                cell.height = row === rows - 1 ? selected.height - row * (cellHeight + gap) : cellHeight
+                cell.imageHash = null
+                cell.imageX = 0
+                cell.imageY = 0
+                cell.imageScale = 1
+                cell.points = undefined
+                cell.layers = []
+                created.push(cell)
+            }
+        }
+        patchPage(pageIndex, (current) => ({
+            ...current,
+            panels: current.panels.flatMap((panel) =>
+                panel.id === selected.id ? created : [panel],
+            ),
+        }))
+        selectedId = created[0]?.id
+        markPageDirty()
+        error = ''
+    }
+
     function duplicatePanel(): void {
         if (!page || !selected) return
         const copy = clonePanel(selected)
@@ -1964,6 +2012,13 @@
                                 (splitRatio = Number((event.target as HTMLInputElement).value))}
                         />
                     </label>
+                    <div class="mb-1 mt-3 text-[10px] text-[#6b6375]">分格模板（仅空白分格）</div>
+                    <div class="grid grid-cols-4 gap-1">
+                        <button class="toolbar" onclick={() => splitPanelGrid(1, 2)}>1×2</button>
+                        <button class="toolbar" onclick={() => splitPanelGrid(2, 1)}>2×1</button>
+                        <button class="toolbar" onclick={() => splitPanelGrid(2, 2)}>2×2</button>
+                        <button class="toolbar" onclick={() => splitPanelGrid(3, 3)}>3×3</button>
+                    </div>
                     <div class="mt-3 grid grid-cols-2 gap-2">
                         <button class="toolbar" onclick={() => updatePanel(selected.id, { imageX: 0, imageY: 0, imageScale: 1, imageRotation: 0, imageFlipX: false, imageFlipY: false, imageCropX: 0, imageCropY: 0, imageCropWidth: 1, imageCropHeight: 1, imageFilter: 'none' })}>重置图片</button>
                         <button class="toolbar text-red-700" onclick={() => removePanel(selected.id)}>删除分格</button>
