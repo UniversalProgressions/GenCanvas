@@ -122,7 +122,8 @@ client, not a Manga zip.
 - **Panels:** drag the purple top-left handle to move; drag the bottom-right handle to resize; drag
   the image itself to pan; the scale slider changes `imageScale`; rotation, X/Y flip, a normalized source crop and monochrome and pixel/CSS filter presets are panel image transforms.
 - **Images:** the hidden file input uploads through the shared asset endpoint, then sets the panel's
-  `imageHash`.
+  `imageHash`. Image files can also be dropped directly on a page panel; the page canvas hit-tests
+  the pointer against the panel polygon and uploads into that panel.
 - **Pages:** add page; page list; one page is rendered at a time.
 - **Save:** full document PUT with the current revision; a conflict is shown as an error.
 - **PNG export:** canvas 2D, one page, cover fit + offsets/scale + panel strokes. Download is

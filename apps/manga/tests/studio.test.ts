@@ -2542,3 +2542,47 @@ test('model repaint exposes base model and LoRA controls', async () => {
     await studio.getByRole('button', { name: '关闭' }).click()
     await waitForStudioClosed()
 }, 30_000)
+
+test('a dropped image uploads into the panel under the pointer', async () => {
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
+    const project = await createMangaProject('Page drop upload', typographyTestDocument())
+    await openMangaProject(project.id)
+    const before = await projectDocument('Page drop upload')
+    const panel = before.document.pages[0]!.panels[0]!
+    const canvas = page.locator('[data-page-id] canvas.upper-canvas').first()
+    const box = await canvas.boundingBox()
+    if (!box) throw new Error('missing page canvas')
+    const png = Uint8Array.from(
+        atob(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+        ),
+        (character) => character.charCodeAt(0),
+    )
+    await canvas.evaluate(
+        (element, { pageWidth, pageHeight, x, y, bytes }) => {
+            const data = new DataTransfer()
+            data.items.add(new File([new Uint8Array(bytes)], 'drop.png', { type: 'image/png' }))
+            element.dispatchEvent(
+                new DragEvent('drop', {
+                    bubbles: true,
+                    cancelable: true,
+                    clientX: element.getBoundingClientRect().left + (x / pageWidth) * element.getBoundingClientRect().width,
+                    clientY: element.getBoundingClientRect().top + (y / pageHeight) * element.getBoundingClientRect().height,
+                    dataTransfer: data,
+                }),
+            )
+        },
+        {
+            pageWidth: before.document.pages[0]!.width,
+            pageHeight: before.document.pages[0]!.height,
+            x: panel.x + panel.width / 2,
+            y: panel.y + panel.height / 2,
+            bytes: [...png],
+        },
+    )
+    await page.waitForTimeout(700)
+    await page.getByRole('button', { name: '保存', exact: true }).click()
+    await page.waitForTimeout(400)
+    const after = await projectDocument('Page drop upload')
+    expect(after.document.pages[0]!.panels[0]!.imageHash).toBeTruthy()
+}, 60_000)

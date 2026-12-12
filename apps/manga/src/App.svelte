@@ -1067,26 +1067,32 @@
         fileInput?.click()
     }
 
-    async function onFile(event: Event): Promise<void> {
-        const file = (event.target as HTMLInputElement).files?.[0]
-        if (!file || !current || !selected) return
+    async function uploadImageToPanel(panelId: string, file: File): Promise<void> {
+        if (!current) return
         busy = true
         error = ''
         try {
             const response = await api.uploadAsset(current.id, file)
-            updatePanel(selected.id, {
+            updatePanel(panelId, {
                 imageHash: response.asset.hash,
                 imageX: 0,
                 imageY: 0,
                 imageScale: 1,
             })
+            selectedId = panelId
             markPageDirty()
         } catch (cause) {
             error = message(cause)
         } finally {
             busy = false
-            if (fileInput) fileInput.value = ''
         }
+    }
+
+    async function onFile(event: Event): Promise<void> {
+        const file = (event.target as HTMLInputElement).files?.[0]
+        if (!file || !current || !selected) return
+        await uploadImageToPanel(selected.id, file)
+        if (fileInput) fileInput.value = ''
     }
 
     async function runAutosave(): Promise<void> {
@@ -1764,6 +1770,7 @@
                             onknife={applyKnifeSplit}
                             onknifecancel={cancelKnifeSplit}
                             onknifeerror={(message) => (error = message)}
+                            onfile={(panelId, file) => void uploadImageToPanel(panelId, file)}
                         />
                     {/key}
                 {:else}

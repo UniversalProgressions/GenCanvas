@@ -45,6 +45,7 @@
         onknife,
         onknifecancel,
         onknifeerror,
+        onfile,
     }: {
         page: MangaPage
         api: ApiClient
@@ -68,6 +69,7 @@
         ) => void
         onknifecancel: () => void
         onknifeerror?: (message: string) => void
+        onfile?: (panelId: string, file: File) => void
     } = $props()
 
     interface VertexDrag {
@@ -98,6 +100,33 @@
     let knifeMoved = false
     let knifePreview: Line | undefined
 
+    function pointInPanel(point: { x: number; y: number }, panel: MangaPanel): boolean {
+        const outline = panelOutline(panel)
+        let inside = false
+        for (let index = 0, previous = outline.length - 1; index < outline.length; previous = index++) {
+            const currentPoint = outline[index]!
+            const previousPoint = outline[previous]!
+            if (
+                currentPoint.y > point.y !== previousPoint.y > point.y &&
+                point.x <
+                    ((previousPoint.x - currentPoint.x) * (point.y - currentPoint.y)) /
+                        (previousPoint.y - currentPoint.y) +
+                        currentPoint.x
+            ) {
+                inside = !inside
+            }
+        }
+        return inside
+    }
+
+    function panelAt(point: { x: number; y: number }): MangaPanel | undefined {
+        for (let index = page.panels.length - 1; index >= 0; index -= 1) {
+            const panel = page.panels[index]!
+            if (pointInPanel(point, panel)) return panel
+        }
+        return undefined
+    }
+
     onMount(() => {
         if (!canvasEl) return
         const instance = new Canvas(canvasEl, {
@@ -107,6 +136,22 @@
             selection: false,
             preserveObjectStacking: true,
         })
+        const onDragOver = (event: DragEvent) => {
+            if (!event.dataTransfer?.types.includes('Files')) return
+            event.preventDefault()
+            event.dataTransfer.dropEffect = 'copy'
+        }
+        const onDrop = (event: DragEvent) => {
+            const file = event.dataTransfer?.files?.[0]
+            if (!file || !onfile) return
+            event.preventDefault()
+            const point = instance.getScenePoint(event as unknown as PointerEvent)
+            const panel = panelAt({ x: point.x, y: point.y })
+            if (panel) onfile(panel.id, file)
+        }
+        const dropTarget = container ?? canvasEl.parentElement
+        dropTarget?.addEventListener('dragover', onDragOver)
+        dropTarget?.addEventListener('drop', onDrop)
         instance.on('mouse:dblclick', (event) => {
             if (vertexMode || knifeMode) return
             const target = event.target as FabricObject | undefined
@@ -151,6 +196,8 @@
         window.addEventListener('resize', onResize)
         return () => {
             window.removeEventListener('resize', onResize)
+            dropTarget?.removeEventListener('dragover', onDragOver)
+            dropTarget?.removeEventListener('drop', onDrop)
             instance.dispose()
         }
     })
@@ -747,6 +794,7 @@
 </script>
 
 <div
+    bind:this={container}
     class="flex items-center justify-center overflow-auto bg-[#e9e9ef] p-6"
     data-render-ready={renderReady}
     data-page-id={page.id}
