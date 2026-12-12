@@ -2677,3 +2677,39 @@ test('a blank panel can be split randomly', async () => {
     const saved = await projectDocument('Random cut test')
     expect(saved.document.pages[0]!.panels.length).toBe(4)
 }, 60_000)
+
+test('two blank panels can be merged', async () => {
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
+    const document = {
+        format: 'sdtoolbox-manga',
+        version: 2,
+        pages: [
+            {
+                id: 'page-merge',
+                width: 1200,
+                height: 1800,
+                background: '#ffffff',
+                panels: [
+                    { id: 'panel-a', x: 100, y: 100, width: 300, height: 300, imageX: 0, imageY: 0, imageScale: 1 },
+                    { id: 'panel-b', x: 500, y: 100, width: 300, height: 300, imageX: 0, imageY: 0, imageScale: 1 },
+                ],
+            },
+        ],
+    }
+    const project = await createMangaProject('Panel merge test', document)
+    await openMangaProject(project.id)
+    const pageCanvas = page.locator('[data-page-id] canvas.upper-canvas').first()
+    const box = await pageCanvas.boundingBox()
+    if (!box) throw new Error('missing page canvas')
+    const click = async (x: number, y: number) => {
+        await page.mouse.click(box.x + (x / 1200) * box.width, box.y + (y / 1800) * box.height)
+    }
+    await click(250, 250)
+    await page.getByRole('button', { name: '合并分格', exact: true }).click()
+    await click(650, 250)
+    await page.getByRole('button', { name: '保存', exact: true }).click()
+    await page.waitForTimeout(300)
+    const saved = await projectDocument('Panel merge test')
+    expect(saved.document.pages[0]!.panels.length).toBe(1)
+    expect(saved.document.pages[0]!.panels[0]!.width).toBe(700)
+}, 60_000)

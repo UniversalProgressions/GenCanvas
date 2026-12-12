@@ -63,6 +63,8 @@
     let vertexStartPoints = $state<MangaPanelPoint[] | undefined>()
     let knifeMode = $state(false)
     let knifePanelId = $state<string>()
+    let mergeMode = $state(false)
+    let mergeFirstId = $state<string>()
     let linksOpen = $state(false)
     let stylesOpen = $state(false)
     let storageOpen = $state(false)
@@ -700,6 +702,83 @@
         knifePanelId = undefined
     }
 
+    function finishMergePanels(): void {
+        mergeMode = false
+        mergeFirstId = undefined
+    }
+
+    function startMergePanels(): void {
+        if (!selected || mergeMode) return
+        finishVertexEdit()
+        finishKnifeSplit()
+        mergeMode = true
+        mergeFirstId = selected.id
+        error = ''
+    }
+
+    function selectPanel(panelId: string): void {
+        if (!mergeMode) {
+            selectedId = panelId
+            return
+        }
+        if (!mergeFirstId) {
+            mergeFirstId = panelId
+            selectedId = panelId
+            return
+        }
+        if (mergeFirstId === panelId) return
+        mergePanels(mergeFirstId, panelId)
+    }
+
+    function mergePanels(firstId: string, secondId: string): void {
+        if (!page) return
+        const first = page.panels.find((panel) => panel.id === firstId)
+        const second = page.panels.find((panel) => panel.id === secondId)
+        if (!first || !second) return
+        if (
+            first.points ||
+            second.points ||
+            first.imageHash ||
+            second.imageHash ||
+            (first.layers?.length ?? 0) > 0 ||
+            (second.layers?.length ?? 0) > 0
+        ) {
+            error = '只能合并两个空白矩形分格；有内容或多边形的分格不能合并。'
+            finishMergePanels()
+            return
+        }
+        const left = Math.min(first.x, second.x)
+        const top = Math.min(first.y, second.y)
+        const right = Math.max(first.x + first.width, second.x + second.width)
+        const bottom = Math.max(first.y + first.height, second.y + second.height)
+        const merged = clonePanel(first)
+        merged.x = left
+        merged.y = top
+        merged.width = right - left
+        merged.height = bottom - top
+        merged.points = undefined
+        merged.imageHash = null
+        merged.imageX = 0
+        merged.imageY = 0
+        merged.imageScale = 1
+        merged.layers = []
+        const insertAt = page.panels.findIndex((panel) => panel.id === first.id)
+        patchPage(pageIndex, (current) => ({
+            ...current,
+            panels: [
+                ...current.panels.slice(0, insertAt),
+                merged,
+                ...current.panels
+                    .slice(insertAt)
+                    .filter((panel) => panel.id !== first.id && panel.id !== second.id),
+            ],
+        }))
+        selectedId = merged.id
+        finishMergePanels()
+        markPageDirty()
+        error = ''
+    }
+
     function cancelKnifeSplit(): void {
         finishKnifeSplit()
         error = ''
@@ -875,6 +954,7 @@
         if (next === pageIndex) return
         finishVertexEdit()
         finishKnifeSplit()
+        finishMergePanels()
         pageIndex = next
         selectedId = manga.pages[next]?.panels[0]?.id
     }
@@ -961,7 +1041,7 @@
             void save()
         } else if (event.key === 'Delete' || event.key === 'Backspace') {
             // In geometry modes PageCanvas owns Delete; never remove the panel.
-            if (vertexMode || knifeMode) return
+            if (vertexMode || knifeMode || mergeMode) return
             if (!selected) return
             event.preventDefault()
             removePanel(selected.id)
@@ -1865,15 +1945,18 @@
             <button class="toolbar" onclick={() => (stylesOpen = true)}>Styles</button>
             <button class="toolbar" onclick={() => (storageOpen = true)}>存储</button>
             <button class="toolbar text-red-700" onclick={() => void deleteCurrentProject()} disabled={!current || busy}>删除项目</button>
-            <button class="toolbar" onclick={() => selected && openStudio(selected.id)} disabled={!selected || busy || vertexMode || knifeMode}>编辑分格</button>
+            <button class="toolbar" onclick={() => selected && openStudio(selected.id)} disabled={!selected || busy || vertexMode || knifeMode || mergeMode}>编辑分格</button>
             {#if vertexMode}
                 <button class="toolbar primary" onclick={finishVertexEdit}>完成顶点</button>
                 <button class="toolbar" onclick={cancelVertexEdit}>取消顶点</button>
             {:else if knifeMode}
                 <button class="toolbar primary" onclick={cancelKnifeSplit}>取消切分</button>
+            {:else if mergeMode}
+                <button class="toolbar primary" onclick={finishMergePanels}>取消合并</button>
             {:else}
                 <button class="toolbar" onclick={startVertexEdit} disabled={!selected || busy}>顶点编辑</button>
                 <button class="toolbar" onclick={startKnifeSplit} disabled={!selected || busy}>刀具切分</button>
+                <button class="toolbar" onclick={startMergePanels} disabled={!selected || busy}>合并分格</button>
             {/if}
             <button class="toolbar" onclick={chooseImage} disabled={!selected}>上传图片</button>
             <button class="toolbar" onclick={exportPng} disabled={!manga || exporting}>导出 PNG</button>
@@ -1941,7 +2024,7 @@
                             zoomMode={pageZoom}
                             {vertexMode}
                             {knifeMode}
-                            onselect={(panelId) => (selectedId = panelId)}
+                            onselect={selectPanel}
                             onopen={openStudio}
                             onchange={changePanelGeometry}
                             onpoints={updatePanelPoints}
