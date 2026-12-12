@@ -164,3 +164,18 @@ Krita 本身的完整源码在当前网络下 clone 多次被 TLS reset 中断�
    - `PageEditor`（非 AI）
    - `GenerationWorkspace`（panel canvas + Krita-like panel）
 4. 拆分前先保留现有页面/分格/图层能力，不要一次性重写文档模型。
+
+
+## 更新（2026-12-12）：Krita 链接暂缓
+
+Krita `.kra` 与单元格的链接先不做，放到最后。原因是当前 GenCanvas 运行在 WSL，而 Krita 和
+`.kra` 文件在 Windows；每次验证链接/打开/同步都要跨系统复制文件，测试成本过高。
+
+当前阶段只保留基础页面编辑与图片拖放上传：
+
+- 图片拖到页面中的具体分格
+- 上传到共享 assets
+- 写入 panel 的 `imageHash`
+- 页面立即重绘、进入现有保存流程
+
+Cell Workspace、Krita 文件链接和 AI 复刻都暂不进入实现范围。

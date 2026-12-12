@@ -390,6 +390,11 @@ migration:
 - **Pinning from the cover's thumbnail** (`docs/atlas/covers.md` §10).
 - **PWA/offline.** The server is required now, for both tools; offline editing is a different
   project, not a service-worker step.
+- **Krita `.kra` cell linking — deferred to the end (2026-12-12).** Each cell should eventually link
+  to one Krita project file, with a cached `mergedimage.png` preview, open/relink/refresh actions and
+  optional file-watching. Deferred because GenCanvas runs in WSL while Krita and `.kra` files live on
+  Windows; testing the link/open/sync loop currently requires copying files between the two systems.
+  Finish the basic Page Editor and image workflow first.
 - **Non-destructive per-layer mask eraser.** The current eraser is live but destructive: it stamps
   transparent pixels directly into the active paint/model canvas. A future advanced mode would erase
   a per-layer mask instead, preserving the original pixels and allowing the erased areas to be
