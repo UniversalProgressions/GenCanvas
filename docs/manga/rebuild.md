@@ -174,6 +174,8 @@ are in. Exact CSS-textarea typing line breaks remain. See
   [autosave.md](autosave.md).
 - **Grid templates are page-level.** A blank selected panel can be replaced by 1×2, 2×1, 2×2 or
   3×3 independent panels; occupied panels are rejected so content is never duplicated implicitly.
+- **Random cut is page-level and blank-only.** A blank panel is recursively bisected into 2–6
+  independent panels at random vertical/horizontal ratios, with a minimum cell size and 8px gaps.
 - **Knife split is page-level.** 刀具切分 locks panel selection and lets a straight drag cut the
   selected outline into two panels. The split copies the layer stack to both halves with fresh ids,
   translates layers into each tight bounding box, and is one document commit. Cuts through a vertex

@@ -77,6 +77,7 @@
     let pagePreset = $state<PagePreset>('manga')
     let pageLayout = $state<PageLayout>('one')
     let splitRatio = $state(0.5)
+    let randomCutCount = $state(4)
     let thumbs = $state<Record<string, string>>({})
     let draggingPageId = $state<string>()
     let pageDropId = $state<string>()
@@ -1109,6 +1110,88 @@
         error = ''
     }
 
+    function randomSplitPanel(): void {
+        if (!page || !selected) return
+        if (selected.points && selected.points.length >= 3) {
+            error = '多边形分格需要使用刀具切分。'
+            return
+        }
+        if (selected.imageHash || (selected.layers?.length ?? 0) > 0) {
+            error = '分格内已有内容；请先清空，再随机切分。'
+            return
+        }
+        const gap = 8
+        const minSize = 60
+        const target = Math.max(2, Math.min(6, Math.round(randomCutCount)))
+        let cells = [
+            { x: selected.x, y: selected.y, width: selected.width, height: selected.height },
+        ]
+        for (let attempt = 0; attempt < 80 && cells.length < target; attempt += 1) {
+            const index = cells.reduce(
+                (best, cell, cellIndex) =>
+                    cell.width * cell.height > cells[best]!.width * cells[best]!.height
+                        ? cellIndex
+                        : best,
+                0,
+            )
+            const cell = cells[index]!
+            const canVertical = cell.width >= minSize * 2 + gap
+            const canHorizontal = cell.height >= minSize * 2 + gap
+            if (!canVertical && !canHorizontal) break
+            const vertical =
+                canVertical && (!canHorizontal ? true : cell.width >= cell.height || Math.random() < 0.5)
+            const ratio = 0.35 + Math.random() * 0.3
+            if (vertical) {
+                const firstWidth = Math.round((cell.width - gap) * ratio)
+                const secondWidth = cell.width - gap - firstWidth
+                if (firstWidth < minSize || secondWidth < minSize) continue
+                cells = [
+                    ...cells.slice(0, index),
+                    { ...cell, width: firstWidth },
+                    { ...cell, x: cell.x + firstWidth + gap, width: secondWidth },
+                    ...cells.slice(index + 1),
+                ]
+            } else {
+                const firstHeight = Math.round((cell.height - gap) * ratio)
+                const secondHeight = cell.height - gap - firstHeight
+                if (firstHeight < minSize || secondHeight < minSize) continue
+                cells = [
+                    ...cells.slice(0, index),
+                    { ...cell, height: firstHeight },
+                    { ...cell, y: cell.y + firstHeight + gap, height: secondHeight },
+                    ...cells.slice(index + 1),
+                ]
+            }
+        }
+        if (cells.length < 2) {
+            error = '分格太小，无法随机切分。'
+            return
+        }
+        const created = cells.map((cell) => {
+            const panel = clonePanel(selected)
+            panel.x = cell.x
+            panel.y = cell.y
+            panel.width = cell.width
+            panel.height = cell.height
+            panel.points = undefined
+            panel.imageHash = null
+            panel.imageX = 0
+            panel.imageY = 0
+            panel.imageScale = 1
+            panel.layers = []
+            return panel
+        })
+        patchPage(pageIndex, (current) => ({
+            ...current,
+            panels: current.panels.flatMap((panel) =>
+                panel.id === selected.id ? created : [panel],
+            ),
+        }))
+        selectedId = created[0]?.id
+        markPageDirty()
+        error = ''
+    }
+
     function duplicatePanel(): void {
         if (!page || !selected) return
         const copy = clonePanel(selected)
@@ -2018,6 +2101,18 @@
                         <button class="toolbar" onclick={() => splitPanelGrid(2, 1)}>2×1</button>
                         <button class="toolbar" onclick={() => splitPanelGrid(2, 2)}>2×2</button>
                         <button class="toolbar" onclick={() => splitPanelGrid(3, 3)}>3×3</button>
+                    </div>
+                    <div class="mt-2 flex items-center gap-1">
+                        <select
+                            class="min-w-0 flex-1 rounded border border-[#e2e2e8] bg-white px-1 py-0.5 text-[10px]"
+                            bind:value={randomCutCount}
+                            aria-label="随机切分数量"
+                        >
+                            {#each [2, 3, 4, 5, 6] as count (count)}
+                                <option value={count}>{count} 格</option>
+                            {/each}
+                        </select>
+                        <button class="toolbar" onclick={randomSplitPanel}>随机切分</button>
                     </div>
                     <div class="mt-3 grid grid-cols-2 gap-2">
                         <button class="toolbar" onclick={() => updatePanel(selected.id, { imageX: 0, imageY: 0, imageScale: 1, imageRotation: 0, imageFlipX: false, imageFlipY: false, imageCropX: 0, imageCropY: 0, imageCropWidth: 1, imageCropHeight: 1, imageFilter: 'none' })}>重置图片</button>

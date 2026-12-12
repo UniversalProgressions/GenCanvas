@@ -2654,3 +2654,26 @@ test('a blank panel can be expanded with a grid template', async () => {
     const saved = await projectDocument('Panel grid template')
     expect(saved.document.pages[0]!.panels.length).toBe(4)
 }, 60_000)
+
+test('a blank panel can be split randomly', async () => {
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
+    const document = JSON.parse(JSON.stringify(typographyTestDocument())) as {
+        pages: { width: number; height: number; panels: { x: number; y: number; width: number; height: number; layers?: unknown[] }[] }[]
+    }
+    document.pages[0]!.panels[0]!.layers = []
+    const project = await createMangaProject('Random cut test', document)
+    await openMangaProject(project.id)
+    const pageCanvas = page.locator('[data-page-id] canvas.upper-canvas').first()
+    const box = await pageCanvas.boundingBox()
+    if (!box) throw new Error('missing page canvas')
+    const panel = document.pages[0]!.panels[0]!
+    await page.mouse.click(
+        box.x + ((panel.x + panel.width / 2) / document.pages[0]!.width) * box.width,
+        box.y + ((panel.y + panel.height / 2) / document.pages[0]!.height) * box.height,
+    )
+    await page.getByRole('button', { name: '随机切分', exact: true }).click()
+    await page.getByRole('button', { name: '保存', exact: true }).click()
+    await page.waitForTimeout(300)
+    const saved = await projectDocument('Random cut test')
+    expect(saved.document.pages[0]!.panels.length).toBe(4)
+}, 60_000)
