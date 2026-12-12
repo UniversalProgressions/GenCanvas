@@ -2586,3 +2586,48 @@ test('a dropped image uploads into the panel under the pointer', async () => {
     const after = await projectDocument('Page drop upload')
     expect(after.document.pages[0]!.panels[0]!.imageHash).toBeTruthy()
 }, 60_000)
+
+test('clipboard image paste and panel copy/paste work in the page editor', async () => {
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
+    const project = await createMangaProject('Clipboard test', typographyTestDocument())
+    await openMangaProject(project.id)
+    const pageCanvas = page.locator('[data-page-id] canvas.upper-canvas').first()
+    await pageCanvas.waitFor()
+    const initial = await projectDocument('Clipboard test')
+    const firstPanel = initial.document.pages[0]!.panels[0]!
+    const canvasBox = await pageCanvas.boundingBox()
+    if (!canvasBox) throw new Error('missing page canvas')
+    const pageWidth = initial.document.pages[0]!.width
+    const pageHeight = initial.document.pages[0]!.height
+    const panelX = canvasBox.x + ((firstPanel.x + firstPanel.width / 2) / pageWidth) * canvasBox.width
+    const panelY = canvasBox.y + ((firstPanel.y + firstPanel.height / 2) / pageHeight) * canvasBox.height
+    await page.mouse.click(panelX, panelY)
+    const png = Uint8Array.from(
+        atob(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+        ),
+        (character) => character.charCodeAt(0),
+    )
+    await page.evaluate((bytes) => {
+        const data = new DataTransfer()
+        data.items.add(new File([new Uint8Array(bytes)], 'paste.png', { type: 'image/png' }))
+        const event = new ClipboardEvent('paste', { bubbles: true })
+        Object.defineProperty(event, 'clipboardData', { value: data })
+        window.dispatchEvent(event)
+    }, [...png])
+    await page.waitForTimeout(1200)
+    await page.getByRole('button', { name: '保存', exact: true }).click()
+    await page.waitForTimeout(400)
+    const withImage = await projectDocument('Clipboard test')
+    expect(withImage.document.pages[0]!.panels[0]!.imageHash).toBeTruthy()
+    await page.mouse.click(panelX, panelY)
+    await page.keyboard.press('Control+C')
+    await page.keyboard.press('Control+V')
+    await page.waitForTimeout(300)
+    await page.getByRole('button', { name: '保存', exact: true }).click()
+    await page.waitForTimeout(300)
+    const copied = await projectDocument('Clipboard test')
+    expect(copied.document.pages[0]!.panels.length).toBe(
+        withImage.document.pages[0]!.panels.length + 1,
+    )
+}, 60_000)

@@ -56,6 +56,7 @@
     let revision = $state(0)
     let pageIndex = $state(0)
     let selectedId = $state<string>()
+    let panelClipboard: MangaPanel | undefined
     let studioPanelId = $state<string>()
     let vertexMode = $state(false)
     let vertexPanelId = $state<string>()
@@ -279,11 +280,13 @@
         void load()
         window.addEventListener('beforeunload', beforeUnload)
         window.addEventListener('keydown', handleShortcuts)
+        window.addEventListener('paste', handlePaste)
     })
 
     onDestroy(() => {
         window.removeEventListener('beforeunload', beforeUnload)
         window.removeEventListener('keydown', handleShortcuts)
+        window.removeEventListener('paste', handlePaste)
         if (draftTimer) clearTimeout(draftTimer)
         clearAutosaveTimers()
     })
@@ -889,6 +892,49 @@
         markPageDirty()
     }
 
+    function copyPanel(): void {
+        if (!selected) return
+        panelClipboard = clonePanel(selected)
+    }
+
+    function pastePanel(): void {
+        if (!page || !panelClipboard) return
+        const copy = clonePanel(panelClipboard)
+        copy.x += 24
+        copy.y += 24
+        patchPage(pageIndex, (current) => ({
+            ...current,
+            panels: [...current.panels, copy],
+        }))
+        selectedId = copy.id
+        markPageDirty()
+    }
+
+    async function handlePaste(event: ClipboardEvent): Promise<void> {
+        const target = event.target instanceof HTMLElement ? event.target : null
+        if (
+            target?.closest('input, textarea, select, [contenteditable="true"]') ||
+            studioPanelId ||
+            linksOpen ||
+            stylesOpen
+        ) {
+            return
+        }
+        const image = [...(event.clipboardData?.files ?? [])].find((file) =>
+            file.type.startsWith('image/'),
+        )
+        if (image) {
+            if (!selected) return
+            event.preventDefault()
+            await uploadImageToPanel(selected.id, image)
+            return
+        }
+        if (panelClipboard) {
+            event.preventDefault()
+            pastePanel()
+        }
+    }
+
     function handleShortcuts(event: KeyboardEvent): void {
         const target = event.target as HTMLElement | null
         if (
@@ -899,7 +945,10 @@
         ) {
             return
         }
-        if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
+        if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'c') {
+            event.preventDefault()
+            copyPanel()
+        } else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
             event.preventDefault()
             if (event.shiftKey) redoPage()
             else undoPage()
@@ -1919,6 +1968,7 @@
                         <button class="toolbar" onclick={() => updatePanel(selected.id, { imageX: 0, imageY: 0, imageScale: 1, imageRotation: 0, imageFlipX: false, imageFlipY: false, imageCropX: 0, imageCropY: 0, imageCropWidth: 1, imageCropHeight: 1, imageFilter: 'none' })}>重置图片</button>
                         <button class="toolbar text-red-700" onclick={() => removePanel(selected.id)}>删除分格</button>
                         <button class="toolbar" onclick={duplicatePanel}>复制分格</button>
+                        <button class="toolbar" onclick={pastePanel} disabled={!panelClipboard}>粘贴分格</button>
                         <button class="toolbar" onclick={() => splitPanel('vertical')} disabled={vertexMode || knifeMode}>左右切分</button>
                         <button class="toolbar" onclick={() => splitPanel('horizontal')} disabled={vertexMode || knifeMode}>上下切分</button>
                         <button class="toolbar" onclick={() => (selectedId = undefined)}>取消选择</button>
