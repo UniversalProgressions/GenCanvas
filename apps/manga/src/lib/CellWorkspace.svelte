@@ -2413,7 +2413,7 @@
     class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
     role="dialog"
     aria-modal="true"
-    aria-label="Panel Studio"
+    aria-label="Cell Workspace"
     onclick={requestClose}
     onkeydown={(event) => {
         if (event.key === 'Escape') requestClose()
@@ -2427,7 +2427,7 @@
     >
         <header class="flex items-center gap-2 border-b border-white/10 px-3 py-2">
             <div class="mr-auto text-sm font-semibold">
-                Panel Studio
+                Cell Workspace
                 <span
                     class="ml-2 text-[11px] font-normal text-white/50"
                     title="页面尺寸 / 分格布局尺寸 / 绘图与模型栅格尺寸"
@@ -2464,7 +2464,7 @@
         {#if draftAvailable}
             <div class="flex flex-wrap items-center gap-2 border-b border-amber-400/30 bg-amber-950/30 px-3 py-2 text-xs text-amber-100">
                 <span class="mr-auto">
-                    发现未应用的 Panel Studio 编辑 · {new Date(draftAvailable.savedAt).toLocaleString()}
+                    发现未应用的 Cell Workspace 编辑 · {new Date(draftAvailable.savedAt).toLocaleString()}
                 </span>
                 <button class="toolbar" onclick={() => void restoreStudioDraft()}>恢复编辑</button>
                 <button class="toolbar" onclick={() => void discardStudioDraft()}>丢弃草稿</button>

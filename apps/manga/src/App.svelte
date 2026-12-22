@@ -13,7 +13,6 @@
         parseMangaDocument,
     } from '@gencanvas/shared'
     import { createClient, ApiError } from '@gencanvas/web-common'
-    import PanelStudio from './lib/PanelStudio.svelte'
     import { zipSync } from 'fflate'
     import PageCanvas from './lib/PageCanvas.svelte'
     import ProjectLinksPanel from './lib/ProjectLinksPanel.svelte'
@@ -57,7 +56,10 @@
     let pageIndex = $state(0)
     let selectedId = $state<string>()
     let panelClipboard: MangaPanel | undefined
-    let studioPanelId = $state<string>()
+    let cellWorkspacePanelId = $state<string>()
+    let CellWorkspaceComponent = $state<
+        typeof import('./lib/CellWorkspace.svelte')['default']
+    >()
     let vertexMode = $state(false)
     let vertexPanelId = $state<string>()
     let vertexStartPoints = $state<MangaPanelPoint[] | undefined>()
@@ -112,7 +114,7 @@
     let fileInput = $state<HTMLInputElement>()
     const page = $derived(manga?.pages[pageIndex])
     const selected = $derived(page?.panels.find((panel) => panel.id === selectedId))
-    const studioPanel = $derived(page?.panels.find((panel) => panel.id === studioPanelId))
+    const cellWorkspacePanel = $derived(page?.panels.find((panel) => panel.id === cellWorkspacePanelId))
     const saveState = $derived(
         saving
             ? 'saving'
@@ -995,7 +997,7 @@
         const target = event.target instanceof HTMLElement ? event.target : null
         if (
             target?.closest('input, textarea, select, [contenteditable="true"]') ||
-            studioPanelId ||
+            cellWorkspacePanelId ||
             linksOpen ||
             stylesOpen
         ) {
@@ -1020,7 +1022,7 @@
         const target = event.target as HTMLElement | null
         if (
             target?.closest('input, textarea, select, [contenteditable="true"]') ||
-            studioPanelId ||
+            cellWorkspacePanelId ||
             linksOpen ||
             stylesOpen
         ) {
@@ -1497,18 +1499,27 @@
         }
     }
 
-    function openStudio(panelId: string): void {
+    async function openCellWorkspace(panelId: string): Promise<void> {
         if (busy) return
         selectedId = panelId
-        studioPanelId = panelId
+        cellWorkspacePanelId = panelId
+        if (!CellWorkspaceComponent) {
+            try {
+                const module = await import('./lib/CellWorkspace.svelte')
+                CellWorkspaceComponent = module.default
+            } catch (cause) {
+                cellWorkspacePanelId = undefined
+                error = message(cause)
+            }
+        }
     }
 
-    async function applyStudio(
+    async function applyCellWorkspace(
         layers: MangaPanelLayer[],
         raster: { width: number; height: number; fit: 'contain' | 'cover' | 'stretch' },
     ): Promise<void> {
         if (saveInFlight) await saveInFlight
-        if (!current || !manga || !studioPanelId) return
+        if (!current || !manga || !cellWorkspacePanelId) return
         const project = current
         const next: MangaDocument = {
             ...manga,
@@ -1518,7 +1529,7 @@
                     : {
                           ...page,
                           panels: page.panels.map((panel) =>
-                              panel.id === studioPanelId
+                              panel.id === cellWorkspacePanelId
                                   ? {
                                         ...panel,
                                         layers,
@@ -1945,7 +1956,7 @@
             <button class="toolbar" onclick={() => (stylesOpen = true)}>Styles</button>
             <button class="toolbar" onclick={() => (storageOpen = true)}>存储</button>
             <button class="toolbar text-red-700" onclick={() => void deleteCurrentProject()} disabled={!current || busy}>删除项目</button>
-            <button class="toolbar" onclick={() => selected && openStudio(selected.id)} disabled={!selected || busy || vertexMode || knifeMode || mergeMode}>编辑分格</button>
+            <button class="toolbar" onclick={() => selected && openCellWorkspace(selected.id)} disabled={!selected || busy || vertexMode || knifeMode || mergeMode}>编辑分格</button>
             {#if vertexMode}
                 <button class="toolbar primary" onclick={finishVertexEdit}>完成顶点</button>
                 <button class="toolbar" onclick={cancelVertexEdit}>取消顶点</button>
@@ -2025,7 +2036,7 @@
                             {vertexMode}
                             {knifeMode}
                             onselect={selectPanel}
-                            onopen={openStudio}
+                            onopen={openCellWorkspace}
                             onchange={changePanelGeometry}
                             onpoints={updatePanelPoints}
                             onvertexcancel={cancelVertexEdit}
@@ -2249,15 +2260,15 @@
         </div>
     {/if}
 
-    {#if studioPanel && current}
-        <PanelStudio
+    {#if cellWorkspacePanel && current && CellWorkspaceComponent}
+        <CellWorkspaceComponent
             projectId={current.id}
-            panel={studioPanel}
+            panel={cellWorkspacePanel}
             {api}
             pageWidth={page?.width}
             pageHeight={page?.height}
-            onapply={applyStudio}
-            onclose={() => (studioPanelId = undefined)}
+            onapply={applyCellWorkspace}
+            onclose={() => (cellWorkspacePanelId = undefined)}
         />
     {/if}
 

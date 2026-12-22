@@ -390,6 +390,9 @@ migration:
 - **Pinning from the cover's thumbnail** (`docs/atlas/covers.md` §10).
 - **PWA/offline.** The server is required now, for both tools; offline editing is a different
   project, not a service-worker step.
+- [x] Page Editor / Cell Workspace split (2026-12-22): Cell Workspace is a lazy-loaded surface,
+      Page Editor keeps page/cell ownership, and the same-tab overlay is the first launch mode;
+      see `docs/manga/cell-workspace-split.md`.
 - **Krita `.kra` cell linking — deferred to the end (2026-12-12).** Each cell should eventually link
   to one Krita project file, with a cached `mergedimage.png` preview, open/relink/refresh actions and
   optional file-watching. Deferred because GenCanvas runs in WSL while Krita and `.kra` files live on

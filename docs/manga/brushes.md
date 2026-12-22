@@ -5,7 +5,7 @@ smudge/blur remain.
 
 ## Stabilizer
 
-The Studio brush is a `PencilBrush` subclass (`StabilizedBrush` in `PanelStudio.svelte`) whose point
+The Studio brush is a `PencilBrush` subclass (`StabilizedBrush` in `CellWorkspace.svelte`) whose point
 intake is damped toward the previous point:
 
 ```text

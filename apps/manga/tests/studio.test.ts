@@ -127,7 +127,7 @@ async function openExistingProject(name: string): Promise<void> {
 }
 
 async function waitForStudioClosed(): Promise<void> {
-    await page.getByText('Panel Studio').waitFor({ state: 'detached' })
+    await page.getByText('Cell Workspace').waitFor({ state: 'detached' })
 }
 
 async function applyStudioAndWait(): Promise<void> {
@@ -194,8 +194,8 @@ async function openStudio(): Promise<void> {
     const box = await canvas.boundingBox()
     if (!box) throw new Error('page canvas has no box')
     await page.mouse.dblclick(box.x + box.width * 0.5, box.y + box.height * 0.16)
-    await page.getByText('Panel Studio').waitFor()
-    await page.locator('[aria-label="Panel Studio"] canvas.upper-canvas').first().waitFor()
+    await page.getByText('Cell Workspace').waitFor()
+    await page.locator('[aria-label="Cell Workspace"] canvas.upper-canvas').first().waitFor()
 }
 
 async function projectId(name: string): Promise<string> {
@@ -274,7 +274,7 @@ async function createMangaProject(
     )
 }
 
-test('Panel Studio edits, saves, rejects unsaved changes, and preserves the page', async () => {
+test('Cell Workspace edits, saves, rejects unsaved changes, and preserves the page', async () => {
     await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
     await openProject('Manga Studio test')
     await page.getByRole('button', { name: '100%', exact: true }).click()
@@ -303,7 +303,7 @@ test('Panel Studio edits, saves, rejects unsaved changes, and preserves the page
     await page.getByRole('button', { name: '在画布上编辑文字' }).click()
     const inline = page.locator('textarea[aria-label="编辑文字"]')
     await inline.waitFor()
-    await inline.fill('中文 Panel Studio 测试')
+    await inline.fill('中文 Cell Workspace 测试')
     await inline.press('Control+Enter')
     await page.getByLabel('方向').selectOption('vertical')
     const pixel = Buffer.from(
@@ -311,7 +311,7 @@ test('Panel Studio edits, saves, rejects unsaved changes, and preserves the page
         'base64',
     )
     await page.getByRole('button', { name: '组', exact: true }).click()
-    const studio = page.getByRole('dialog', { name: 'Panel Studio' })
+    const studio = page.getByRole('dialog', { name: 'Cell Workspace' })
     await uploadAndWait(studio.locator('input[type=file]').nth(0), {
         name: 'reference.png',
         mimeType: 'image/png',
@@ -661,7 +661,7 @@ test('undoes a page edit from the page history', async () => {
     expect(after.document.pages[0]?.panels.length).toBe(count)
 }, 30_000)
 
-test('restores an unapplied Panel Studio draft', async () => {
+test('restores an unapplied Cell Workspace draft', async () => {
     await page.getByRole('button', { name: 'Manga Studio test' }).first().click()
     await page.getByRole('button', { name: '适应' }).click()
     await waitForRender()
@@ -673,7 +673,7 @@ test('restores an unapplied Panel Studio draft', async () => {
     await page.reload({ waitUntil: 'domcontentloaded' })
     await openExistingProject('Manga Studio test')
     await openStudio()
-    await page.getByText('发现未应用的 Panel Studio 编辑').waitFor()
+    await page.getByText('发现未应用的 Cell Workspace 编辑').waitFor()
     await page.getByRole('button', { name: '恢复编辑' }).click()
     await applyStudioAndWait()
     await page.getByRole('button', { name: '关闭' }).click()
@@ -695,7 +695,7 @@ test('draws a custom bubble outline', async () => {
     await page.getByRole('button', { name: '+ 泡' }).click()
     await page.getByRole('button', { name: '自由绘制轮廓' }).click()
     await page.getByRole('button', { name: /在画布上拖出轮廓/ }).waitFor()
-    const canvas = page.locator('[aria-label="Panel Studio"] canvas.upper-canvas').first()
+    const canvas = page.locator('[aria-label="Cell Workspace"] canvas.upper-canvas').first()
     await canvas.scrollIntoViewIfNeeded()
     const box = await canvas.boundingBox()
     if (!box) throw new Error('studio canvas has no box')
@@ -1880,12 +1880,12 @@ test('screentone and speed-line patterns respond to their settings', async () =>
     expect(result.speedNarrow).toBeLessThan(result.speedMany)
 }, 30_000)
 
-test('Panel Studio creates a screentone paint layer', async () => {
+test('Cell Workspace creates a screentone paint layer', async () => {
     await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
     const project = await createMangaProject('Pattern test', vertexTestDocument())
     await openMangaProject(project.id)
     await openStudio()
-    const studio = page.locator('[aria-label="Panel Studio"]')
+    const studio = page.locator('[aria-label="Cell Workspace"]')
     await studio.getByRole('button', { name: '网点', exact: true }).click()
     await studio.getByText('Tone', { exact: true }).first().waitFor()
     await applyStudioAndWait()
@@ -2069,7 +2069,7 @@ test('auto-fit and text shadow survive save, reopen and Studio controls', async 
 
     await openMangaProject(project.id)
     await openStudio()
-    const studio = page.getByRole('dialog', { name: 'Panel Studio' })
+    const studio = page.getByRole('dialog', { name: 'Cell Workspace' })
     expect(await studio.getByLabel('自动缩放').isChecked()).toBe(true)
     expect(await studio.getByLabel('文字阴影').isChecked()).toBe(true)
     await studio.getByRole('button', { name: '关闭' }).click()
@@ -2081,7 +2081,7 @@ test('custom font upload persists the font and a subset after apply', async () =
     const project = await createMangaProject('Custom font test', typographyTestDocument())
     await openMangaProject(project.id)
     await openStudio()
-    const studio = page.getByRole('dialog', { name: 'Panel Studio' })
+    const studio = page.getByRole('dialog', { name: 'Cell Workspace' })
     await uploadAndWait(studio.locator('input[type=file]').nth(2), {
         name: 'test-font.ttf',
         mimeType: 'font/ttf',
@@ -2151,42 +2151,42 @@ test('vertical CJK punctuation hangs and uses upright cell offsets', async () =>
 }, 30_000)
 
 
-test('Panel Studio renders a tall vertical text layer', async () => {
+test('Cell Workspace renders a tall vertical text layer', async () => {
     await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
     const project = await createMangaProject('Vertical Studio test', verticalStudioTestDocument())
     await openMangaProject(project.id)
     await openStudio()
-    const studio = page.getByRole('dialog', { name: 'Panel Studio' })
+    const studio = page.getByRole('dialog', { name: 'Cell Workspace' })
     await studio.getByText('Auto-fit shadow', { exact: true }).first().waitFor()
     await studio.getByRole('button', { name: '关闭' }).click()
     await waitForStudioClosed()
 }, 60_000)
 
 
-test('Panel Studio renders a vertical bubble text layer', async () => {
+test('Cell Workspace renders a vertical bubble text layer', async () => {
     await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
     const project = await createMangaProject('Vertical bubble test', verticalBubbleTestDocument())
     await openMangaProject(project.id)
     await openStudio()
-    const studio = page.getByRole('dialog', { name: 'Panel Studio' })
+    const studio = page.getByRole('dialog', { name: 'Cell Workspace' })
     await studio.getByText('Auto-fit shadow', { exact: true }).first().waitFor()
     await studio.getByRole('button', { name: '关闭' }).click()
     await waitForStudioClosed()
 }, 60_000)
 
-test('Panel Studio renders horizontal text as line groups', async () => {
+test('Cell Workspace renders horizontal text as line groups', async () => {
     await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
     const project = await createMangaProject('Horizontal line group test', typographyTestDocument())
     await openMangaProject(project.id)
     await openStudio()
-    const studio = page.getByRole('dialog', { name: 'Panel Studio' })
+    const studio = page.getByRole('dialog', { name: 'Cell Workspace' })
     await studio.getByText('Auto-fit shadow', { exact: true }).first().waitFor()
     await page.evaluate(
         () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
     )
     const darkPixels = await page.evaluate(() => {
         const canvas = document.querySelector(
-            '[aria-label="Panel Studio"] canvas.lower-canvas',
+            '[aria-label="Cell Workspace"] canvas.lower-canvas',
         ) as HTMLCanvasElement | null
         const context = canvas?.getContext('2d')
         if (!context) return 0
@@ -2224,7 +2224,7 @@ test('inline text editor uses the renderer inset and writing mode', async () => 
     const horizontal = await createMangaProject('Inline editor horizontal', typographyTestDocument())
     await openMangaProject(horizontal.id)
     await openStudio()
-    const studio = page.getByRole('dialog', { name: 'Panel Studio' })
+    const studio = page.getByRole('dialog', { name: 'Cell Workspace' })
     await studio.getByRole('button', { name: '在画布上编辑文字' }).click()
     const horizontalStyle = await page.locator('textarea[aria-label="编辑文字"]').evaluate((element) => {
         const style = getComputedStyle(element)
@@ -2253,7 +2253,7 @@ test('inline text editor uses the renderer inset and writing mode', async () => 
     const vertical = await createMangaProject('Inline editor vertical', verticalStudioTestDocument())
     await openMangaProject(vertical.id)
     await openStudio()
-    const verticalStudio = page.getByRole('dialog', { name: 'Panel Studio' })
+    const verticalStudio = page.getByRole('dialog', { name: 'Cell Workspace' })
     await verticalStudio.getByRole('button', { name: '在画布上编辑文字' }).click()
     const verticalStyle = await page.locator('textarea[aria-label="编辑文字"]').evaluate((element) => {
         const style = getComputedStyle(element)
@@ -2412,14 +2412,14 @@ test('Studio raster resolution is independent from the panel box', async () => {
     const project = await createMangaProject('Raster resolution test', typographyTestDocument())
     await openMangaProject(project.id)
     await openStudio()
-    const studio = page.getByRole('dialog', { name: 'Panel Studio' })
+    const studio = page.getByRole('dialog', { name: 'Cell Workspace' })
     await studio.getByLabel('绘图分辨率宽').fill('640')
     await studio.getByLabel('绘图分辨率高').fill('480')
     await studio.getByLabel('设置绘图分辨率').click()
     await page.waitForTimeout(250)
     await studio.getByRole('button', { name: '+ 绘' }).click()
     await studio.getByRole('button', { name: '✎' }).click()
-    const studioCanvas = page.locator('[aria-label="Panel Studio"] canvas.upper-canvas').first()
+    const studioCanvas = page.locator('[aria-label="Cell Workspace"] canvas.upper-canvas').first()
     const box = await studioCanvas.boundingBox()
     if (!box) throw new Error('studio canvas has no box')
     await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.3)
@@ -2478,7 +2478,7 @@ test('group preview keeps the Studio canvas stage geometry', async () => {
     const project = await createMangaProject('Group preview geometry', typographyTestDocument())
     await openMangaProject(project.id)
     await openStudio()
-    const studio = page.getByRole('dialog', { name: 'Panel Studio' })
+    const studio = page.getByRole('dialog', { name: 'Cell Workspace' })
     const stage = studio.locator('.studio-canvas-stage')
     const before = await stage.evaluate((element) => element.getBoundingClientRect().toJSON())
     await studio.getByRole('button', { name: '组预览' }).click()
@@ -2499,7 +2499,7 @@ test('Studio view zoom and pan are view-only and start centered', async () => {
     const project = await createMangaProject('Studio viewport test', typographyTestDocument())
     await openMangaProject(project.id)
     await openStudio()
-    const studio = page.getByRole('dialog', { name: 'Panel Studio' })
+    const studio = page.getByRole('dialog', { name: 'Cell Workspace' })
     const viewport = studio.locator('.studio-viewport')
     const stage = studio.locator('.studio-canvas-stage')
     const viewportBox = await viewport.boundingBox()
@@ -2535,7 +2535,7 @@ test('model repaint exposes base model and LoRA controls', async () => {
     const project = await createMangaProject('Model options test', typographyTestDocument())
     await openMangaProject(project.id)
     await openStudio()
-    const studio = page.getByRole('dialog', { name: 'Panel Studio' })
+    const studio = page.getByRole('dialog', { name: 'Cell Workspace' })
     await studio.getByRole('button', { name: '模型重绘' }).click()
     await studio.getByLabel('Base model').waitFor()
     await studio.getByLabel('添加 LoRA').waitFor()

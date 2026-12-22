@@ -179,3 +179,11 @@ Krita `.kra` 与单元格的链接先不做，放到最后。原因是当前 Gen
 - 页面立即重绘、进入现有保存流程
 
 Cell Workspace、Krita 文件链接和 AI 复刻都暂不进入实现范围。
+
+
+## 2026-12-22 架构拆分决定
+
+第一个拆分已经落地：`CellWorkspace.svelte` 作为独立组件由 Page Editor 动态 import，Page Editor
+不进入 Cell Workspace 的构建 chunk；第一版仍为同标签页 overlay，暂不做跨窗口保存。原因和边界见
+[`docs/manga/cell-workspace-split.md`](../docs/manga/cell-workspace-split.md)。旧名 Panel Studio
+统一改为 Cell Workspace。
