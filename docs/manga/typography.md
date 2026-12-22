@@ -25,7 +25,8 @@ renderer.
   Canvas 2D and by a Fabric `Shadow` in the Studio. An absent `shadowColor` means no shadow.
 - **Text decoration presets.** `textDecor` stores one of `plain`, `standard`, `inverse`, `comic`,
   `neon`, `band`, `glitch`. Presets derive fill/stroke/shadow (and a band background) from the base
-  font size, and are applied consistently by the shared Canvas renderer and Fabric Studio. Manual
+  font size, and are applied consistently by the shared Canvas renderer and Fabric Studio. `comic`
+  adds a sharp offset ghost; `glitch` adds cyan/magenta ghost passes behind the main text. Manual
   stroke/shadow fields remain available when the preset is `plain`.
 - **Vertical punctuation.** `layoutVerticalText` builds right-to-left columns; a closing mark that
   would start a column hangs on the previous column, and an opening mark at a column bottom is

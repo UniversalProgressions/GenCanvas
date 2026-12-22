@@ -23,6 +23,7 @@
         panelOutline,
         panelRasterSize,
         rasterFitRect,
+        textDecorPasses,
         textDecorStyle,
         type MangaPanel,
         type MangaRasterFit,
@@ -1137,7 +1138,7 @@
         const lineHeight = size * (layer.lineHeight ?? 1.2)
         const align = layer.align ?? 'left'
         const left = align === 'center' ? layer.width / 2 : align === 'right' ? layer.width - padding : padding
-        return lines.map((line, index) => new FabricText(line, {
+        const base = lines.map((line, index) => new FabricText(line, {
             left,
             top: padding + index * lineHeight,
             originX: align,
@@ -1155,6 +1156,30 @@
                 ? { stroke: layer.strokeColor ?? '#111111', strokeWidth: layer.strokeWidth }
                 : {}),
         } as never))
+        const passes = textDecorPasses(layer.textDecor, layer.fontSize ?? 32)
+        const decorated: FabricText[] = []
+        for (const pass of passes) {
+            for (const line of base) {
+                const copy = await line.clone()
+                copy.set({
+                    left: (line.left ?? 0) + pass.dx,
+                    top: (line.top ?? 0) + pass.dy,
+                    fill: pass.color,
+                    stroke: pass.strokeColor ?? pass.color,
+                    strokeWidth: pass.strokeWidth ?? 0,
+                    shadow: pass.shadowColor
+                        ? new Shadow({
+                              color: pass.shadowColor,
+                              blur: pass.shadowBlur ?? 0,
+                              offsetX: 0,
+                              offsetY: 0,
+                          })
+                        : null,
+                })
+                decorated.push(copy)
+            }
+        }
+        return [...decorated, ...base]
     }
 
     async function makeHorizontalTextObject(layer: MangaPanelLayer): Promise<Group> {
@@ -1201,7 +1226,7 @@
         const columnWidth = size * 1.15
         const family = fontFamilyForLayer(layer, false)
         const shadow = fabricShadow(layer) ?? null
-        return glyphs.map((glyph) => {
+        const base = glyphs.map((glyph) => {
             const cx =
                 layer.width / 2 +
                 ((columns - 1) / 2) * columnWidth -
@@ -1224,6 +1249,30 @@
                     : {}),
             } as never)
         })
+        const passes = textDecorPasses(layer.textDecor, layer.fontSize ?? 32)
+        const decorated: FabricText[] = []
+        for (const pass of passes) {
+            for (const glyph of base) {
+                const copy = await glyph.clone()
+                copy.set({
+                    left: (glyph.left ?? 0) + pass.dx,
+                    top: (glyph.top ?? 0) + pass.dy,
+                    fill: pass.color,
+                    stroke: pass.strokeColor ?? pass.color,
+                    strokeWidth: pass.strokeWidth ?? 0,
+                    shadow: pass.shadowColor
+                        ? new Shadow({
+                              color: pass.shadowColor,
+                              blur: pass.shadowBlur ?? 0,
+                              offsetX: 0,
+                              offsetY: 0,
+                          })
+                        : null,
+                })
+                decorated.push(copy)
+            }
+        }
+        return [...decorated, ...base]
     }
 
     async function makeVerticalTextObject(layer: MangaPanelLayer): Promise<Group> {

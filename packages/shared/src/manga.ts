@@ -47,6 +47,16 @@ export const MANGA_TEXT_DECORS = [
 ] as const
 export type MangaTextDecor = (typeof MANGA_TEXT_DECORS)[number]
 
+export interface MangaTextDecorPass {
+  color: string
+  dx: number
+  dy: number
+  strokeColor?: string | undefined
+  strokeWidth?: number | undefined
+  shadowColor?: string | undefined
+  shadowBlur?: number | undefined
+}
+
 export interface MangaTextDecorStyle {
   fill?: string | undefined
   strokeColor?: string | undefined
@@ -112,6 +122,44 @@ export function textDecorStyle(
     default:
       return {}
   }
+}
+
+/** Additional text-effect passes drawn behind the main text (ghost/glitch layers). */
+export function textDecorPasses(
+  decor: MangaTextDecor | undefined,
+  fontSize: number,
+): MangaTextDecorPass[] {
+  const size = Math.max(1, fontSize)
+  if (decor === 'comic') {
+    return [
+      {
+        color: '#111013',
+        dx: size * 0.08,
+        dy: size * 0.08,
+        strokeColor: '#111013',
+        strokeWidth: size * 0.14,
+      },
+    ]
+  }
+  if (decor === 'glitch') {
+    return [
+      {
+        color: '#00e5ff',
+        dx: -size * 0.05,
+        dy: -size * 0.035,
+        strokeColor: '#00e5ff',
+        strokeWidth: size * 0.08,
+      },
+      {
+        color: '#ff00a8',
+        dx: size * 0.05,
+        dy: size * 0.035,
+        strokeColor: '#ff00a8',
+        strokeWidth: size * 0.08,
+      },
+    ]
+  }
+  return []
 }
 
 export const MANGA_IMAGE_FILTERS = [

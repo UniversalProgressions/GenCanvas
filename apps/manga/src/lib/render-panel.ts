@@ -2,6 +2,7 @@ import {
     panelHasCustomOutline,
     panelOutline,
     rasterFitRect,
+    textDecorPasses,
     textDecorStyle,
     type MangaPage,
     type MangaPanel,
@@ -261,6 +262,33 @@ export function filterImageSource(
 
 
 export function drawLayerText(
+    context: CanvasRenderingContext2D,
+    layer: MangaPanelLayer,
+    x: number,
+    y: number,
+): void {
+    for (const pass of textDecorPasses(layer.textDecor, layer.fontSize ?? 32)) {
+        drawLayerTextBase(
+            context,
+            {
+                ...layer,
+                textDecor: undefined,
+                color: pass.color,
+                strokeColor: pass.strokeColor,
+                strokeWidth: pass.strokeWidth ?? 0,
+                shadowColor: pass.shadowColor,
+                shadowBlur: pass.shadowBlur ?? 0,
+                shadowOffsetX: 0,
+                shadowOffsetY: 0,
+            },
+            x + pass.dx,
+            y + pass.dy,
+        )
+    }
+    drawLayerTextBase(context, layer, x, y)
+}
+
+function drawLayerTextBase(
     context: CanvasRenderingContext2D,
     sourceLayer: MangaPanelLayer,
     x: number,
