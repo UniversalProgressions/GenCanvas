@@ -466,6 +466,7 @@ describe('platform + atlas', () => {
                   shadowBlur: 3,
                   shadowOffsetX: 4,
                   shadowOffsetY: 5,
+                  textDecor: 'comic',
                 },
                 {
                   id: 'layer-reference-1',
@@ -516,6 +517,7 @@ describe('platform + atlas', () => {
     expect(savedBody.document.pages[0]?.panels[0]?.layers?.[2]?.shadowBlur).toBe(3)
     expect(savedBody.document.pages[0]?.panels[0]?.layers?.[2]?.shadowOffsetX).toBe(4)
     expect(savedBody.document.pages[0]?.panels[0]?.layers?.[2]?.shadowOffsetY).toBe(5)
+    expect(savedBody.document.pages[0]?.panels[0]?.layers?.[2]?.textDecor).toBe('comic')
     expect(savedBody.document.pages[0]?.panels[0]?.layers?.[2]?.blendMode).toBe('multiply')
     expect(savedBody.document.pages[0]?.panels[0]?.layers?.[2]?.groupId).toBe('layer-group-1')
     expect(savedBody.document.pages[0]?.panels[0]?.layers?.[1]?.maskHash).toBe(assetHash)

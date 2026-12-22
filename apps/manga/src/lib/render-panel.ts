@@ -2,6 +2,7 @@ import {
     panelHasCustomOutline,
     panelOutline,
     rasterFitRect,
+    textDecorStyle,
     type MangaPage,
     type MangaPanel,
     type MangaPanelLayer,
@@ -261,12 +262,23 @@ export function filterImageSource(
 
 export function drawLayerText(
     context: CanvasRenderingContext2D,
-    layer: MangaPanelLayer,
+    sourceLayer: MangaPanelLayer,
     x: number,
     y: number,
 ): void {
-    const text = layer.text ?? ''
+    const text = sourceLayer.text ?? ''
     if (text.length === 0) return
+    const decor = textDecorStyle(sourceLayer.textDecor, sourceLayer.fontSize ?? 32)
+    const layer: MangaPanelLayer = {
+        ...sourceLayer,
+        ...(decor.fill ? { color: decor.fill } : {}),
+        ...(decor.strokeColor ? { strokeColor: decor.strokeColor } : {}),
+        ...(decor.strokeWidth !== undefined ? { strokeWidth: decor.strokeWidth } : {}),
+        ...(decor.shadowColor ? { shadowColor: decor.shadowColor } : {}),
+        ...(decor.shadowBlur !== undefined ? { shadowBlur: decor.shadowBlur } : {}),
+        ...(decor.shadowOffsetX !== undefined ? { shadowOffsetX: decor.shadowOffsetX } : {}),
+        ...(decor.shadowOffsetY !== undefined ? { shadowOffsetY: decor.shadowOffsetY } : {}),
+    }
     const padding = 12
     const baseSize = layer.fontSize ?? 32
     const minFontSize = layer.minFontSize ?? 8
@@ -278,6 +290,10 @@ export function drawLayerText(
         `${layer.fontWeight ?? 400} ${size}px ${fontFamilyForLayer(layer)}`
     context.save()
     try {
+        if (decor.background) {
+            context.fillStyle = decor.background
+            context.fillRect(x, y, sourceLayer.width, sourceLayer.height)
+        }
         context.fillStyle = layer.color ?? '#111111'
         context.textBaseline = 'top'
         const spacingContext = context as CanvasRenderingContext2D & {

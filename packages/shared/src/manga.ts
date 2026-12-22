@@ -36,6 +36,84 @@ export interface MangaBubblePoint {
 }
 export type MangaBubbleTail = 'triangle' | 'none'
 
+export const MANGA_TEXT_DECORS = [
+  'plain',
+  'standard',
+  'inverse',
+  'comic',
+  'neon',
+  'band',
+  'glitch',
+] as const
+export type MangaTextDecor = (typeof MANGA_TEXT_DECORS)[number]
+
+export interface MangaTextDecorStyle {
+  fill?: string | undefined
+  strokeColor?: string | undefined
+  strokeWidth?: number | undefined
+  shadowColor?: string | undefined
+  shadowBlur?: number | undefined
+  shadowOffsetX?: number | undefined
+  shadowOffsetY?: number | undefined
+  background?: string | undefined
+}
+
+/** Text decoration presets; ratios are relative to the text layer's base font size. */
+export function textDecorStyle(
+  decor: MangaTextDecor | undefined,
+  fontSize: number,
+): MangaTextDecorStyle {
+  const size = Math.max(1, fontSize)
+  switch (decor) {
+    case 'standard':
+      return {
+        fill: '#ffffff',
+        strokeColor: '#000000',
+        strokeWidth: size * 0.22,
+        shadowColor: 'rgba(0, 0, 0, 0.5)',
+        shadowBlur: size * 0.04,
+        shadowOffsetX: size * 0.04,
+        shadowOffsetY: size * 0.04,
+      }
+    case 'inverse':
+      return { fill: '#141414', strokeColor: '#ffffff', strokeWidth: size * 0.28 }
+    case 'comic':
+      return {
+        fill: '#ffd23f',
+        strokeColor: '#111013',
+        strokeWidth: size * 0.14,
+        shadowColor: '#111013',
+        shadowBlur: 0,
+        shadowOffsetX: size * 0.08,
+        shadowOffsetY: size * 0.08,
+      }
+    case 'neon':
+      return {
+        fill: '#ffffff',
+        strokeColor: '#0a3a4c',
+        strokeWidth: size * 0.14,
+        shadowColor: '#25e0ff',
+        shadowBlur: size * 0.14,
+        shadowOffsetX: 0,
+        shadowOffsetY: 0,
+      }
+    case 'band':
+      return { fill: '#ffffff', background: 'rgba(10, 10, 12, 0.75)' }
+    case 'glitch':
+      return {
+        fill: '#ffffff',
+        strokeColor: '#0a0a0f',
+        strokeWidth: size * 0.08,
+        shadowColor: '#00e5ff',
+        shadowBlur: 0,
+        shadowOffsetX: size * 0.05,
+        shadowOffsetY: size * 0.035,
+      }
+    default:
+      return {}
+  }
+}
+
 export const MANGA_IMAGE_FILTERS = [
   'none',
   'mono',
@@ -113,6 +191,8 @@ export interface MangaPanelLayer {
   shadowBlur?: number | undefined
   shadowOffsetX?: number | undefined
   shadowOffsetY?: number | undefined
+  /** Named text decoration preset; absent/plain leaves the manual text styles untouched. */
+  textDecor?: MangaTextDecor | undefined
   tailX?: number | undefined
   tailY?: number | undefined
 }
@@ -575,6 +655,17 @@ function parseRasterSize(value: unknown, fallback: number, field: string): numbe
   return size
 }
 
+function parseTextDecor(value: unknown, field: string): MangaTextDecor | undefined {
+  if (value === undefined || value === null) return undefined
+  if (
+    typeof value === 'string' &&
+    (MANGA_TEXT_DECORS as readonly string[]).includes(value)
+  ) {
+    return value as MangaTextDecor
+  }
+  throw new Malformed(`${field} is not a text decoration`)
+}
+
 function parseSplit(value: unknown, field: string): MangaPanelSplit | undefined {
   if (value === undefined || value === null) return undefined
   const raw = object(value, field)
@@ -705,6 +796,7 @@ function parseLayer(value: unknown, field: string): MangaPanelLayer {
     shadowOffsetY: isText
         ? Math.max(-100, Math.min(100, finite(layer.shadowOffsetY, `${field}.shadowOffsetY`, 0)))
         : undefined,
+    textDecor: isText ? parseTextDecor(layer.textDecor, `${field}.textDecor`) : undefined,
     cornerRadius: kind === 'bubble' ? Math.max(0, finite(layer.cornerRadius, `${field}.cornerRadius`, 24)) : undefined,
     tailX: kind === 'bubble' ? finite(layer.tailX, `${field}.tailX`, 0) : undefined,
     tailY: kind === 'bubble' ? finite(layer.tailY, `${field}.tailY`, 28) : undefined,

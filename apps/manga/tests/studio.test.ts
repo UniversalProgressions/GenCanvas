@@ -2739,3 +2739,18 @@ test('export DPI scales the rendered page independently from its layout pixels',
     }, readFileSync(path).toString('base64'))
     expect(dimensions).toEqual({ width: 800, height: 600 })
 }, 30_000)
+
+test('text decoration presets persist from the Cell Workspace', async () => {
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
+    const project = await createMangaProject('Text decoration test', typographyTestDocument())
+    await openMangaProject(project.id)
+    await openStudio()
+    const studio = page.getByRole('dialog', { name: 'Cell Workspace' })
+    await studio.getByText('Auto-fit shadow', { exact: true }).first().click()
+    await studio.getByLabel('字体装饰').selectOption('comic')
+    await applyStudioAndWait()
+    await studio.getByRole('button', { name: '关闭' }).click()
+    await waitForStudioClosed()
+    const saved = await projectDocument('Text decoration test')
+    expect(saved.document.pages[0]?.panels[0]?.layers?.[0]?.textDecor).toBe('comic')
+}, 60_000)

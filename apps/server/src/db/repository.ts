@@ -951,6 +951,16 @@ export function getMangaDocument(projectId: string): {
       shadowBlur: layer.shadowBlur ?? 0,
       shadowOffsetX: layer.shadowOffsetX ?? 0,
       shadowOffsetY: layer.shadowOffsetY ?? 0,
+      textDecor:
+        layer.textDecor === 'plain' ||
+        layer.textDecor === 'standard' ||
+        layer.textDecor === 'inverse' ||
+        layer.textDecor === 'comic' ||
+        layer.textDecor === 'neon' ||
+        layer.textDecor === 'band' ||
+        layer.textDecor === 'glitch'
+          ? layer.textDecor
+          : undefined,
       tailX: layer.tailX ?? undefined,
       tailY: layer.tailY ?? undefined,
     })
@@ -1155,6 +1165,7 @@ export function saveMangaDocument(
               shadowBlur: layer.shadowBlur ?? 0,
               shadowOffsetX: layer.shadowOffsetX ?? 0,
               shadowOffsetY: layer.shadowOffsetY ?? 0,
+              textDecor: layer.textDecor ?? null,
               tailX: layer.tailX ?? null,
               tailY: layer.tailY ?? null,
               createdAt: timestamp,

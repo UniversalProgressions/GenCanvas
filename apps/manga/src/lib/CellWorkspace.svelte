@@ -23,6 +23,7 @@
         panelOutline,
         panelRasterSize,
         rasterFitRect,
+        textDecorStyle,
         type MangaPanel,
         type MangaRasterFit,
         type MangaPanelLayer,
@@ -846,12 +847,28 @@
         })
     }
 
+    function decoratedLayer(layer: MangaPanelLayer): MangaPanelLayer {
+        const decor = textDecorStyle(layer.textDecor, layer.fontSize ?? 32)
+        if (Object.keys(decor).length === 0) return layer
+        return {
+            ...layer,
+            ...(decor.fill ? { color: decor.fill } : {}),
+            ...(decor.strokeColor ? { strokeColor: decor.strokeColor } : {}),
+            ...(decor.strokeWidth !== undefined ? { strokeWidth: decor.strokeWidth } : {}),
+            ...(decor.shadowColor ? { shadowColor: decor.shadowColor } : {}),
+            ...(decor.shadowBlur !== undefined ? { shadowBlur: decor.shadowBlur } : {}),
+            ...(decor.shadowOffsetX !== undefined ? { shadowOffsetX: decor.shadowOffsetX } : {}),
+            ...(decor.shadowOffsetY !== undefined ? { shadowOffsetY: decor.shadowOffsetY } : {}),
+        }
+    }
+
     /** Fabric measures charSpacing in 1/1000 em; the document stores panel pixels. */
     function fabricCharSpacing(layer: MangaPanelLayer, fontSize: number): number {
         return fontSize > 0 ? ((layer.letterSpacing ?? 0) / fontSize) * 1000 : 0
     }
 
-    function activeLayerStyle(layer: MangaPanelLayer): Record<string, unknown> {
+    function activeLayerStyle(sourceLayer: MangaPanelLayer): Record<string, unknown> {
+        const layer = decoratedLayer(sourceLayer)
         if (layer.kind === 'text') {
             const fontSize = effectiveFontSize(layer)
             return {
@@ -1099,7 +1116,8 @@
         return `M ${tailX} ${layer.height} L ${tailX + layer.width * 0.08} ${tailY} L ${tailX + layer.width * 0.18} ${layer.height} Z`
     }
 
-    async function makeHorizontalTextGlyphs(layer: MangaPanelLayer): Promise<FabricText[]> {
+    async function makeHorizontalTextGlyphs(sourceLayer: MangaPanelLayer): Promise<FabricText[]> {
+        const layer = decoratedLayer(sourceLayer)
         await ensureLayerFont(layer, api.assetUrl, false)
         const size = effectiveFontSize(layer)
         const padding = 12
@@ -1141,13 +1159,14 @@
 
     async function makeHorizontalTextObject(layer: MangaPanelLayer): Promise<Group> {
         const lines = await makeHorizontalTextGlyphs(layer)
+        const decor = textDecorStyle(layer.textDecor, layer.fontSize ?? 32)
         const group = new Group([
             new Rect({
                 left: 0,
                 top: 0,
                 width: layer.width,
                 height: layer.height,
-                fill: 'transparent',
+                fill: decor.background ?? 'transparent',
                 selectable: false,
                 evented: false,
             }),
@@ -1169,9 +1188,10 @@
     }
 
     async function makeVerticalTextGlyphs(
-        layer: MangaPanelLayer,
+        sourceLayer: MangaPanelLayer,
         padding = 12,
     ): Promise<FabricText[]> {
+        const layer = decoratedLayer(sourceLayer)
         await ensureLayerFont(layer, api.assetUrl, false)
         const size = effectiveFontSize(layer)
         const lineHeight = size * (layer.lineHeight ?? 1.2)
@@ -1208,13 +1228,14 @@
 
     async function makeVerticalTextObject(layer: MangaPanelLayer): Promise<Group> {
         const glyphs = await makeVerticalTextGlyphs(layer)
+        const decor = textDecorStyle(layer.textDecor, layer.fontSize ?? 32)
         const children: FabricObject[] = [
             new Rect({
                 left: 0,
                 top: 0,
                 width: layer.width,
                 height: layer.height,
-                fill: 'transparent',
+                fill: decor.background ?? 'transparent',
                 selectable: false,
                 evented: false,
             }),
@@ -3019,6 +3040,26 @@
                                     </label>
                                 </div>
                             {/if}
+                            <label class="field">
+                                字体装饰
+                                <select
+                                    value={activeLayer.textDecor ?? 'plain'}
+                                    aria-label="字体装饰"
+                                    onchange={(event) =>
+                                        patchActive({
+                                            textDecor: (event.target as HTMLSelectElement)
+                                                .value as MangaPanelLayer['textDecor'],
+                                        })}
+                                >
+                                    <option value="plain">无</option>
+                                    <option value="standard">白字黑边</option>
+                                    <option value="inverse">黑字白边</option>
+                                    <option value="comic">漫画黄字</option>
+                                    <option value="neon">霓虹字幕</option>
+                                    <option value="band">黑底字幕</option>
+                                    <option value="glitch">故障色偏</option>
+                                </select>
+                            </label>
                             <div class="grid grid-cols-2 gap-2">
                                 <label class="field">
                                     方向

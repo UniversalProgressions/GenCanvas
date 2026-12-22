@@ -283,6 +283,7 @@ export const mangaPanelLayers = sqliteTable(
     shadowBlur: real('shadow_blur').notNull().default(0),
     shadowOffsetX: real('shadow_offset_x').notNull().default(0),
     shadowOffsetY: real('shadow_offset_y').notNull().default(0),
+    textDecor: text('text_decor'),
     tailX: real('tail_x'),
     tailY: real('tail_y'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().$defaultFn(now),

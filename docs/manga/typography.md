@@ -23,6 +23,10 @@ renderer.
   The stored `fontSize` remains the starting size; the fitted size is derived and not persisted.
 - **Text shadow.** `shadowColor`, `shadowBlur`, `shadowOffsetX` and `shadowOffsetY` are rendered by
   Canvas 2D and by a Fabric `Shadow` in the Studio. An absent `shadowColor` means no shadow.
+- **Text decoration presets.** `textDecor` stores one of `plain`, `standard`, `inverse`, `comic`,
+  `neon`, `band`, `glitch`. Presets derive fill/stroke/shadow (and a band background) from the base
+  font size, and are applied consistently by the shared Canvas renderer and Fabric Studio. Manual
+  stroke/shadow fields remain available when the preset is `plain`.
 - **Vertical punctuation.** `layoutVerticalText` builds right-to-left columns; a closing mark that
   would start a column hangs on the previous column, and an opening mark at a column bottom is
   carried to the next column. Closing marks sit at the upper-right of their cell and opening marks
@@ -81,6 +85,7 @@ function. Browser tests cover:
 ## Remaining typography work
 
 - Exact CSS-textarea line breaking for edge cases while typing (committed layout is exact);
+- richer image-text effects (the upstream text-2 SVG effect family) beyond the named text decoration presets;
 - more outline variants/per-layer effects beyond the existing stroke and shadow;
 - optional bundled font faces/licensing presets (uploaded fonts already embed);
 - a true text-based PDF (selectable/searchable) would be a separate export mode.
