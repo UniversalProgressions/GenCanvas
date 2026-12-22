@@ -1646,6 +1646,63 @@
         downloadBlob(blob, `${current?.name ?? 'manga'}.png`)
     }
 
+    function blobToBase64(blob: Blob): Promise<string> {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader()
+            reader.onload = () => resolve(String(reader.result).replace(/^data:[^;]+;base64,/, ''))
+            reader.onerror = () => reject(reader.error ?? new Error('could not read page image'))
+            reader.readAsDataURL(blob)
+        })
+    }
+
+    async function copyPageToClipboard(): Promise<void> {
+        if (!page || exporting) return
+        exporting = true
+        error = ''
+        try {
+            if (!navigator.clipboard?.write || !window.ClipboardItem) {
+                throw new Error('当前浏览器不支持页面图片复制到剪贴板。')
+            }
+            const scale = exportDpi / (page.dpi ?? 300)
+            const blob = await renderPage(page, scale)
+            if (!blob) throw new Error('页面渲染失败。')
+            await navigator.clipboard.write([
+                new window.ClipboardItem({ 'image/png': blob }),
+            ])
+        } catch (cause) {
+            error = message(cause)
+        } finally {
+            exporting = false
+        }
+    }
+
+    async function exportSvg(): Promise<void> {
+        if (!page || exporting) return
+        exporting = true
+        error = ''
+        try {
+            const scale = exportDpi / (page.dpi ?? 300)
+            const blob = await renderPage(page, scale)
+            if (!blob) return
+            const base64 = await blobToBase64(blob)
+            const width = Math.round(page.width * scale)
+            const height = Math.round(page.height * scale)
+            const svg =
+                `<?xml version="1.0" encoding="UTF-8"?>\n` +
+                `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">\n` +
+                `  <image href="data:image/png;base64,${base64}" width="${width}" height="${height}" />\n` +
+                `</svg>\n`
+            downloadBlob(
+                new Blob([svg], { type: 'image/svg+xml' }),
+                `${current?.name ?? 'manga'}.svg`,
+            )
+        } catch (cause) {
+            error = message(cause)
+        } finally {
+            exporting = false
+        }
+    }
+
     async function renderPages(
         targets: MangaPage[],
         concurrency = 1,
@@ -2001,6 +2058,8 @@
             {/if}
             <button class="toolbar" onclick={chooseImage} disabled={!selected}>上传图片</button>
             <button class="toolbar" onclick={exportPng} disabled={!manga || exporting}>导出 PNG</button>
+            <button class="toolbar" onclick={copyPageToClipboard} disabled={!page || exporting}>复制图像</button>
+            <button class="toolbar" onclick={exportSvg} disabled={!page || exporting}>导出 SVG</button>
             <button class="toolbar" onclick={exportCbz} disabled={!manga || exporting}>{exporting ? (exportProgress || '导出中…') : '导出 CBZ'}</button>
             <label class="toolbar flex items-center gap-1">导出 DPI
                 <select bind:value={exportDpi} aria-label="导出 DPI">

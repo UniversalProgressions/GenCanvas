@@ -2754,3 +2754,35 @@ test('text decoration presets persist from the Cell Workspace', async () => {
     const saved = await projectDocument('Text decoration test')
     expect(saved.document.pages[0]?.panels[0]?.layers?.[0]?.textDecor).toBe('comic')
 }, 60_000)
+
+test('exports the current page as an svg wrapper around the rendered page', async () => {
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
+    const document = {
+        format: 'sdtoolbox-manga',
+        version: 2,
+        pages: [
+            {
+                id: 'page-svg',
+                width: 400,
+                height: 300,
+                background: '#ffffff',
+                dpi: 300,
+                panels: [
+                    { id: 'panel-svg', x: 0, y: 0, width: 400, height: 300, imageX: 0, imageY: 0, imageScale: 1 },
+                ],
+            },
+        ],
+    }
+    const project = await createMangaProject('SVG export test', document)
+    await openMangaProject(project.id)
+    const downloadPromise = page.waitForEvent('download')
+    await page.getByRole('button', { name: '导出 SVG', exact: true }).click()
+    const download = await downloadPromise
+    expect(download.suggestedFilename()).toEndWith('.svg')
+    const path = await download.path()
+    if (!path) throw new Error('missing SVG download')
+    const svg = readFileSync(path, 'utf8')
+    expect(svg).toContain('<svg')
+    expect(svg).toContain('<image')
+    expect(svg).toContain('width="400"')
+}, 30_000)

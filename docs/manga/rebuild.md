@@ -202,7 +202,8 @@ are in. Exact CSS-textarea typing line breaks remain. See
 - **PWA:** installable shell + Workbox precache/offline shell are in place; API is network-only, so
   offline editing/sync is still pending.
 - **Assets:** page thumbnails and large image caching; server-side heavy fetch if pages get large.
-- **Export:** current-page PNG + all-pages CBZ (`ComicInfo.xml` and page PNGs) are in place;
+- **Export:** current-page PNG, page-to-clipboard PNG, SVG wrapper (embedded rendered page PNG),
+  all-pages CBZ (`ComicInfo.xml` and page PNGs);
   PDF export supports 72/150/300 DPI and a bleed margin; per-page DPI/profile presets remain.
 - **Links to Atlas:** Manga project-link API/UI and a Styles panel are in place; clicking a link or
   result opens the Atlas app with `?project=…&node=…`; Atlas shows “Used in” and opens the Manga
@@ -217,3 +218,11 @@ The export DPI selector is independent: PNG/CBZ and PDF render the page at
 `exportDpi / page.dpi` times the layout size. PDF keeps the physical point size based on `page.dpi`;
 changing export DPI changes image resolution, not the page's printed size. This matches the
 reference project's resolution model while retaining GenCanvas's server save/API.
+
+
+## SVG and clipboard export (2026-12-22)
+
+`复制图像` renders the current page at the selected export DPI and writes an `image/png`
+`ClipboardItem` to the browser clipboard. `导出 SVG` writes a valid SVG containing the rendered page
+as an embedded PNG at the same export pixel dimensions. This preserves the current Canvas 2D
+pipeline and export DPI, but the SVG is not a vector-editable representation of text/layers.
