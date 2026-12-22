@@ -12,19 +12,16 @@ project-data recovery model is `docs/platform/backups.md`; the style feature is
 `docs/atlas/style-annotations.md`; the merged Danbooru+e621 vocabulary is
 `docs/vocabulary.md`.
 
-**Phase 1b, Manga M1, the M2 Fabric page + Panel Studio core and the panel geometry upgrade are in place (2026-12-06):** `apps/atlas` has node style annotations, Styles search and
-legacy import/export; `apps/server` has annotation/search/vocabulary routes and snapshots that
-include annotations; `apps/manga` has the Fabric page layout, the M2 Panel Studio (panel layers, text/bubbles, brush, dirty exit), the Forge Classic paint proxy, polygon panels with a vertex editor, a straight-line knife split and two-layer autosave; see `docs/manga/rebuild.md`, `docs/manga/panel-studio.md`, `docs/manga/panel-geometry-upgrade.md`, `docs/manga/autosave.md` and `docs/manga/forge-paint.md`. The old FSA app
-under `archive/prompt-atlas-app` (and `archive/sd-manga-editor-app`) is retired from the workspaces
-and kept only as a historical reference; the
-new apps keep FSA solely for reading a legacy project folder on import. Design docs live under
-`docs/platform/`, `docs/atlas/`, `docs/manga/` and `docs/vocabulary.md`; the FSA-era notes are in
-`docs/archive/`.
+**Current state (2026-12-22):** Manga was simplified to a page/panel image compositor. The page
+editor keeps Fabric layout, polygon panels/vertex/knife, blank-panel split/merge, autosave and
+PNG/CBZ/PDF export. Cell Workspace, panel layers, brushes, text/bubbles, masks, effects, fonts and
+AI/Forge model paint were removed. Krita / Krita AI Diffusion are external tools; project
+import/export and Krita `.kra` linking are deferred. See `docs/manga/rebuild.md`.
 
 | Target path | Package | Stack |
 | --- | --- | --- |
 | `apps/atlas` | `@gencanvas/atlas` | Svelte 5 + Vite 8 + Svelte Flow; existing CSS, Tailwind incrementally |
-| `apps/manga` | `@gencanvas/manga` | Svelte 5 + Vite 8 + Tailwind 4.3.x; Fabric.js page layout + Panel Studio |
+| `apps/manga` | `@gencanvas/manga` | Svelte 5 + Vite 8 + Tailwind 4.3.x; Fabric.js page layout + one-image panels |
 | `apps/server` | `@gencanvas/server` | Bun + Elysia 1.x + SQLite (`bun:sqlite`); one process, `platform`/`atlas`/`manga` plugins |
 | `packages/shared` | `@gencanvas/shared` | pure TypeScript: Atlas document, Manga document, DTOs, tag normalization |
 | `packages/web-common` | `@gencanvas/web-common` | Eden API client and shared DTO boundary |
@@ -32,7 +29,7 @@ new apps keep FSA solely for reading a legacy project folder on import. Design d
 One product, two project kinds:
 
 - **Atlas** — the graph journal: nodes, edges, parameter diffs, notes, covers, style annotations;
-- **Manga** — pages, panels, layers, text; a separate canvas engine, not Svelte Flow.
+- **Manga** — pages, panels and one image per panel; a separate canvas engine, not Svelte Flow.
 
 A project has `kind = 'atlas' | 'manga'` and kind-specific data: the Atlas graph is relational rows,
 and the API assembles the `.atlas.json` document on read/export. A Manga project can link Atlas
@@ -77,7 +74,7 @@ Manga project does not create annotations in v1.
   root lanes. The `run` matters — bare `bun test` is Bun's runner and the app lanes need Vitest;
   the `bunfig.toml` files scope it. Entry points: `bun run dev:server`, `bun run dev:atlas`, `bun run dev:manga`,
   `bun run db:generate`, `bun run db:migrate`, `bun run server:test`, `bun run atlas:check`,
-  `bun run manga:check`, `bun run manga:test`, `bun run cross-tool:test`, `bun run forge:check`, `bun run vocab:import`,
+  `bun run manga:check`, `bun run manga:test`, `bun run cross-tool:test`, `bun run vocab:import`,
   `bun run project:import`, `bun run project:export-all`,
   `bun run project:restore`, `bun run project:verify`. Development needs no database service;
   `.env` sets `DATABASE_PATH`, `ASSET_DIR` and `BACKUP_DIR`. Browser-test waiting rules and timings
@@ -150,16 +147,16 @@ there as settled architecture.
 
 ### `repos/sd-webui-forge-classic`
 
-Vendored Forge Classic — the A1111-compatible WebUI we integrate with for model paint. The default
-branch is `neo`; the initial subtree is a read-only reference (about 92 MB).
+Vendored Forge Classic — historical reference only. The Manga AI/Forge integration was removed on
+2026-12-22; the default branch is `neo`.
 
 - API entry: `modules/api/api.py` — `POST /sdapi/v1/img2img`; mask is base64, generated from the
   same `StableDiffusionProcessingImg2Img` fields as the UI.
 - Paint/mask semantics: `modules/processing.py` (`create_binary_mask`, `inpaint_full_res`,
   `inpainting_mask_invert`, `mask_blur`, `inpainting_fill`).
 - Auth/CORS flags: `modules/cmd_args.py` (`--api`, `--api-auth`, `--cors-allow-origins`).
-- Treat it as reference only: do not edit it and do not import from it. Our integration talks to its
-  HTTP API; the contract is recorded in `docs/manga/forge-paint.md`.
+- Treat it as reference only: do not edit it and do not import from it. It is not used by the
+  current application.
 
 ### `repos/sd-metadata`
 

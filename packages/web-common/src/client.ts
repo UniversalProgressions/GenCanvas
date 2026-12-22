@@ -6,12 +6,8 @@ import type {
   AtlasProjectRecord,
   AtlasProjectResponse,
   CollectionSummary,
-  ForgeLoraInfo,
-  ForgeModelInfo,
   MangaDocument,
   MangaProjectResponse,
-  PanelPaintInput,
-  PanelPaintResponse,
   ProjectBacklink,
   ProjectLinkSummary,
   ProjectKind,
@@ -85,13 +81,6 @@ export interface ApiClient {
     revision: number,
     options?: { autosave?: boolean },
   ): Promise<MangaProjectResponse>
-  paintPanel(
-    projectId: string,
-    panelId: string,
-    input: PanelPaintInput,
-  ): Promise<PanelPaintResponse>
-  listForgeModels(): Promise<ForgeModelInfo[]>
-  listForgeLoras(): Promise<ForgeLoraInfo[]>
   saveAtlasProject(
     id: string,
     document: AtlasProjectRecord,
@@ -219,38 +208,6 @@ export function createClient(baseUrl = ''): ApiClient {
       return data as AtlasProjectResponse
     },
 
-    async paintPanel(projectId, panelId, input) {
-      const body = {
-        image: input.image,
-        mask: input.mask,
-        prompt: input.prompt,
-        width: input.width,
-        height: input.height,
-        denoisingStrength: input.denoisingStrength,
-        ...(input.negativePrompt === undefined ? {} : { negativePrompt: input.negativePrompt }),
-        ...(input.steps === undefined ? {} : { steps: input.steps }),
-        ...(input.cfgScale === undefined ? {} : { cfgScale: input.cfgScale }),
-        ...(input.samplerName === undefined ? {} : { samplerName: input.samplerName }),
-        ...(input.maskBlur === undefined ? {} : { maskBlur: input.maskBlur }),
-        ...(input.inpaintingFill === undefined ? {} : { inpaintingFill: input.inpaintingFill }),
-        ...(input.inpaintFullRes === undefined ? {} : { inpaintFullRes: input.inpaintFullRes }),
-        ...(input.inpaintFullResPadding === undefined
-          ? {}
-          : { inpaintFullResPadding: input.inpaintFullResPadding }),
-        ...(input.seed === undefined ? {} : { seed: input.seed }),
-        ...(input.modelCheckpoint === undefined
-          ? {}
-          : { modelCheckpoint: input.modelCheckpoint }),
-        ...(input.loras === undefined ? {} : { loras: input.loras }),
-      }
-      const { data, error, status } = await api.api.manga
-        .projects({ id: projectId })
-        .panels({ panelId })
-        .paint.post(body)
-      if (error) fail(status, error)
-      return data as PanelPaintResponse
-    },
-
     async getMangaProject(id) {
       const { data, error, status } = await api.api.manga.projects({ id }).get()
       if (error) fail(status, error)
@@ -267,18 +224,6 @@ export function createClient(baseUrl = ''): ApiClient {
         })
       if (error) fail(status, error)
       return data as MangaProjectResponse
-    },
-
-    async listForgeModels() {
-      const { data, error, status } = await api.api.manga.forge.models.get()
-      if (error) fail(status, error)
-      return data as ForgeModelInfo[]
-    },
-
-    async listForgeLoras() {
-      const { data, error, status } = await api.api.manga.forge.loras.get()
-      if (error) fail(status, error)
-      return data as ForgeLoraInfo[]
     },
 
     async saveAtlasProject(id, document, revision) {

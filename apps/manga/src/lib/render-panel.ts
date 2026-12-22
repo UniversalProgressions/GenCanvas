@@ -1,29 +1,11 @@
-import {
-    panelHasCustomOutline,
-    panelOutline,
-    rasterFitRect,
-    type MangaPage,
-    type MangaPanel,
-    type MangaPanelLayer,
-    type MangaRasterFit,
-} from '@gencanvas/shared'
-import { fitFontSize, fitVerticalFontSize, wrapTextLines } from './text-layout'
-import { layoutVerticalText } from './vertical-text'
-import { ensurePanelFonts, fontFamilyForLayer } from './fonts'
-
-export { rasterFitRect } from '@gencanvas/shared'
+import { panelHasCustomOutline, panelOutline, type MangaPage, type MangaPanel } from '@gencanvas/shared'
 
 export interface RenderPanelOptions {
     assetUrl: (hash: string) => string
-    /** Studio paint canvases that are not uploaded yet. */
-    layerCanvas?: (layer: MangaPanelLayer) => HTMLCanvasElement | undefined
     /** Supersampling factor for previews; exports use 1. */
     scale?: number
-    /** Optional non-uniform raster scale; `scale` remains the fallback. */
     scaleX?: number
     scaleY?: number
-    /** How a paint/model raster is fitted into its panel box. */
-    rasterFit?: MangaRasterFit | undefined
 }
 
 export function loadImage(src: string): Promise<HTMLImageElement | undefined> {
@@ -36,10 +18,7 @@ export function loadImage(src: string): Promise<HTMLImageElement | undefined> {
 }
 
 /** Add the panel outline (custom polygon or bounding rectangle) to the current path. */
-export function tracePanelOutline(
-    context: CanvasRenderingContext2D,
-    panel: MangaPanel,
-): void {
+export function tracePanelOutline(context: CanvasRenderingContext2D, panel: MangaPanel): void {
     const points = panelOutline(panel)
     context.beginPath()
     for (const [index, point] of points.entries()) {
@@ -66,115 +45,6 @@ export function drawPanelBorder(
     tracePanelOutline(context, panel)
     context.stroke()
     context.restore()
-}
-
-async function applyCanvasMask(
-    canvas: HTMLCanvasElement,
-    maskHash: string,
-    options: RenderPanelOptions,
-    feather = 0,
-): Promise<void> {
-    const context = canvas.getContext('2d')
-    if (!context) return
-    const mask = await loadImage(options.assetUrl(maskHash))
-    if (!mask) return
-    context.globalCompositeOperation = 'destination-in'
-    if (feather > 0) context.filter = `blur(${feather}px)`
-    context.drawImage(mask, 0, 0, canvas.width, canvas.height)
-    context.filter = 'none'
-    context.globalCompositeOperation = 'source-over'
-}
-
-async function drawMaskedTextLayer(
-    context: CanvasRenderingContext2D,
-    layer: MangaPanelLayer,
-    x: number,
-    y: number,
-    options: RenderPanelOptions,
-): Promise<void> {
-    const canvas = document.createElement('canvas')
-    canvas.width = Math.max(1, Math.round(layer.width))
-    canvas.height = Math.max(1, Math.round(layer.height))
-    const local = canvas.getContext('2d')
-    if (!local) return
-    if (layer.kind === 'bubble') {
-        drawBubble(local, layer, 0, 0)
-        drawLayerText(local, layer, 0, 0)
-    } else {
-        drawLayerText(local, layer, 0, 0)
-    }
-    if (layer.maskHash) {
-        const mask = await loadImage(options.assetUrl(layer.maskHash))
-        if (mask) {
-            local.globalCompositeOperation = 'destination-in'
-            if ((layer.maskFeather ?? 0) > 0) {
-                local.filter = `blur(${layer.maskFeather}px)`
-            }
-            local.drawImage(mask, 0, 0, canvas.width, canvas.height)
-            local.filter = 'none'
-            local.globalCompositeOperation = 'source-over'
-        }
-    }
-    context.drawImage(canvas, x, y)
-}
-
-function sourceSize(source: CanvasImageSource): { width: number; height: number } {
-    if (source instanceof HTMLImageElement) {
-        return { width: source.naturalWidth || source.width, height: source.naturalHeight || source.height }
-    }
-    if (source instanceof HTMLCanvasElement) {
-        return { width: source.width, height: source.height }
-    }
-    if (source instanceof HTMLVideoElement) {
-        return { width: source.videoWidth, height: source.videoHeight }
-    }
-    return { width: 1, height: 1 }
-}
-
-async function loadLayerImage(
-    layer: MangaPanelLayer,
-    options: RenderPanelOptions,
-): Promise<CanvasImageSource | undefined> {
-    const edited = options.layerCanvas?.(layer)
-    if (edited) {
-        if (!layer.maskHash) return edited
-        const canvas = document.createElement('canvas')
-        canvas.width = edited.width
-        canvas.height = edited.height
-        const context = canvas.getContext('2d')
-        if (!context) return edited
-        context.drawImage(edited, 0, 0)
-        const mask = await loadImage(options.assetUrl(layer.maskHash))
-        if (mask) {
-            context.globalCompositeOperation = 'destination-in'
-            if ((layer.maskFeather ?? 0) > 0) {
-                context.filter = `blur(${layer.maskFeather}px)`
-            }
-            context.drawImage(mask, 0, 0, canvas.width, canvas.height)
-        }
-        return canvas
-    }
-    if (!layer.assetHash) return undefined
-    const image = await loadImage(options.assetUrl(layer.assetHash))
-    if (!image) return undefined
-    if (!layer.maskHash) return image
-    const mask = await loadImage(options.assetUrl(layer.maskHash))
-    if (!mask) return image
-    const size = sourceSize(image)
-    const canvas = document.createElement('canvas')
-    canvas.width = Math.max(1, Math.round(size.width))
-    canvas.height = Math.max(1, Math.round(size.height))
-    const context = canvas.getContext('2d')
-    if (!context) return image
-    context.drawImage(image, 0, 0, canvas.width, canvas.height)
-    context.globalCompositeOperation = 'destination-in'
-    if ((layer.maskFeather ?? 0) > 0) {
-        context.filter = `blur(${layer.maskFeather}px)`
-    }
-    context.drawImage(mask, 0, 0, canvas.width, canvas.height)
-    context.filter = 'none'
-    context.globalCompositeOperation = 'source-over'
-    return canvas
 }
 
 export function imageFilterCss(filter: MangaPanel['imageFilter']): string {
@@ -258,320 +128,6 @@ export function filterImageSource(
     return canvas
 }
 
-
-export function drawLayerText(
-    context: CanvasRenderingContext2D,
-    layer: MangaPanelLayer,
-    x: number,
-    y: number,
-): void {
-    const text = layer.text ?? ''
-    if (text.length === 0) return
-    const padding = 12
-    const baseSize = layer.fontSize ?? 32
-    const minFontSize = layer.minFontSize ?? 8
-    const lineHeightFactor = layer.lineHeight ?? 1.2
-    const letterSpacing = layer.letterSpacing ?? 0
-    const maxWidth = Math.max(1, layer.width - padding * 2)
-    const maxHeight = Math.max(1, layer.height - padding * 2)
-    const fontFor = (size: number): string =>
-        `${layer.fontWeight ?? 400} ${size}px ${fontFamilyForLayer(layer)}`
-    context.save()
-    try {
-        context.fillStyle = layer.color ?? '#111111'
-        context.textBaseline = 'top'
-        const spacingContext = context as CanvasRenderingContext2D & {
-            letterSpacing?: string
-        }
-        // Measure without the browser's letter-spacing so the helpers account for it themselves.
-        spacingContext.letterSpacing = '0px'
-        const vertical = layer.writingMode === 'vertical'
-        const size =
-            layer.autoFit === true
-                ? vertical
-                    ? fitVerticalFontSize({
-                          glyphCount: [...text.replaceAll('\n', '')].length,
-                          maxWidth,
-                          maxHeight,
-                          fontSize: baseSize,
-                          minFontSize,
-                          lineHeight: lineHeightFactor,
-                      })
-                    : fitFontSize({
-                          text,
-                          maxWidth,
-                          maxHeight,
-                          fontSize: baseSize,
-                          minFontSize,
-                          lineHeight: lineHeightFactor,
-                          letterSpacing,
-                          measure: (line, candidate) => {
-                              context.font = fontFor(candidate)
-                              spacingContext.letterSpacing = '0px'
-                              return context.measureText(line).width
-                          },
-                      })
-                : baseSize
-        context.font = fontFor(size)
-        if (layer.shadowColor) {
-            context.shadowColor = layer.shadowColor
-            context.shadowBlur = layer.shadowBlur ?? 0
-            context.shadowOffsetX = layer.shadowOffsetX ?? 0
-            context.shadowOffsetY = layer.shadowOffsetY ?? 0
-        }
-        if (vertical) {
-            const lineHeight = size * lineHeightFactor
-            const perColumn = Math.max(1, Math.floor(maxHeight / lineHeight))
-            const glyphs = layoutVerticalText(text, perColumn)
-            const columns = Math.max(1, ...glyphs.map((glyph) => glyph.column + 1))
-            const columnWidth = size * 1.15
-            context.textAlign = 'center'
-            for (const glyph of glyphs) {
-                const cx =
-                    x +
-                    layer.width / 2 +
-                    ((columns - 1) / 2) * columnWidth -
-                    glyph.column * columnWidth
-                const cy = y + padding + glyph.row * lineHeight
-                const drawX = cx + glyph.dx * size
-                const drawY = cy + glyph.dy * size
-                context.save()
-                context.translate(drawX, drawY)
-                if ((layer.strokeWidth ?? 0) > 0) {
-                    context.strokeStyle = layer.strokeColor ?? '#111111'
-                    context.lineWidth = layer.strokeWidth ?? 0
-                    context.strokeText(glyph.char, 0, 0)
-                }
-                context.fillText(glyph.char, 0, 0)
-                context.restore()
-            }
-            return
-        }
-        context.textAlign = layer.align ?? 'left'
-        const lines = wrapTextLines(text, {
-            maxWidth,
-            letterSpacing,
-            measure: (value) => context.measureText(value).width,
-        })
-        spacingContext.letterSpacing = `${letterSpacing}px`
-        const alignX =
-            layer.align === 'center'
-                ? x + layer.width / 2
-                : layer.align === 'right'
-                  ? x + layer.width - padding
-                  : x + padding
-        const lineHeight = size * lineHeightFactor
-        lines.forEach((line, index) => {
-            const lineY = y + padding + index * lineHeight
-            if ((layer.strokeWidth ?? 0) > 0) {
-                context.strokeStyle = layer.strokeColor ?? '#111111'
-                context.lineWidth = layer.strokeWidth ?? 0
-                context.strokeText(line, alignX, lineY)
-            }
-            context.fillText(line, alignX, lineY)
-        })
-    } finally {
-        ;(context as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = '0px'
-        context.restore()
-    }
-}
-
-export function drawBubble(
-    context: CanvasRenderingContext2D,
-    layer: MangaPanelLayer,
-    x = 0,
-    y = 0,
-): void {
-    const style = layer.bubbleStyle ?? 'rounded'
-    const width = layer.width
-    const height = layer.height
-    const fill = layer.background ?? '#ffffff'
-    const stroke = layer.borderColor ?? '#111111'
-    const lineWidth = layer.borderWidth ?? 2
-    context.save()
-    context.fillStyle = fill
-    context.strokeStyle = stroke
-    context.lineWidth = lineWidth
-    if (style === 'custom' && (layer.bubblePoints?.length ?? 0) >= 3) {
-        const points = layer.bubblePoints!
-        context.beginPath()
-        for (const [index, point] of points.entries()) {
-            const px = x + point.x * width
-            const py = y + point.y * height
-            if (index === 0) context.moveTo(px, py)
-            else context.lineTo(px, py)
-        }
-        context.closePath()
-        context.fill()
-        context.stroke()
-        context.restore()
-        return
-    }
-    if (style === 'ellipse') {
-        context.beginPath()
-        context.ellipse(x + width / 2, y + height / 2, width / 2, height / 2, 0, 0, Math.PI * 2)
-        context.fill()
-        context.stroke()
-    } else if (style === 'rectangle') {
-        context.beginPath()
-        context.rect(x, y, width, height)
-        context.fill()
-        context.stroke()
-    } else if (style === 'spiky') {
-        const cx = x + width / 2
-        const cy = y + height / 2
-        const points = 20
-        context.beginPath()
-        for (let index = 0; index < points; index += 1) {
-            const angle = (index / points) * Math.PI * 2
-            const radius = index % 2 === 0 ? 0.52 : 0.42
-            const px = cx + Math.cos(angle) * width * radius
-            const py = cy + Math.sin(angle) * height * radius
-            if (index === 0) context.moveTo(px, py)
-            else context.lineTo(px, py)
-        }
-        context.closePath()
-        context.fill()
-        context.stroke()
-    } else if (style === 'cloud' || style === 'thought') {
-        const cx = x + width / 2
-        const cy = y + height / 2
-        const lobes = style === 'cloud' ? 9 : 7
-        for (let index = 0; index < lobes; index += 1) {
-            const angle = (index / lobes) * Math.PI * 2
-            const px = cx + Math.cos(angle) * width * 0.33
-            const py = cy + Math.sin(angle) * height * 0.3
-            const radiusX = width * (style === 'cloud' ? 0.19 : 0.16)
-            const radiusY = height * (style === 'cloud' ? 0.2 : 0.17)
-            context.beginPath()
-            context.ellipse(px, py, radiusX, radiusY, 0, 0, Math.PI * 2)
-            context.fill()
-            context.stroke()
-        }
-    } else {
-        context.beginPath()
-        context.roundRect(x, y, width, height, layer.cornerRadius ?? 24)
-        context.fill()
-        context.stroke()
-    }
-
-    if (style === 'thought') {
-        if (layer.tailStyle !== 'none') {
-            for (let index = 0; index < 3; index += 1) {
-                const radius = 12 - index * 2
-                const cx = x + width * 0.34 - index * 18
-                const cy = y + height + 20 + index * 20
-                context.beginPath()
-                context.arc(cx, cy, radius, 0, Math.PI * 2)
-                context.fill()
-                context.stroke()
-            }
-        }
-    } else if (layer.tailStyle !== 'none') {
-        const tailX = x + width * 0.3 + (layer.tailX ?? 0)
-        const tailY = y + height + (layer.tailY ?? 28)
-        context.beginPath()
-        context.moveTo(tailX, y + height)
-        context.lineTo(tailX + width * 0.08, tailY)
-        context.lineTo(tailX + width * 0.18, y + height)
-        context.closePath()
-        context.fill()
-        context.stroke()
-    }
-    context.restore()
-}
-
-async function drawLayerLocal(
-    context: CanvasRenderingContext2D,
-    layer: MangaPanelLayer,
-    options: RenderPanelOptions,
-): Promise<void> {
-    if (layer.kind === 'group' || layer.kind === 'reference') return
-    context.save()
-    context.globalAlpha = layer.opacity
-    context.globalCompositeOperation = layer.blendMode ?? 'source-over'
-    if (
-        (layer.kind === 'paint' || layer.kind === 'model') &&
-        (layer.assetHash || options.layerCanvas?.(layer))
-    ) {
-        const image = await loadLayerImage(layer, options)
-        if (image) {
-            const size = sourceSize(image)
-            const fit = rasterFitRect(
-                layer.width,
-                layer.height,
-                size.width,
-                size.height,
-                options.rasterFit ?? 'contain',
-            )
-            context.drawImage(
-                image,
-                fit.sourceX,
-                fit.sourceY,
-                fit.sourceWidth,
-                fit.sourceHeight,
-                layer.x + fit.x,
-                layer.y + fit.y,
-                fit.width,
-                fit.height,
-            )
-        }
-    } else if (layer.kind === 'text' || layer.kind === 'bubble') {
-        if (layer.maskHash) {
-            await drawMaskedTextLayer(context, layer, layer.x, layer.y, options)
-        } else {
-            if (layer.kind === 'bubble') drawBubble(context, layer, layer.x, layer.y)
-            drawLayerText(context, layer, layer.x, layer.y)
-        }
-    }
-    context.restore()
-}
-
-async function drawLayerTree(
-    context: CanvasRenderingContext2D,
-    layers: MangaPanelLayer[],
-    parentId: string | null,
-    options: RenderPanelOptions,
-): Promise<void> {
-    for (const layer of layers) {
-        if ((layer.groupId ?? null) !== parentId) continue
-        if (layer.kind === 'group') {
-            if (!layer.visible) continue
-            const canvas = document.createElement('canvas')
-            canvas.width = context.canvas.width
-            canvas.height = context.canvas.height
-            const groupContext = canvas.getContext('2d')
-            if (!groupContext) continue
-            groupContext.scale(
-                options.scaleX ?? options.scale ?? 1,
-                options.scaleY ?? options.scale ?? 1,
-            )
-            await drawLayerTree(groupContext, layers, layer.id, options)
-            if (layer.maskHash) {
-                await applyCanvasMask(
-                    canvas,
-                    layer.maskHash,
-                    options,
-                    layer.maskFeather ?? 0,
-                )
-            }
-            context.save()
-            context.globalAlpha = layer.opacity
-            context.globalCompositeOperation = layer.blendMode ?? 'source-over'
-            context.drawImage(
-                canvas,
-                0,
-                0,
-                canvas.width / (options.scaleX ?? options.scale ?? 1),
-                canvas.height / (options.scaleY ?? options.scale ?? 1),
-            )
-            context.restore()
-        } else if (layer.visible) {
-            await drawLayerLocal(context, layer, options)
-        }
-    }
-}
-
 export async function renderPanelToCanvas(
     panel: MangaPanel,
     options: RenderPanelOptions,
@@ -583,7 +139,6 @@ export async function renderPanelToCanvas(
     canvas.height = Math.max(1, Math.round(panel.height * scaleY))
     const context = canvas.getContext('2d')
     if (!context) return canvas
-    await ensurePanelFonts(panel, options.assetUrl)
     context.scale(scaleX, scaleY)
     const clipped = panelHasCustomOutline(panel)
     if (clipped) {
@@ -625,10 +180,6 @@ export async function renderPanelToCanvas(
             context.restore()
         }
     }
-    await drawLayerTree(context, panel.layers ?? [], null, {
-        ...options,
-        rasterFit: panel.rasterFit ?? options.rasterFit,
-    })
     if (clipped) context.restore()
     return canvas
 }
@@ -645,7 +196,7 @@ export async function renderPageToCanvas(
     if (!context) return canvas
     context.scale(scale, scale)
     context.fillStyle = page.background
-    context.fillRect(0, 0, canvas.width, canvas.height)
+    context.fillRect(0, 0, page.width, page.height)
     for (const panel of page.panels) {
         const panelCanvas = await renderPanelToCanvas(panel, options)
         context.drawImage(panelCanvas, panel.x, panel.y, panel.width, panel.height)

@@ -37,7 +37,6 @@
         vertexMode = false,
         knifeMode = false,
         onselect,
-        onopen,
         onchange,
         onpoints,
         onvertexcancel,
@@ -54,7 +53,6 @@
         vertexMode?: boolean
         knifeMode?: boolean
         onselect: (panelId: string) => void
-        onopen: (panelId: string) => void
         onchange: (
             panelId: string,
             geometry: { x: number; y: number; width: number; height: number },
@@ -152,12 +150,6 @@
         const dropTarget = container ?? canvasEl.parentElement
         dropTarget?.addEventListener('dragover', onDragOver)
         dropTarget?.addEventListener('drop', onDrop)
-        instance.on('mouse:dblclick', (event) => {
-            if (vertexMode || knifeMode) return
-            const target = event.target as FabricObject | undefined
-            const id = target?.get('panelId') as string | undefined
-            if (id) onopen(id)
-        })
         instance.on('mouse:down', (event) => {
             if (knifeMode) {
                 beginKnife(event.e)

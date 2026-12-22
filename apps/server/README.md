@@ -13,9 +13,8 @@ One Bun + Elysia process for GenCanvas.
   provenance. `bun run vocab:import --file …`.
 - **Project links** (`src/platform`): `GET/PUT /api/projects/:id/links` and
   `GET /api/projects/:id/backlinks`; Manga sources can link Atlas targets.
-- **Manga plugin** (`src/manga`): Manga document open/save with revision, panel-layer storage and
-  the Forge Classic img2img proxy; no annotations. Forge config is `FORGE_API_URL`,
-  `FORGE_API_AUTH` and `FORGE_TIMEOUT_MS`.
+- **Manga plugin** (`src/manga`): Manga document open/save with revision and page/panel image
+  storage; no annotations, no layers and no AI/Forge proxy.
 - **Snapshots** (`src/backup`): every Atlas save/delete/annotation mutation writes a complete
   project envelope under `BACKUP_DIR/projects/<id>/` (including annotations and links), keeps 20,
   and fails closed. `project:restore` / `project:export-all`.

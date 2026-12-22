@@ -185,5 +185,13 @@ Cell Workspace、Krita 文件链接和 AI 复刻都暂不进入实现范围。
 
 第一个拆分已经落地：`CellWorkspace.svelte` 作为独立组件由 Page Editor 动态 import，Page Editor
 不进入 Cell Workspace 的构建 chunk；第一版仍为同标签页 overlay，暂不做跨窗口保存。原因和边界见
-[`docs/manga/cell-workspace-split.md`](../docs/manga/cell-workspace-split.md)。旧名 Panel Studio
+`docs/manga/rebuild.md`。旧名 Panel Studio
 统一改为 Cell Workspace。
+
+
+## 2026-12-22 final pivot
+
+The two-surface plan is superseded. The user decided all painting, layers, text and AI happen in
+Krita/Krita AI Diffusion; GenCanvas keeps only the Page Editor with **one image per cell** and basic
+image transforms. Cell Workspace was deleted, AI/Forge controls and endpoints were deleted, and old
+Manga test projects were removed. Current model: `docs/manga/rebuild.md`.

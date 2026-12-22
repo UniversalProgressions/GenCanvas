@@ -46,47 +46,6 @@ export interface AtlasProjectResponse {
   annotations: AnnotationSummary[]
 }
 
-export interface ForgeModelInfo {
-  title: string
-  modelName: string
-  filename?: string
-}
-
-export interface ForgeLoraInfo {
-  name: string
-  alias?: string
-  path?: string
-}
-
-export interface PanelPaintLora {
-  name: string
-  weight: number
-}
-
-export interface PanelPaintInput {
-  image: string
-  mask: string
-  prompt: string
-  negativePrompt?: string | undefined
-  width: number
-  height: number
-  denoisingStrength: number
-  steps?: number | undefined
-  cfgScale?: number | undefined
-  samplerName?: string | undefined
-  maskBlur?: number | undefined
-  inpaintingFill?: 0 | 1 | 2 | 3 | undefined
-  inpaintFullRes?: boolean | undefined
-  inpaintFullResPadding?: number | undefined
-  seed?: number | undefined
-  modelCheckpoint?: string | undefined
-  loras?: PanelPaintLora[] | undefined
-}
-
-export interface PanelPaintResponse {
-  asset: { hash: string; mime: string; size: number }
-}
-
 export interface MangaProjectResponse {
   document: MangaDocument
   revision: number

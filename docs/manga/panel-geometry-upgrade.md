@@ -3,7 +3,7 @@
 **Status: Stages A (polygon model and rendering), B (vertex editor) and C (straight-line knife
 split) implemented 2026-12-06/07; split halves are independent, matching the upstream model.**
 Freehand knife paths and the other explicitly deferred items remain open. Read this with [`rendering-engine.md`](rendering-engine.md),
-[`panel-studio.md`](panel-studio.md) and [`rebuild.md`](rebuild.md).
+[`rebuild.md`](rebuild.md).
 
 ## Goal
 
@@ -267,7 +267,7 @@ Acceptance:
 - `apps/manga/src/lib/PanelStudio.svelte` (only if clip/geometry needs it)
 - `apps/manga/src/App.svelte` (selection/vertex UI)
 - `apps/manga/tests/studio.test.ts` / a new geometry test
-- `docs/manga/panel-studio.md`, `docs/manga/rebuild.md`
+- `docs/manga/rebuild.md`
 - this document
 
 ## Test commands

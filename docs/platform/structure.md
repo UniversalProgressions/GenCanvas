@@ -267,14 +267,14 @@ does not make the editor smaller.
 | --- | --- |
 | M0 (done) | `apps/manga` scaffold, `kind = 'manga'` project kind, project metadata list/route, editor placeholder; no Manga document route and no drawing tools. `MangaDocument` type belongs to M1. |
 | M1 (done) | Basic editor: pages, panel rectangles, image placement, save/reopen, PNG export |
-| M2 (core) | Fabric Panel Studio: panel layers, brush, text/bubbles, dirty exit, Forge paint |
+| M2 (historical) | Panel Studio/layers/brush/text/AI removed in the 2026-12-22 Manga simplification |
 | M2 | Layers, text/speech bubbles, undo/redo, panel editing |
 | M3 | Brushes/tones/effects, references, AI providers, PWA/offline |
 
 M1 uses a custom SVG editor for pages/panels/images. M2 adopts **Fabric.js** for object editing,
 text/bubbles, layers and brush/paint work; Svelte Flow is for Atlas only. The `MangaDocument` schema,
 the panel-level paint model and the Forge Classic contract are in `docs/manga/rebuild.md` and
-`docs/manga/forge-paint.md`; the image-heavy strategy (page lazy loading, object URL lifetime,
+`docs/manga/rebuild.md`; the image-heavy strategy (page lazy loading, object URL lifetime,
 optional workers/IndexedDB cache) belongs there.
 
 ## 9. What happens to the current repository

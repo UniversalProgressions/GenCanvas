@@ -17,7 +17,6 @@
     "project:export-all": "bun run src/backup/export-cli.ts",
     "check": "tsc --noEmit -p tsconfig.json",
     "vocab:import": "bun run src/import/vocabulary-cli.ts",
-    "forge:check": "bun run src/forge/check.ts",
     "project:import": "bun run src/import/atlas-cli.ts",
     "project:verify": "bun run src/backup/verify-cli.ts"
   },
@@ -25,8 +24,7 @@
     "@gencanvas/shared": "workspace:*",
     "drizzle-orm": "0.45.4",
     "elysia": "^1.4.30",
-    "fflate": "^0.8.3",
-    "subset-font": "^2.10.0"
+    "fflate": "^0.8.3"
   },
   "devDependencies": {
     "@types/bun": "1.4.5",
