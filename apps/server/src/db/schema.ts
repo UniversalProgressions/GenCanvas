@@ -166,6 +166,7 @@ export const mangaPages = sqliteTable(
     width: real('width').notNull(),
     height: real('height').notNull(),
     background: text('background').notNull().default('#ffffff'),
+    dpi: real('dpi').notNull().default(300),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().$defaultFn(now),
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().$defaultFn(now),
   },

@@ -645,7 +645,7 @@ export async function renderPageToCanvas(
     if (!context) return canvas
     context.scale(scale, scale)
     context.fillStyle = page.background
-    context.fillRect(0, 0, canvas.width, canvas.height)
+    context.fillRect(0, 0, page.width, page.height)
     for (const panel of page.panels) {
         const panelCanvas = await renderPanelToCanvas(panel, options)
         context.drawImage(panelCanvas, panel.x, panel.y, panel.width, panel.height)

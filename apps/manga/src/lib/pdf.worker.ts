@@ -3,6 +3,7 @@ import { PDFDocument } from 'pdf-lib'
 
 interface PageInput {
     bytes: ArrayBuffer
+    /** Physical page size in PDF points. */
     width: number
     height: number
 }
@@ -10,7 +11,6 @@ interface PageInput {
 interface RenderRequest {
     type: 'render'
     pages: PageInput[]
-    scale: number
     bleed: number
     title: string
 }
@@ -22,7 +22,7 @@ type Response =
 
 self.onmessage = async (event: MessageEvent<RenderRequest>) => {
     if (event.data.type !== 'render') return
-    const { pages, scale, bleed, title } = event.data
+    const { pages, bleed, title } = event.data
     try {
         const pdf = await PDFDocument.create()
         pdf.setTitle(title)
@@ -30,8 +30,8 @@ self.onmessage = async (event: MessageEvent<RenderRequest>) => {
         const total = pages.length
         for (const [index, input] of pages.entries()) {
             const image = await pdf.embedPng(new Uint8Array(input.bytes))
-            const width = input.width * scale
-            const height = input.height * scale
+            const width = input.width
+            const height = input.height
             const page = pdf.addPage([width + bleed * 2, height + bleed * 2])
             page.drawImage(image, { x: bleed, y: bleed, width, height })
             self.postMessage({ type: 'progress', done: index + 1, total } satisfies Response)

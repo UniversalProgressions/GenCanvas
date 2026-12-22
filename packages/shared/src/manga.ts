@@ -202,6 +202,8 @@ export interface MangaPage {
   width: number
   height: number
   background: string
+  /** Base DPI represented by width/height; used to derive physical size and export scale. */
+  dpi?: number | undefined
   panels: MangaPanel[]
 }
 
@@ -865,6 +867,7 @@ export function parseMangaDocument(value: unknown): MangaRead {
         width: positive(page.width, `pages[${pageIndex}].width`),
         height: positive(page.height, `pages[${pageIndex}].height`),
         background: text(page.background ?? '#ffffff', `pages[${pageIndex}].background`),
+        dpi: positive(page.dpi ?? 300, `pages[${pageIndex}].dpi`),
         panels,
       } satisfies MangaPage
     })

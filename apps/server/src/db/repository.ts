@@ -965,6 +965,7 @@ export function getMangaDocument(projectId: string): {
       width: page.width,
       height: page.height,
       background: page.background,
+      dpi: page.dpi ?? 300,
       panels: (panelsByPage.get(page.id) ?? []).map((panel) => ({
         id: panel.id,
         x: panel.x,
@@ -1070,6 +1071,7 @@ export function saveMangaDocument(
           width: page.width,
           height: page.height,
           background: page.background,
+          dpi: page.dpi ?? 300,
           createdAt: timestamp,
           updatedAt: timestamp,
         })

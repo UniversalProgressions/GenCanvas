@@ -207,3 +207,13 @@ are in. Exact CSS-textarea typing line breaks remain. See
 - **Links to Atlas:** Manga project-link API/UI and a Styles panel are in place; clicking a link or
   result opens the Atlas app with `?project=…&node=…`; Atlas shows “Used in” and opens the Manga
   project via `?project=…`.
+
+
+## Export resolution (2026-12-22)
+
+Each `MangaPage` has a base `dpi` (default 300). The page's `width`/`height` are layout pixels at
+that base DPI, so its physical size is `width / dpi × 25.4 mm` by `height / dpi × 25.4 mm`.
+The export DPI selector is independent: PNG/CBZ and PDF render the page at
+`exportDpi / page.dpi` times the layout size. PDF keeps the physical point size based on `page.dpi`;
+changing export DPI changes image resolution, not the page's printed size. This matches the
+reference project's resolution model while retaining GenCanvas's server save/API.

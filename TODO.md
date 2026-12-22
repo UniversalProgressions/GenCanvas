@@ -132,6 +132,9 @@ Old Manga test projects were deleted; the pre-simplification backup is
 `backups/db/before-manga-simplification-2026-12-22.sqlite`. Migrations `0019` (drop) and `0020`
 (restore layers/raster) are both applied; old Manga data is not restored.
 
+- [x] Export DPI resolution handling (2026-12-22): page `dpi` is separate from layout pixels;
+      PNG/CBZ/PDF render at `exportDpi / page.dpi`, PDF physical size stays based on page DPI.
+
 ## Phase 1b — annotations, Styles, import/export, Manga placeholder (core done 2026-12-05)
 
 This is the Atlas-completion phase; it ends with the old FSA storage gone.

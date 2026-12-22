@@ -74,8 +74,8 @@
     let saving = $state(false)
     let exporting = $state(false)
     let exportProgress = $state('')
-    const pageRasterCache = new WeakMap<MangaPage, Blob>()
-    let pdfDpi = $state(150)
+    const pageRasterCache = new WeakMap<MangaPage, Map<string, Blob>>()
+    let exportDpi = $state(300)
     let pdfBleed = $state(0)
     let pageZoom = $state<'fit' | 'actual'>('fit')
     let pagePreset = $state<PagePreset>('manga')
@@ -495,6 +495,7 @@
             width,
             height,
             background: '#ffffff',
+            dpi: 300,
             panels: panels.map((panel) => ({
                 id: newId('panel'),
                 ...panel,
@@ -918,6 +919,15 @@
             ...current,
             width: Math.max(320, Math.round(width)),
             height: Math.max(320, Math.round(height)),
+        }))
+        markPageDirty()
+    }
+
+    function updatePageDpi(dpi: number): void {
+        if (!page) return
+        patchPage(pageIndex, (current) => ({
+            ...current,
+            dpi: Math.max(36, Math.min(1200, Math.round(dpi))),
         }))
         markPageDirty()
     }
@@ -1611,20 +1621,27 @@
         pageDirty = true
     }
 
-    async function renderPage(target: MangaPage): Promise<Blob | undefined> {
-        const cached = pageRasterCache.get(target)
+    async function renderPage(target: MangaPage, scale = 1): Promise<Blob | undefined> {
+        const key = scale.toFixed(4)
+        let cache = pageRasterCache.get(target)
+        if (!cache) {
+            cache = new Map<string, Blob>()
+            pageRasterCache.set(target, cache)
+        }
+        const cached = cache.get(key)
         if (cached) return cached
-        const canvas = await renderPageToCanvas(target, { assetUrl: api.assetUrl })
+        const canvas = await renderPageToCanvas(target, { assetUrl: api.assetUrl, scale })
         const blob = await new Promise<Blob | undefined>((resolve) =>
             canvas.toBlob((blob) => resolve(blob ?? undefined), 'image/png'),
         )
-        if (blob) pageRasterCache.set(target, blob)
+        if (blob) cache.set(key, blob)
         return blob
     }
 
     async function exportPng(): Promise<void> {
         if (!page) return
-        const blob = await renderPage(page)
+        const scale = exportDpi / (page.dpi ?? 300)
+        const blob = await renderPage(page, scale)
         if (!blob) return
         downloadBlob(blob, `${current?.name ?? 'manga'}.png`)
     }
@@ -1642,7 +1659,8 @@
                 next += 1
                 const target = targets[index]
                 if (!target) return
-                results[index] = await renderPage(target)
+                const scale = exportDpi / (target.dpi ?? 300)
+                results[index] = await renderPage(target, scale)
                 onProgress?.(results.filter(Boolean).length, targets.length)
             }
         }
@@ -1696,7 +1714,6 @@
 
     function buildPdfInWorker(
         pages: PdfWorkerPage[],
-        scale: number,
         bleed: number,
         title: string,
     ): Promise<Uint8Array> {
@@ -1725,7 +1742,7 @@
                 reject(new Error(event.message))
             }
             worker.postMessage(
-                { type: 'render', pages, scale, bleed, title },
+                { type: 'render', pages, bleed, title },
                 pages.map((page) => page.bytes),
             )
         })
@@ -1735,7 +1752,6 @@
         if (!manga || exporting) return
         exporting = true
         try {
-            const scale = 72 / pdfDpi
             const bleed = (pdfBleed / 25.4) * 72
             const blobs = await renderPages(manga.pages, 2, (done, total) => {
                 exportProgress = `PDF 渲染 ${done}/${total}`
@@ -1746,15 +1762,15 @@
                 if (!blob || !target) continue
                 pages.push({
                     bytes: await blob.arrayBuffer(),
-                    width: target.width,
-                    height: target.height,
+                    // Physical point size is based on the page's base DPI, not the export DPI.
+                    width: (target.width / (target.dpi ?? 300)) * 72,
+                    height: (target.height / (target.dpi ?? 300)) * 72,
                 })
             }
             if (pages.length === 0) return
             exportProgress = 'PDF 组装中…'
             const bytes = await buildPdfInWorker(
                 pages,
-                scale,
                 bleed,
                 current?.name ?? 'Manga',
             )
@@ -1921,6 +1937,20 @@
                                     onchange={(event) => updatePageSize(page?.width ?? 1200, Number((event.target as HTMLInputElement).value))}
                                 />
                             </label>
+                            <label class="text-[10px] text-[#6b6375]">页面 DPI
+                                <input
+                                    class="w-full rounded border border-[#e2e2e8] bg-white px-1 py-0.5 text-xs"
+                                    type="number"
+                                    min="36"
+                                    max="1200"
+                                    value={page.dpi ?? 300}
+                                    onchange={(event) => updatePageDpi(Number((event.target as HTMLInputElement).value))}
+                                />
+                            </label>
+                            <div class="text-[9px] leading-relaxed text-[#6b6375]">
+                                物理尺寸 {((page.width / (page.dpi ?? 300)) * 25.4).toFixed(1)} ×
+                                {((page.height / (page.dpi ?? 300)) * 25.4).toFixed(1)} mm
+                            </div>
                         </div>
                     {/if}
                 </div>
@@ -1972,11 +2002,12 @@
             <button class="toolbar" onclick={chooseImage} disabled={!selected}>上传图片</button>
             <button class="toolbar" onclick={exportPng} disabled={!manga || exporting}>导出 PNG</button>
             <button class="toolbar" onclick={exportCbz} disabled={!manga || exporting}>{exporting ? (exportProgress || '导出中…') : '导出 CBZ'}</button>
-            <label class="toolbar flex items-center gap-1">DPI
-                <select bind:value={pdfDpi} aria-label="PDF DPI">
+            <label class="toolbar flex items-center gap-1">导出 DPI
+                <select bind:value={exportDpi} aria-label="导出 DPI">
                     <option value={72}>72</option>
                     <option value={150}>150</option>
                     <option value={300}>300</option>
+                    <option value={600}>600</option>
                 </select>
             </label>
             <label class="toolbar flex items-center gap-1">Bleed

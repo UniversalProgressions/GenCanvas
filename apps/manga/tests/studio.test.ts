@@ -194,7 +194,7 @@ async function openStudio(): Promise<void> {
     const box = await canvas.boundingBox()
     if (!box) throw new Error('page canvas has no box')
     await page.mouse.dblclick(box.x + box.width * 0.5, box.y + box.height * 0.16)
-    await page.getByText('Cell Workspace').waitFor()
+    await page.getByRole('dialog', { name: 'Cell Workspace' }).waitFor()
     await page.locator('[aria-label="Cell Workspace"] canvas.upper-canvas').first().waitFor()
 }
 
@@ -2701,3 +2701,41 @@ test('two blank panels can be merged', async () => {
     expect(saved.document.pages[0]!.panels.length).toBe(1)
     expect(saved.document.pages[0]!.panels[0]!.width).toBe(700)
 }, 60_000)
+
+test('export DPI scales the rendered page independently from its layout pixels', async () => {
+    await page.goto(`http://127.0.0.1:${vitePort}/`, { waitUntil: 'domcontentloaded' })
+    const document = {
+        format: 'sdtoolbox-manga',
+        version: 2,
+        pages: [
+            {
+                id: 'page-dpi',
+                width: 400,
+                height: 300,
+                background: '#ffffff',
+                dpi: 150,
+                panels: [
+                    { id: 'panel-dpi', x: 0, y: 0, width: 400, height: 300, imageX: 0, imageY: 0, imageScale: 1 },
+                ],
+            },
+        ],
+    }
+    const project = await createMangaProject('Export DPI test', document)
+    await openMangaProject(project.id)
+    await page.getByLabel('导出 DPI').selectOption('300')
+    const downloadPromise = page.waitForEvent('download')
+    await page.getByRole('button', { name: '导出 PNG', exact: true }).click()
+    const download = await downloadPromise
+    const path = await download.path()
+    if (!path) throw new Error('missing PNG download')
+    const dimensions = await page.evaluate(async (base64) => {
+        const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+            const element = new Image()
+            element.onload = () => resolve(element)
+            element.onerror = reject
+            element.src = `data:image/png;base64,${base64}`
+        })
+        return { width: image.naturalWidth, height: image.naturalHeight }
+    }, readFileSync(path).toString('base64'))
+    expect(dimensions).toEqual({ width: 800, height: 600 })
+}, 30_000)

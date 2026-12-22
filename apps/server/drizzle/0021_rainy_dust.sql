@@ -1,0 +1,1 @@
+ALTER TABLE `manga_pages` ADD `dpi` real DEFAULT 300 NOT NULL;
