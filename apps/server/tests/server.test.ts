@@ -395,12 +395,93 @@ describe('platform + atlas', () => {
               imageCropWidth: 0.7,
               imageCropHeight: 0.6,
               imageFilter: 'mono',
+              rasterWidth: 1024,
+              rasterHeight: 768,
+              rasterFit: 'cover',
               split: {
                 id: 'split-1',
                 source: { x: 80, y: 100, width: 500, height: 400 },
                 line: { x1: 80, y1: 180, x2: 580, y2: 320 },
                 side: 1,
               },
+              layers: [
+                {
+                  id: 'layer-group-1',
+                  kind: 'group',
+                  name: 'Group 1',
+                  visible: true,
+                  locked: false,
+                  includeInModel: false,
+                  opacity: 0.8,
+                  x: 0,
+                  y: 0,
+                  width: 500,
+                  height: 400,
+                },
+                {
+                  id: 'layer-paint-1',
+                  kind: 'paint',
+                  name: 'Paint 1',
+                  visible: true,
+                  locked: false,
+                  includeInModel: true,
+                  opacity: 1,
+                  groupId: 'layer-group-1',
+                  assetHash,
+                  maskHash: assetHash,
+                  maskFeather: 8,
+                  x: 0,
+                  y: 0,
+                  width: 500,
+                  height: 400,
+                },
+                {
+                  id: 'layer-text-1',
+                  kind: 'text',
+                  name: 'Caption',
+                  visible: true,
+                  locked: false,
+                  includeInModel: false,
+                  opacity: 1,
+                  blendMode: 'multiply',
+                  groupId: 'layer-group-1',
+                  x: 24,
+                  y: 24,
+                  width: 300,
+                  height: 100,
+                  text: 'Hello panel',
+                  fontFamily: 'sans-serif',
+                  fontSize: 32,
+                  fontWeight: 700,
+                  lineHeight: 1.5,
+                  letterSpacing: 2,
+                  autoFit: true,
+                  minFontSize: 12,
+                  color: '#111111',
+                  align: 'left',
+                  writingMode: 'vertical',
+                  strokeColor: '#ffffff',
+                  strokeWidth: 2,
+                  shadowColor: '#ff0000',
+                  shadowBlur: 3,
+                  shadowOffsetX: 4,
+                  shadowOffsetY: 5,
+                },
+                {
+                  id: 'layer-reference-1',
+                  kind: 'reference',
+                  name: 'Reference',
+                  visible: true,
+                  locked: false,
+                  includeInModel: false,
+                  opacity: 0.4,
+                  assetHash,
+                  x: 0,
+                  y: 0,
+                  width: 500,
+                  height: 400,
+                },
+              ],
             },
           ],
         },
@@ -424,6 +505,25 @@ describe('platform + atlas', () => {
     expect(savedBody.document.pages[0]?.panels[0]?.imageCropWidth).toBe(0.7)
     expect(savedBody.document.pages[0]?.panels[0]?.imageFilter).toBe('mono')
     expect(savedBody.document.pages[0]?.panels[0]?.points).toBeUndefined()
+    expect(savedBody.document.pages[0]?.panels[0]?.layers).toHaveLength(4)
+    expect(savedBody.document.pages[0]?.panels[0]?.layers?.[2]?.includeInModel).toBe(false)
+    expect(savedBody.document.pages[0]?.panels[0]?.layers?.[2]?.fontWeight).toBe(700)
+    expect(savedBody.document.pages[0]?.panels[0]?.layers?.[2]?.lineHeight).toBe(1.5)
+    expect(savedBody.document.pages[0]?.panels[0]?.layers?.[2]?.writingMode).toBe('vertical')
+    expect(savedBody.document.pages[0]?.panels[0]?.layers?.[2]?.autoFit).toBe(true)
+    expect(savedBody.document.pages[0]?.panels[0]?.layers?.[2]?.minFontSize).toBe(12)
+    expect(savedBody.document.pages[0]?.panels[0]?.layers?.[2]?.shadowColor).toBe('#ff0000')
+    expect(savedBody.document.pages[0]?.panels[0]?.layers?.[2]?.shadowBlur).toBe(3)
+    expect(savedBody.document.pages[0]?.panels[0]?.layers?.[2]?.shadowOffsetX).toBe(4)
+    expect(savedBody.document.pages[0]?.panels[0]?.layers?.[2]?.shadowOffsetY).toBe(5)
+    expect(savedBody.document.pages[0]?.panels[0]?.layers?.[2]?.blendMode).toBe('multiply')
+    expect(savedBody.document.pages[0]?.panels[0]?.layers?.[2]?.groupId).toBe('layer-group-1')
+    expect(savedBody.document.pages[0]?.panels[0]?.layers?.[1]?.maskHash).toBe(assetHash)
+    expect(savedBody.document.pages[0]?.panels[0]?.layers?.[1]?.maskFeather).toBe(8)
+    expect(savedBody.document.pages[0]?.panels[0]?.layers?.[3]?.kind).toBe('reference')
+    expect(savedBody.document.pages[0]?.panels[0]?.rasterWidth).toBe(1024)
+    expect(savedBody.document.pages[0]?.panels[0]?.rasterHeight).toBe(768)
+    expect(savedBody.document.pages[0]?.panels[0]?.rasterFit).toBe('cover')
     expect(savedBody.document.pages[0]?.panels[0]?.split?.id).toBe('split-1')
     expect(savedBody.document.pages[0]?.panels[0]?.split?.line).toEqual({
       x1: 80,
@@ -458,7 +558,6 @@ describe('platform + atlas', () => {
       document: MangaDocument
     }
     expect(restored.document.pages[0]?.background).toBe('#ffffff')
-
   })
 
   test('round-trips polygon panel points and rejects malformed outlines', async () => {
@@ -491,6 +590,7 @@ describe('platform + atlas', () => {
                 { x: 0, y: 300 },
                 { x: 400, y: 0 },
               ],
+              layers: [],
             },
             {
               id: 'panel-concave',
@@ -509,6 +609,7 @@ describe('platform + atlas', () => {
                 { x: 400, y: 300 },
                 { x: 0, y: 300 },
               ],
+              layers: [],
             },
           ],
         },
@@ -656,6 +757,7 @@ describe('platform + atlas', () => {
                 { x: 500, y: 0 },
                 { x: 0, y: 400 },
               ],
+              layers: [],
             },
           ],
         },
@@ -794,6 +896,96 @@ describe('platform + atlas', () => {
     expect(((await restoredAnnotations.json()) as unknown[]).length).toBe(1)
   })
 })
+
+describe('manga fonts', () => {
+  test('uploads a custom font and saves a woff2 subset for the document text', async () => {
+    const created = await call(
+      '/api/projects',
+      json({ kind: 'manga', name: 'Font subset smoke' }),
+    )
+    expect(created.status).toBe(200)
+    const project = (await created.json()) as { id: string }
+
+    const fontForm = new FormData()
+    fontForm.append(
+      'file',
+      new File(
+        [readFileSync(resolve(import.meta.dir, 'fixtures/test-font.ttf'))],
+        'test-font.ttf',
+        { type: 'font/ttf' },
+      ),
+    )
+    const uploaded = await call(`/api/projects/${project.id}/assets`, {
+      method: 'POST',
+      body: fontForm,
+    })
+    expect(uploaded.status).toBe(201)
+    const font = (await uploaded.json()) as { asset: { hash: string; mime: string; size: number } }
+    expect(font.asset.mime).toBe('font/ttf')
+
+    const document: MangaDocument = {
+      format: 'sdtoolbox-manga',
+      version: 2,
+      pages: [
+        {
+          id: 'font-page',
+          width: 400,
+          height: 600,
+          background: '#ffffff',
+          panels: [
+            {
+              id: 'font-panel',
+              x: 0,
+              y: 0,
+              width: 400,
+              height: 600,
+              imageX: 0,
+              imageY: 0,
+              imageScale: 1,
+              layers: [
+                {
+                  id: 'font-text',
+                  kind: 'text',
+                  name: 'Font',
+                  visible: true,
+                  locked: false,
+                  includeInModel: false,
+                  opacity: 1,
+                  x: 20,
+                  y: 20,
+                  width: 300,
+                  height: 100,
+                  text: 'Hello subset',
+                  fontFamily: 'test-font',
+                  fontName: 'test-font.ttf',
+                  fontHash: font.asset.hash,
+                  fontSize: 32,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    }
+    const saved = await call(
+      `/api/manga/projects/${project.id}`,
+      json({ document, revision: 1 }, 'PUT'),
+    )
+    expect(saved.status).toBe(200)
+    const body = (await saved.json()) as { document: MangaDocument }
+    const layer = body.document.pages[0]?.panels[0]?.layers?.[0]
+    expect(layer?.fontHash).toBe(font.asset.hash)
+    expect(layer?.fontSubsetHash).toMatch(/^[0-9a-f]{64}$/)
+
+    const subset = await call(`/api/assets/${layer!.fontSubsetHash}`)
+    expect(subset.status).toBe(200)
+    expect(subset.headers.get('content-type')).toBe('font/woff2')
+    const bytes = new Uint8Array(await subset.arrayBuffer())
+    expect(Array.from(bytes.slice(0, 4))).toEqual([0x77, 0x4f, 0x46, 0x32])
+    expect(bytes.byteLength).toBeLessThan(font.asset.size)
+  }, 30_000)
+})
+
 
 describe('storage', () => {
   test('reports usage, deep-cleans unreferenced assets and protects snapshot references', async () => {

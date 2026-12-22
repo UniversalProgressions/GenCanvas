@@ -208,6 +208,11 @@ export const mangaPanels = sqliteTable(
     panelPoints: text('panel_points'),
     /** Optional shared knife-split metadata JSON; null means this panel is unlinked. */
     panelSplit: text('panel_split'),
+    /** Optional paint/model raster dimensions; null means use the panel layout box. */
+    rasterWidth: integer('raster_width'),
+    rasterHeight: integer('raster_height'),
+    /** How mismatched raster aspect is fitted; null means contain. */
+    rasterFit: text('raster_fit'),
     createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().$defaultFn(now),
     updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().$defaultFn(now),
   },
@@ -223,6 +228,81 @@ export const mangaPanels = sqliteTable(
     check(
       'manga_panels_geometry_check',
       sql`${table.width} > 0 and ${table.height} > 0 and ${table.imageScale} > 0`,
+    ),
+  ],
+)
+
+export const mangaPanelLayers = sqliteTable(
+  'manga_panel_layers',
+  {
+    id: text('id').primaryKey(),
+    panelId: text('panel_id').notNull(),
+    position: integer('position').notNull(),
+    kind: text('kind').notNull(),
+    name: text('name').notNull(),
+    visible: integer('visible', { mode: 'boolean' }).notNull().default(true),
+    locked: integer('locked', { mode: 'boolean' }).notNull().default(false),
+    includeInModel: integer('include_in_model', { mode: 'boolean' })
+      .notNull()
+      .default(true),
+    opacity: real('opacity').notNull().default(1),
+    blendMode: text('blend_mode').notNull().default('source-over'),
+    groupId: text('group_id'),
+    assetHash: text('asset_hash'),
+    maskHash: text('mask_hash'),
+    maskFeather: real('mask_feather').notNull().default(0),
+    x: real('x').notNull().default(0),
+    y: real('y').notNull().default(0),
+    width: real('width').notNull().default(1),
+    height: real('height').notNull().default(1),
+    content: text('content'),
+    fontHash: text('font_hash'),
+    fontSubsetHash: text('font_subset_hash'),
+    fontName: text('font_name'),
+    fontFamily: text('font_family'),
+    fontSize: real('font_size'),
+    fontWeight: integer('font_weight'),
+    lineHeight: real('line_height'),
+    letterSpacing: real('letter_spacing'),
+    autoFit: integer('auto_fit', { mode: 'boolean' }).notNull().default(false),
+    minFontSize: real('min_font_size').notNull().default(8),
+    color: text('color'),
+    align: text('align'),
+    writingMode: text('writing_mode').notNull().default('horizontal'),
+    bubbleStyle: text('bubble_style').notNull().default('rounded'),
+    tailStyle: text('tail_style').notNull().default('triangle'),
+    bubblePoints: text('bubble_points'),
+    background: text('background'),
+    borderColor: text('border_color'),
+    borderWidth: real('border_width'),
+    cornerRadius: real('corner_radius'),
+    strokeColor: text('stroke_color'),
+    strokeWidth: real('stroke_width'),
+    shadowColor: text('shadow_color'),
+    shadowBlur: real('shadow_blur').notNull().default(0),
+    shadowOffsetX: real('shadow_offset_x').notNull().default(0),
+    shadowOffsetY: real('shadow_offset_y').notNull().default(0),
+    tailX: real('tail_x'),
+    tailY: real('tail_y'),
+    createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().$defaultFn(now),
+    updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().$defaultFn(now),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.panelId],
+      foreignColumns: [mangaPanels.id],
+      name: 'manga_panel_layers_panel_fk',
+    }).onDelete('cascade'),
+    uniqueIndex('manga_panel_layers_panel_position_uq').on(table.panelId, table.position),
+    index('manga_panel_layers_panel_idx').on(table.panelId),
+    check('manga_panel_layers_position_check', sql`${table.position} >= 0`),
+    check(
+      'manga_panel_layers_kind_check',
+      sql`${table.kind} in ('paint', 'model', 'text', 'bubble', 'reference', 'group')`,
+    ),
+    check(
+      'manga_panel_layers_geometry_check',
+      sql`${table.width} > 0 and ${table.height} > 0 and ${table.opacity} >= 0 and ${table.opacity} <= 1`,
     ),
   ],
 )
@@ -422,6 +502,7 @@ export const schema = {
   atlasEdges,
   mangaPages,
   mangaPanels,
+  mangaPanelLayers,
   assets,
   projectAssets,
   nodeStyleAnnotations,
@@ -441,6 +522,7 @@ export type AtlasNodeImageRow = typeof atlasNodeImages.$inferSelect
 export type AtlasEdgeRow = typeof atlasEdges.$inferSelect
 export type MangaPageRow = typeof mangaPages.$inferSelect
 export type MangaPanelRow = typeof mangaPanels.$inferSelect
+export type MangaPanelLayerRow = typeof mangaPanelLayers.$inferSelect
 export type AssetRow = typeof assets.$inferSelect
 export type ProjectAssetRow = typeof projectAssets.$inferSelect
 export type VocabularyTagRow = typeof vocabularyTags.$inferSelect

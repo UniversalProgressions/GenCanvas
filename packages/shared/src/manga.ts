@@ -1,6 +1,41 @@
 export const MANGA_FORMAT = 'sdtoolbox-manga'
 export const MANGA_VERSION = 2
 
+export type MangaLayerKind = 'paint' | 'model' | 'text' | 'bubble' | 'reference' | 'group'
+
+export const MANGA_BLEND_MODES = [
+  'source-over',
+  'multiply',
+  'screen',
+  'overlay',
+  'darken',
+  'lighten',
+] as const
+
+export type MangaBlendMode = (typeof MANGA_BLEND_MODES)[number]
+
+export const MANGA_WRITING_MODES = ['horizontal', 'vertical'] as const
+export type MangaWritingMode = (typeof MANGA_WRITING_MODES)[number]
+
+export const MANGA_RASTER_FITS = ['contain', 'cover', 'stretch'] as const
+export type MangaRasterFit = (typeof MANGA_RASTER_FITS)[number]
+
+export const MANGA_BUBBLE_STYLES = [
+  'rounded',
+  'rectangle',
+  'ellipse',
+  'cloud',
+  'thought',
+  'spiky',
+  'custom',
+] as const
+export type MangaBubbleStyle = (typeof MANGA_BUBBLE_STYLES)[number]
+export interface MangaBubblePoint {
+  x: number
+  y: number
+}
+export type MangaBubbleTail = 'triangle' | 'none'
+
 export const MANGA_IMAGE_FILTERS = [
   'none',
   'mono',
@@ -19,6 +54,68 @@ export const MANGA_IMAGE_FILTERS = [
   'duotone',
 ] as const
 export type MangaImageFilter = (typeof MANGA_IMAGE_FILTERS)[number]
+
+/** One layer inside a panel, above its implicit base image. */
+export interface MangaPanelLayer {
+  id: string
+  kind: MangaLayerKind
+  name: string
+  visible: boolean
+  locked: boolean
+  /** Whether this layer is part of the source image sent to the model. */
+  includeInModel: boolean
+  opacity: number
+  blendMode?: MangaBlendMode | undefined
+  /** Group this layer belongs to; null/absent means the panel root. */
+  groupId?: string | null | undefined
+  /** paint/model/reference only. */
+  assetHash?: string | null | undefined
+  /** Optional alpha mask asset for image layers. */
+  maskHash?: string | null | undefined
+  /** Blur radius for the mask edge, in panel pixels. */
+  maskFeather?: number | undefined
+  x: number
+  y: number
+  width: number
+  height: number
+  /** text/bubble only. */
+  text?: string | undefined
+  /** Full custom font asset; fontFamily remains the fallback/display family. */
+  fontHash?: string | null | undefined
+  /** Derived woff2 subset of fontHash containing the document's current text. */
+  fontSubsetHash?: string | null | undefined
+  /** Uploaded file name, for the Studio label. */
+  fontName?: string | undefined
+  fontFamily?: string | undefined
+  fontSize?: number | undefined
+  fontWeight?: number | undefined
+  lineHeight?: number | undefined
+  letterSpacing?: number | undefined
+  /** Shrink the effective font size until the wrapped text fits the layer box. */
+  autoFit?: boolean | undefined
+  /** Lower bound for auto-fit, in panel pixels. */
+  minFontSize?: number | undefined
+  color?: string | undefined
+  align?: 'left' | 'center' | 'right' | undefined
+  writingMode?: MangaWritingMode | undefined
+  bubbleStyle?: MangaBubbleStyle | undefined
+  tailStyle?: MangaBubbleTail | undefined
+  /** Normalized outline points for a custom bubble, 0..1. */
+  bubblePoints?: MangaBubblePoint[] | undefined
+  background?: string | undefined
+  borderColor?: string | undefined
+  borderWidth?: number | undefined
+  cornerRadius?: number | undefined
+  strokeColor?: string | undefined
+  strokeWidth?: number | undefined
+  /** Text drop shadow; absent colour means no shadow. */
+  shadowColor?: string | undefined
+  shadowBlur?: number | undefined
+  shadowOffsetX?: number | undefined
+  shadowOffsetY?: number | undefined
+  tailX?: number | undefined
+  tailY?: number | undefined
+}
 
 export interface MangaPanelPoint {
   x: number
@@ -89,8 +186,15 @@ export interface MangaPanel {
    * points alone, resizing scales them with the box.
    */
   points?: MangaPanelPoint[] | undefined
+  /** Paint/model raster size in pixels; defaults to the panel layout box size. */
+  rasterWidth?: number | undefined
+  rasterHeight?: number | undefined
+  /** How a mismatched raster aspect is fitted into the panel box; defaults to contain. */
+  rasterFit?: MangaRasterFit | undefined
   /** Shared knife-split metadata; both halves have the same `id`. */
   split?: MangaPanelSplit | undefined
+  /** Panel-internal layers above the base image; absent in v1 documents. */
+  layers?: MangaPanelLayer[]
 }
 
 export interface MangaPage {
@@ -311,6 +415,73 @@ export function panelHasCustomOutline(panel: Pick<MangaPanel, 'points'>): boolea
   return (panel.points?.length ?? 0) >= MANGA_PANEL_POINTS_MIN
 }
 
+/** Raster size used by paint/model layers and the model request. */
+export function panelRasterSize(panel: Pick<MangaPanel, 'width' | 'height' | 'rasterWidth' | 'rasterHeight'>): {
+  width: number
+  height: number
+} {
+  return {
+    width: Math.max(1, Math.round(panel.rasterWidth ?? panel.width)),
+    height: Math.max(1, Math.round(panel.rasterHeight ?? panel.height)),
+  }
+}
+
+export interface RasterFitRect {
+  x: number
+  y: number
+  width: number
+  height: number
+  sourceX: number
+  sourceY: number
+  sourceWidth: number
+  sourceHeight: number
+}
+
+/** Map a raster source into a container using the panel's fit policy. */
+export function rasterFitRect(
+  containerWidth: number,
+  containerHeight: number,
+  sourceWidth: number,
+  sourceHeight: number,
+  fit: MangaRasterFit,
+): RasterFitRect {
+  const cw = Math.max(1, containerWidth)
+  const ch = Math.max(1, containerHeight)
+  const sw = Math.max(1, sourceWidth)
+  const sh = Math.max(1, sourceHeight)
+  if (fit === 'stretch') {
+    return { x: 0, y: 0, width: cw, height: ch, sourceX: 0, sourceY: 0, sourceWidth: sw, sourceHeight: sh }
+  }
+  if (fit === 'cover') {
+    const scale = Math.max(cw / sw, ch / sh)
+    const visibleWidth = cw / scale
+    const visibleHeight = ch / scale
+    return {
+      x: 0,
+      y: 0,
+      width: cw,
+      height: ch,
+      sourceX: (sw - visibleWidth) / 2,
+      sourceY: (sh - visibleHeight) / 2,
+      sourceWidth: visibleWidth,
+      sourceHeight: visibleHeight,
+    }
+  }
+  const scale = Math.min(cw / sw, ch / sh)
+  const width = sw * scale
+  const height = sh * scale
+  return {
+    x: (cw - width) / 2,
+    y: (ch - height) / 2,
+    width,
+    height,
+    sourceX: 0,
+    sourceY: 0,
+    sourceWidth: sw,
+    sourceHeight: sh,
+  }
+}
+
 /** Scale panel-local points from one bounding box to another. */
 export function scalePanelPoints(
   points: MangaPanelPoint[],
@@ -324,9 +495,21 @@ export function scalePanelPoints(
   return points.map((point) => ({ x: point.x * scaleX, y: point.y * scaleY }))
 }
 
+function alignment(value: unknown, field: string): 'left' | 'center' | 'right' {
+  if (value === undefined || value === null) return 'left'
+  if (value === 'left' || value === 'center' || value === 'right') return value
+  throw new Malformed(`${field} is not a valid alignment`)
+}
+
 function maybeImageHash(value: unknown, field: string): string | null {
   if (value === undefined || value === null) return null
   return text(value, field)
+}
+
+function writingMode(value: unknown, field: string): MangaWritingMode {
+  if (value === undefined || value === null) return 'horizontal'
+  if (value === 'horizontal' || value === 'vertical') return value
+  throw new Malformed(`${field} is not a writing mode`)
 }
 
 function imageFilter(value: unknown, field: string): MangaImageFilter {
@@ -335,6 +518,59 @@ function imageFilter(value: unknown, field: string): MangaImageFilter {
     return value as MangaImageFilter
   }
   throw new Malformed(`${field} is not an image filter`)
+}
+
+function bubbleTail(value: unknown, field: string): MangaBubbleTail {
+  if (value === undefined || value === null) return 'triangle'
+  if (value === 'triangle' || value === 'none') return value
+  throw new Malformed(`${field} is not a bubble tail style`)
+}
+
+function bubbleStyle(value: unknown, field: string): MangaBubbleStyle {
+  if (value === undefined || value === null) return 'rounded'
+  if (typeof value === 'string' && (MANGA_BUBBLE_STYLES as readonly string[]).includes(value)) {
+    return value as MangaBubbleStyle
+  }
+  throw new Malformed(`${field} is not a bubble style`)
+}
+
+function blendMode(value: unknown, field: string): MangaBlendMode {
+  if (value === undefined || value === null) return 'source-over'
+  if (typeof value === 'string' && (MANGA_BLEND_MODES as readonly string[]).includes(value)) {
+    return value as MangaBlendMode
+  }
+  throw new Malformed(`${field} is not a blend mode`)
+}
+
+function layerKind(value: unknown, field: string): MangaLayerKind {
+  if (
+    value === 'paint' ||
+    value === 'model' ||
+    value === 'text' ||
+    value === 'bubble' ||
+    value === 'reference' ||
+    value === 'group'
+  ) {
+    return value
+  }
+  throw new Malformed(`${field} is not a layer kind`)
+}
+
+function parseRasterFit(value: unknown, field: string): MangaRasterFit {
+  if (value === undefined || value === null) return 'contain'
+  if (typeof value === 'string' && (MANGA_RASTER_FITS as readonly string[]).includes(value)) {
+    return value as MangaRasterFit
+  }
+  throw new Malformed(`${field} is not a raster fit`)
+}
+
+function parseRasterSize(value: unknown, fallback: number, field: string): number {
+  if (value === undefined || value === null) return Math.max(1, Math.round(fallback))
+  const size = Math.round(finite(value, field))
+  if (!Number.isInteger(size) || size < 1 || size > 16384) {
+    throw new Malformed(`${field} must be an integer between 1 and 16384`)
+  }
+  return size
 }
 
 function parseSplit(value: unknown, field: string): MangaPanelSplit | undefined {
@@ -363,6 +599,113 @@ function parseSplit(value: unknown, field: string): MangaPanelSplit | undefined 
       y2: finite(line.y2, `${field}.line.y2`),
     },
     side,
+  }
+}
+
+function parseLayer(value: unknown, field: string): MangaPanelLayer {
+  const layer = object(value, field)
+  const kind = layerKind(layer.kind, `${field}.kind`)
+  const layerId = text(layer.id, `${field}.id`)
+  const isText = kind === 'text' || kind === 'bubble'
+  return {
+    id: layerId,
+    kind,
+    name: optionalText(
+      layer.name,
+      `${field}.name`,
+      kind === 'text'
+        ? 'Text'
+        : kind === 'bubble'
+          ? 'Bubble'
+          : kind === 'model'
+            ? 'Model'
+            : kind === 'reference'
+              ? 'Reference'
+              : kind === 'group'
+                ? 'Group'
+                : 'Paint',
+    ),
+    visible: boolean(layer.visible, `${field}.visible`, true),
+    locked: boolean(layer.locked, `${field}.locked`, false),
+    includeInModel: boolean(
+      layer.includeInModel,
+      `${field}.includeInModel`,
+      kind === 'paint' || kind === 'model',
+    ),
+    groupId:
+      layer.groupId === undefined || layer.groupId === null
+        ? null
+        : text(layer.groupId, `${field}.groupId`),
+    opacity: Math.max(0, Math.min(1, finite(layer.opacity, `${field}.opacity`, 1))),
+    blendMode: blendMode(layer.blendMode, `${field}.blendMode`),
+    assetHash: maybeImageHash(layer.assetHash, `${field}.assetHash`),
+    maskHash: maybeImageHash(layer.maskHash, `${field}.maskHash`),
+    maskFeather: Math.max(0, Math.min(100, finite(layer.maskFeather, `${field}.maskFeather`, 0))),
+    x: finite(layer.x, `${field}.x`, 0),
+    y: finite(layer.y, `${field}.y`, 0),
+    width: positive(layer.width, `${field}.width`, 1),
+    height: positive(layer.height, `${field}.height`, 1),
+    text: isText ? optionalText(layer.text, `${field}.text`, '') : undefined,
+    fontHash: isText ? maybeImageHash(layer.fontHash, `${field}.fontHash`) : undefined,
+    fontSubsetHash: isText
+        ? maybeImageHash(layer.fontSubsetHash, `${field}.fontSubsetHash`)
+        : undefined,
+    fontName: isText
+        ? layer.fontName === undefined
+            ? undefined
+            : optionalText(layer.fontName, `${field}.fontName`, '')
+        : undefined,
+    fontFamily: isText ? optionalText(layer.fontFamily, `${field}.fontFamily`, 'sans-serif') : undefined,
+    fontSize: isText ? positive(layer.fontSize, `${field}.fontSize`, 32) : undefined,
+    fontWeight: isText
+        ? Math.max(100, Math.min(900, Math.round(finite(layer.fontWeight, `${field}.fontWeight`, 400))))
+        : undefined,
+    lineHeight: isText
+        ? Math.max(0.5, Math.min(3, finite(layer.lineHeight, `${field}.lineHeight`, 1.2)))
+        : undefined,
+    letterSpacing: isText
+        ? Math.max(-20, Math.min(100, finite(layer.letterSpacing, `${field}.letterSpacing`, 0)))
+        : undefined,
+    autoFit: isText ? boolean(layer.autoFit, `${field}.autoFit`, false) : undefined,
+    minFontSize: isText
+        ? Math.max(8, Math.min(200, finite(layer.minFontSize, `${field}.minFontSize`, 8)))
+        : undefined,
+    color: isText ? optionalText(layer.color, `${field}.color`, '#111111') : undefined,
+    align: isText ? alignment(layer.align, `${field}.align`) : undefined,
+    writingMode: isText ? writingMode(layer.writingMode, `${field}.writingMode`) : undefined,
+    bubbleStyle: kind === 'bubble' ? bubbleStyle(layer.bubbleStyle, `${field}.bubbleStyle`) : undefined,
+    tailStyle: kind === 'bubble' ? bubbleTail(layer.tailStyle, `${field}.tailStyle`) : undefined,
+    bubblePoints:
+      kind === 'bubble' && layer.bubblePoints !== undefined
+        ? list(layer.bubblePoints, `${field}.bubblePoints`).map((entry, index) => {
+            const point = object(entry, `${field}.bubblePoints[${index}]`)
+            return {
+              x: Math.max(0, Math.min(1, finite(point.x, `${field}.bubblePoints[${index}].x`))),
+              y: Math.max(0, Math.min(1, finite(point.y, `${field}.bubblePoints[${index}].y`))),
+            }
+          })
+        : undefined,
+    background: kind === 'bubble' ? optionalText(layer.background, `${field}.background`, '#ffffff') : undefined,
+    borderColor: kind === 'bubble' ? optionalText(layer.borderColor, `${field}.borderColor`, '#111111') : undefined,
+    borderWidth: kind === 'bubble' ? Math.max(0, finite(layer.borderWidth, `${field}.borderWidth`, 2)) : undefined,
+    strokeColor: isText
+        ? optionalText(layer.strokeColor, `${field}.strokeColor`, '#111111')
+        : undefined,
+    strokeWidth: isText ? Math.max(0, finite(layer.strokeWidth, `${field}.strokeWidth`, 0)) : undefined,
+    shadowColor:
+        isText && typeof layer.shadowColor === 'string'
+            ? optionalText(layer.shadowColor, `${field}.shadowColor`, '#000000')
+            : undefined,
+    shadowBlur: isText ? Math.max(0, Math.min(100, finite(layer.shadowBlur, `${field}.shadowBlur`, 0))) : undefined,
+    shadowOffsetX: isText
+        ? Math.max(-100, Math.min(100, finite(layer.shadowOffsetX, `${field}.shadowOffsetX`, 0)))
+        : undefined,
+    shadowOffsetY: isText
+        ? Math.max(-100, Math.min(100, finite(layer.shadowOffsetY, `${field}.shadowOffsetY`, 0)))
+        : undefined,
+    cornerRadius: kind === 'bubble' ? Math.max(0, finite(layer.cornerRadius, `${field}.cornerRadius`, 24)) : undefined,
+    tailX: kind === 'bubble' ? finite(layer.tailX, `${field}.tailX`, 0) : undefined,
+    tailY: kind === 'bubble' ? finite(layer.tailY, `${field}.tailY`, 28) : undefined,
   }
 }
 
@@ -401,6 +744,33 @@ export function parseMangaDocument(value: unknown): MangaRead {
           const panelId = text(panel.id, `pages[${pageIndex}].panels[${panelIndex}].id`)
           if (panelIds.has(panelId)) throw new Malformed(`duplicate panel id ${panelId}`)
           panelIds.add(panelId)
+
+          const layerIds = new Set<string>()
+          const rawLayers = panel.layers === undefined ? [] : list(panel.layers, `pages[${pageIndex}].panels[${panelIndex}].layers`)
+          const layers = rawLayers.map((layerEntry, layerIndex) => {
+            const layer = parseLayer(
+              layerEntry,
+              `pages[${pageIndex}].panels[${panelIndex}].layers[${layerIndex}]`,
+            )
+            if (layerIds.has(layer.id)) throw new Malformed(`duplicate layer id ${layer.id}`)
+            layerIds.add(layer.id)
+            return layer
+          })
+          const groups = new Set(layers.filter((layer) => layer.kind === 'group').map((layer) => layer.id))
+          for (const layer of layers) {
+            if (layer.groupId === null || layer.groupId === undefined) continue
+            const groupId = layer.groupId
+            if (groupId === layer.id || !groups.has(groupId)) {
+              throw new Malformed(`layer ${layer.id} has an unknown group ${groupId}`)
+            }
+            const seen = new Set<string>([layer.id])
+            let parent: string | null = groupId
+            while (parent !== null) {
+              if (seen.has(parent)) throw new Malformed(`group cycle at ${parent}`)
+              seen.add(parent)
+              parent = layers.find((entry) => entry.id === parent)?.groupId ?? null
+            }
+          }
 
           const panelWidth = positive(
             panel.width,
@@ -467,10 +837,25 @@ export function parseMangaDocument(value: unknown): MangaRead {
               panelWidth,
               panelHeight,
             ),
+            rasterWidth: parseRasterSize(
+              panel.rasterWidth,
+              panelWidth,
+              `pages[${pageIndex}].panels[${panelIndex}].rasterWidth`,
+            ),
+            rasterHeight: parseRasterSize(
+              panel.rasterHeight,
+              panelHeight,
+              `pages[${pageIndex}].panels[${panelIndex}].rasterHeight`,
+            ),
+            rasterFit: parseRasterFit(
+              panel.rasterFit,
+              `pages[${pageIndex}].panels[${panelIndex}].rasterFit`,
+            ),
             split: parseSplit(
               panel.split,
               `pages[${pageIndex}].panels[${panelIndex}].split`,
             ),
+            layers,
           } satisfies MangaPanel
         },
       )
@@ -494,4 +879,37 @@ export function parseMangaDocument(value: unknown): MangaRead {
     }
     throw error
   }
+}
+
+/** Visibility after walking one-level-or-deeper groups. */
+export function layerVisible(layers: MangaPanelLayer[], layer: MangaPanelLayer): boolean {
+  if (!layer.visible) return false
+  const byId = new Map(layers.map((entry) => [entry.id, entry]))
+  const seen = new Set<string>()
+  let groupId = layer.groupId ?? null
+  while (groupId !== null) {
+    if (seen.has(groupId)) return false
+    seen.add(groupId)
+    const group = byId.get(groupId)
+    if (!group || group.kind !== 'group' || !group.visible) return false
+    groupId = group.groupId ?? null
+  }
+  return true
+}
+
+/** Opacity after multiplying the layer and all its groups. */
+export function effectiveLayerOpacity(layers: MangaPanelLayer[], layer: MangaPanelLayer): number {
+  let opacity = layer.opacity
+  const byId = new Map(layers.map((entry) => [entry.id, entry]))
+  const seen = new Set<string>()
+  let groupId = layer.groupId ?? null
+  while (groupId !== null) {
+    if (seen.has(groupId)) break
+    seen.add(groupId)
+    const group = byId.get(groupId)
+    if (!group) break
+    opacity *= group.opacity
+    groupId = group.groupId ?? null
+  }
+  return Math.max(0, Math.min(1, opacity))
 }

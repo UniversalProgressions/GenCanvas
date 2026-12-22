@@ -8,4 +8,4 @@ if [ -z "${PLAYWRIGHT_BROWSERS_PATH:-}" ] && [ -d ../../data/pw ]; then
     export PLAYWRIGHT_BROWSERS_PATH
 fi
 
-exec bun test tests/page-editor.test.ts tests/cross-tool.test.ts
+exec bun test tests/studio.test.ts

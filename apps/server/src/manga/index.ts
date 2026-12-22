@@ -3,6 +3,7 @@ import { parseMangaDocument } from '@gencanvas/shared'
 import { RepoError, getMangaDocument, saveMangaDocument } from '../db/repository'
 import { snapshotProject } from '../backup/snapshot'
 import { withProjectLock } from '../backup/lock'
+import { attachFontSubsets } from './fonts'
 
 const status: Record<RepoError['code'], number> = {
   NOT_FOUND: 404,
@@ -33,6 +34,7 @@ export const manga = new Elysia({ name: 'manga' })
         throw new RepoError('VALIDATION_FAILED', `${parsed.code}: ${parsed.message}`)
       }
       return withProjectLock(params.id, async () => {
+        await attachFontSubsets(params.id, parsed.document)
         if (!body.autosave) {
           try {
             snapshotProject(params.id)

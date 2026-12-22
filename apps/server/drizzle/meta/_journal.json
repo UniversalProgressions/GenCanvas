@@ -141,6 +141,13 @@
       "when": 1797936663726,
       "tag": "0019_minor_genesis",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1797938762855,
+      "tag": "0020_broken_mac_gargan",
+      "breakpoints": true
     }
   ]
 }

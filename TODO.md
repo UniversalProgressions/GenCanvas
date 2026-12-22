@@ -122,16 +122,15 @@ image, save, reopen.
       served from the server and reloaded; stale save returns 409. Verified with the server test and a
       headless browser drop/save/reload.
 
-## Current simplification (2026-12-22)
+## Current Manga state (2026-12-22)
 
-Manga is now a **page/panel image compositor**. Removed: Cell Workspace, panel layers, brushes,
-text/bubbles, masks, effects, fonts, Forge/AI paint. Kept: page/panel layout, polygon/vertex/knife,
-blank-panel grid/random split/merge, one image per panel with transforms, drag/drop/clipboard
-upload, page undo/autosave, PNG/CBZ/PDF export. `0019_minor_genesis.sql` drops the obsolete layer
-table/raster columns. Old Manga test projects were deleted (backup:
-`backups/db/before-manga-simplification-2026-12-22.sqlite`). Krita `.kra` linking and project
-import/export remain deferred. Older Manga M2/M3 entries below are historical; removed features are
-not current behavior.
+The simplification experiment removed Cell Workspace/layers/brushes/text/bubbles/effects/fonts,
+but the owner then restored **all non-AI Manga Editor Desu editing features**. Cell Workspace,
+panel layers, brushes, text/bubbles, masks, effects, fonts and server-side save are active again.
+AI/Forge generation remains removed. Project import/export and Krita `.kra` linking are deferred.
+Old Manga test projects were deleted; the pre-simplification backup is
+`backups/db/before-manga-simplification-2026-12-22.sqlite`. Migrations `0019` (drop) and `0020`
+(restore layers/raster) are both applied; old Manga data is not restored.
 
 ## Phase 1b — annotations, Styles, import/export, Manga placeholder (core done 2026-12-05)
 

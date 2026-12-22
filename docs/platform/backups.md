@@ -1,11 +1,11 @@
 # Project JSON snapshots: the recovery model
 
-**Status: Phase 1b + Manga M1 implemented 2026-12-06; Manga page/panel images and project asset links are
+**Status: Phase 1b + Manga M1 implemented 2026-12-06; M2 panel layers and project asset links are
 included. Snapshot restore was drilled against the imported Atlas projects.** This is the recovery design for the project data in GenCanvas. It replaces the heavier PostgreSQL "daily dump + PITR" sketch that
 earlier versions of `central-storage.md` carried. The user's instruction was explicit: keep it simple; the
 project metadata as JSON is enough to recover from a development mistake.
 
-Scope: **project data** — the Atlas or Manga document (including Manga panel images and geometry), the node
+Scope: **project data** — the Atlas or Manga document (including Manga panel layers), the node
 annotations (Atlas), the collection path and the project links. Out of scope for now: image blobs, database schema/migrations, the vocabulary
 (re-importable), and the backup directory's own survival.
 
@@ -13,7 +13,7 @@ annotations (Atlas), the collection path and the project links. Out of scope for
 
 - Every project is snapshotted to **one JSON envelope** before each mutation, with one deliberate
   exception: Manga autosave PUTs (`autosave: true`) skip the pre-save snapshot so a 10-second autosave
-  cannot cycle the 20-snapshot history. Manual saves, Manga page auto/manual save, project creation and the
+  cannot cycle the 20-snapshot history. Manual saves, Panel Studio **应用**, project creation and the
   conflict-overwrite path still snapshot.
 - The envelope is written by the server, automatically, not exported by hand.
 - Snapshots live on the **host** in `backups/projects/<project-id>/`, outside `data/` and outside

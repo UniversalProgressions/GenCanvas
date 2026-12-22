@@ -1,10 +1,13 @@
 <script lang="ts">
     import { onDestroy, onMount } from 'svelte'
     import {
+        effectiveLayerOpacity,
+        layerVisible,
         scalePanelPoints,
         type MangaDocument,
         type MangaPage,
         type MangaPanel,
+        type MangaPanelLayer,
         type MangaPanelPoint,
         type ProjectSummary,
         parseMangaDocument,
@@ -53,6 +56,10 @@
     let pageIndex = $state(0)
     let selectedId = $state<string>()
     let panelClipboard: MangaPanel | undefined
+    let cellWorkspacePanelId = $state<string>()
+    let CellWorkspaceComponent = $state<
+        typeof import('./lib/CellWorkspace.svelte')['default']
+    >()
     let vertexMode = $state(false)
     let vertexPanelId = $state<string>()
     let vertexStartPoints = $state<MangaPanelPoint[] | undefined>()
@@ -107,6 +114,7 @@
     let fileInput = $state<HTMLInputElement>()
     const page = $derived(manga?.pages[pageIndex])
     const selected = $derived(page?.panels.find((panel) => panel.id === selectedId))
+    const cellWorkspacePanel = $derived(page?.panels.find((panel) => panel.id === cellWorkspacePanelId))
     const saveState = $derived(
         saving
             ? 'saving'
@@ -733,7 +741,9 @@
             first.points ||
             second.points ||
             first.imageHash ||
-            second.imageHash
+            second.imageHash ||
+            (first.layers?.length ?? 0) > 0 ||
+            (second.layers?.length ?? 0) > 0
         ) {
             error = '只能合并两个空白矩形分格；有内容或多边形的分格不能合并。'
             finishMergePanels()
@@ -753,6 +763,7 @@
         merged.imageX = 0
         merged.imageY = 0
         merged.imageScale = 1
+        merged.layers = []
         const insertAt = page.panels.findIndex((panel) => panel.id === first.id)
         patchPage(pageIndex, (current) => ({
             ...current,
@@ -788,6 +799,11 @@
         copy.width = width
         copy.height = height
         copy.points = points.map((point) => ({ x: point.x - minX, y: point.y - minY }))
+        copy.layers = (copy.layers ?? []).map((layer) => ({
+            ...layer,
+            x: layer.x - minX,
+            y: layer.y - minY,
+        }))
         return copy
     }
 
@@ -837,6 +853,11 @@
             imageY: (panel.imageY ?? 0) - top - deltaHeight / 2,
             points: points.map((point) => ({ x: point.x - left, y: point.y - top })),
             split: undefined,
+            layers: (panel.layers ?? []).map((layer) => ({
+                ...layer,
+                x: layer.x - left,
+                y: layer.y - top,
+            })),
         }
     }
 
@@ -976,6 +997,7 @@
         const target = event.target instanceof HTMLElement ? event.target : null
         if (
             target?.closest('input, textarea, select, [contenteditable="true"]') ||
+            cellWorkspacePanelId ||
             linksOpen ||
             stylesOpen
         ) {
@@ -1000,6 +1022,7 @@
         const target = event.target as HTMLElement | null
         if (
             target?.closest('input, textarea, select, [contenteditable="true"]') ||
+            cellWorkspacePanelId ||
             linksOpen ||
             stylesOpen
         ) {
@@ -1034,10 +1057,18 @@
     }
 
     function clonePanel(source: MangaPanel): MangaPanel {
+        const layerIds = new Map<string, string>()
+        for (const layer of source.layers ?? []) layerIds.set(layer.id, newId('layer'))
+        const layers = (source.layers ?? []).map((layer) => ({
+            ...structuredClone(layer),
+            id: layerIds.get(layer.id)!,
+            groupId: layer.groupId ? (layerIds.get(layer.groupId) ?? null) : null,
+        }))
         return {
             ...structuredClone(source),
             id: newId('panel'),
             split: undefined,
+            layers,
         }
     }
 
@@ -1119,7 +1150,7 @@
             error = '多边形分格需要使用刀具切分。'
             return
         }
-        if (selected.imageHash) {
+        if (selected.imageHash || (selected.layers?.length ?? 0) > 0) {
             error = '分格内已有内容；请先清空，再套用分格模板。'
             return
         }
@@ -1146,6 +1177,7 @@
                 cell.imageY = 0
                 cell.imageScale = 1
                 cell.points = undefined
+                cell.layers = []
                 created.push(cell)
             }
         }
@@ -1166,7 +1198,7 @@
             error = '多边形分格需要使用刀具切分。'
             return
         }
-        if (selected.imageHash) {
+        if (selected.imageHash || (selected.layers?.length ?? 0) > 0) {
             error = '分格内已有内容；请先清空，再随机切分。'
             return
         }
@@ -1228,6 +1260,7 @@
             panel.imageX = 0
             panel.imageY = 0
             panel.imageScale = 1
+            panel.layers = []
             return panel
         })
         patchPage(pageIndex, (current) => ({
@@ -1466,6 +1499,67 @@
         }
     }
 
+    async function openCellWorkspace(panelId: string): Promise<void> {
+        if (busy) return
+        selectedId = panelId
+        cellWorkspacePanelId = panelId
+        if (!CellWorkspaceComponent) {
+            try {
+                const module = await import('./lib/CellWorkspace.svelte')
+                CellWorkspaceComponent = module.default
+            } catch (cause) {
+                cellWorkspacePanelId = undefined
+                error = message(cause)
+            }
+        }
+    }
+
+    async function applyCellWorkspace(
+        layers: MangaPanelLayer[],
+        raster: { width: number; height: number; fit: 'contain' | 'cover' | 'stretch' },
+    ): Promise<void> {
+        if (saveInFlight) await saveInFlight
+        if (!current || !manga || !cellWorkspacePanelId) return
+        const project = current
+        const next: MangaDocument = {
+            ...manga,
+            pages: manga.pages.map((page, index) =>
+                index !== pageIndex
+                    ? page
+                    : {
+                          ...page,
+                          panels: page.panels.map((panel) =>
+                              panel.id === cellWorkspacePanelId
+                                  ? {
+                                        ...panel,
+                                        layers,
+                                        rasterWidth: raster.width,
+                                        rasterHeight: raster.height,
+                                        rasterFit: raster.fit,
+                                    }
+                                  : panel,
+                          ),
+                      },
+            ),
+        }
+        const saved = await api.saveMangaProject(project.id, next, revision)
+        if (current?.id !== project.id) return
+        manga = saved.document
+        revision = saved.revision
+        pageDirty = false
+        pendingDraft = undefined
+        clearDraft(project.id)
+        lastSavedFingerprint = await fingerprintDocument(saved.document)
+        lastSavedAt = new Date()
+        conflict = false
+        autosavePaused = false
+        autosaveError = ''
+        autosaveRetryIndex = 0
+        const updated = { ...project, revision: saved.revision }
+        current = updated
+        projects = projects.map((entry) => (entry.id === project.id ? updated : entry))
+    }
+
     function changePanelGeometry(
         panelId: string,
         geometry: { x: number; y: number; width: number; height: number },
@@ -1493,6 +1587,17 @@
                                               geometry.height,
                                           )
                                         : undefined,
+                                    layers: (panel.layers ?? []).map((layer) => ({
+                                        ...layer,
+                                        x: (layer.x / Math.max(1, panel.width)) * geometry.width,
+                                        y: (layer.y / Math.max(1, panel.height)) * geometry.height,
+                                        width:
+                                            (layer.width / Math.max(1, panel.width)) *
+                                            geometry.width,
+                                        height:
+                                            (layer.height / Math.max(1, panel.height)) *
+                                            geometry.height,
+                                    })),
                                 }
                               : panel,
                       ),
@@ -1851,6 +1956,7 @@
             <button class="toolbar" onclick={() => (stylesOpen = true)}>Styles</button>
             <button class="toolbar" onclick={() => (storageOpen = true)}>存储</button>
             <button class="toolbar text-red-700" onclick={() => void deleteCurrentProject()} disabled={!current || busy}>删除项目</button>
+            <button class="toolbar" onclick={() => selected && openCellWorkspace(selected.id)} disabled={!selected || busy || vertexMode || knifeMode || mergeMode}>编辑分格</button>
             {#if vertexMode}
                 <button class="toolbar primary" onclick={finishVertexEdit}>完成顶点</button>
                 <button class="toolbar" onclick={cancelVertexEdit}>取消顶点</button>
@@ -1930,6 +2036,7 @@
                             {vertexMode}
                             {knifeMode}
                             onselect={selectPanel}
+                            onopen={openCellWorkspace}
                             onchange={changePanelGeometry}
                             onpoints={updatePanelPoints}
                             onvertexcancel={cancelVertexEdit}
@@ -2153,6 +2260,17 @@
         </div>
     {/if}
 
+    {#if cellWorkspacePanel && current && CellWorkspaceComponent}
+        <CellWorkspaceComponent
+            projectId={current.id}
+            panel={cellWorkspacePanel}
+            {api}
+            pageWidth={page?.width}
+            pageHeight={page?.height}
+            onapply={applyCellWorkspace}
+            onclose={() => (cellWorkspacePanelId = undefined)}
+        />
+    {/if}
 
     {#if storageOpen}
         <StorageView {api} onclose={() => (storageOpen = false)} />

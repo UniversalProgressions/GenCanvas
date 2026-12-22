@@ -12,16 +12,16 @@ project-data recovery model is `docs/platform/backups.md`; the style feature is
 `docs/atlas/style-annotations.md`; the merged Danbooru+e621 vocabulary is
 `docs/vocabulary.md`.
 
-**Current state (2026-12-22):** Manga was simplified to a page/panel image compositor. The page
-editor keeps Fabric layout, polygon panels/vertex/knife, blank-panel split/merge, autosave and
-PNG/CBZ/PDF export. Cell Workspace, panel layers, brushes, text/bubbles, masks, effects, fonts and
-AI/Forge model paint were removed. Krita / Krita AI Diffusion are external tools; project
-import/export and Krita `.kra` linking are deferred. See `docs/manga/rebuild.md`.
+**Current state (2026-12-22):** Manga has a full non-AI editing surface: Page Editor plus Cell
+Workspace (panel layers, brushes/eraser, masks, text/bubbles, effects, fonts, group preview,
+view pan/zoom), server-side save/revision/autosave and PNG/CBZ/PDF export. AI/Forge generation was
+removed; Krita / Krita AI Diffusion are external tools. Project import/export and Krita `.kra`
+linking are deferred. Old Manga projects were deleted during the simplification experiment.
 
 | Target path | Package | Stack |
 | --- | --- | --- |
 | `apps/atlas` | `@gencanvas/atlas` | Svelte 5 + Vite 8 + Svelte Flow; existing CSS, Tailwind incrementally |
-| `apps/manga` | `@gencanvas/manga` | Svelte 5 + Vite 8 + Tailwind 4.3.x; Fabric.js page layout + one-image panels |
+| `apps/manga` | `@gencanvas/manga` | Svelte 5 + Vite 8 + Tailwind 4.3.x; Fabric.js page + Cell Workspace |
 | `apps/server` | `@gencanvas/server` | Bun + Elysia 1.x + SQLite (`bun:sqlite`); one process, `platform`/`atlas`/`manga` plugins |
 | `packages/shared` | `@gencanvas/shared` | pure TypeScript: Atlas document, Manga document, DTOs, tag normalization |
 | `packages/web-common` | `@gencanvas/web-common` | Eden API client and shared DTO boundary |
@@ -29,7 +29,7 @@ import/export and Krita `.kra` linking are deferred. See `docs/manga/rebuild.md`
 One product, two project kinds:
 
 - **Atlas** — the graph journal: nodes, edges, parameter diffs, notes, covers, style annotations;
-- **Manga** — pages, panels and one image per panel; a separate canvas engine, not Svelte Flow.
+- **Manga** — pages, panels, layers, text/bubbles; a separate canvas engine, not Svelte Flow.
 
 A project has `kind = 'atlas' | 'manga'` and kind-specific data: the Atlas graph is relational rows,
 and the API assembles the `.atlas.json` document on read/export. A Manga project can link Atlas

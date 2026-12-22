@@ -13,6 +13,7 @@ import {
   type AnnotationSubject,
   type MangaDocument,
   type MangaPanel,
+  type MangaPanelLayer,
   type AnnotationSummary,
   type CollectionSummary,
   type ProjectKind,
@@ -893,6 +894,69 @@ export function getMangaDocument(projectId: string): {
     panelsByPage.set(panel.pageId, list)
   }
 
+  const layers = panels.length === 0
+    ? []
+    : db
+        .select()
+        .from(schema.mangaPanelLayers)
+        .where(inArray(schema.mangaPanelLayers.panelId, panels.map((panel) => panel.id)))
+        .orderBy(asc(schema.mangaPanelLayers.panelId), asc(schema.mangaPanelLayers.position))
+        .all()
+  const layersByPanel = new Map<string, MangaPanelLayer[]>()
+  for (const layer of layers) {
+    const list = layersByPanel.get(layer.panelId) ?? []
+    list.push({
+      id: layer.id,
+      kind: layer.kind as MangaPanelLayer['kind'],
+      name: layer.name,
+      visible: layer.visible,
+      locked: layer.locked,
+      includeInModel: layer.includeInModel,
+      opacity: layer.opacity,
+      blendMode: layer.blendMode as MangaPanelLayer['blendMode'],
+      groupId: layer.groupId ?? null,
+      assetHash: layer.assetHash,
+      maskHash: layer.maskHash ?? null,
+      maskFeather: layer.maskFeather ?? 0,
+      x: layer.x,
+      y: layer.y,
+      width: layer.width,
+      height: layer.height,
+      text: layer.content ?? undefined,
+      fontHash: layer.fontHash ?? undefined,
+      fontSubsetHash: layer.fontSubsetHash ?? undefined,
+      fontName: layer.fontName ?? undefined,
+      fontFamily: layer.fontFamily ?? undefined,
+      fontSize: layer.fontSize ?? undefined,
+      fontWeight: layer.fontWeight ?? undefined,
+      lineHeight: layer.lineHeight ?? undefined,
+      letterSpacing: layer.letterSpacing ?? undefined,
+      autoFit: layer.autoFit,
+      minFontSize: layer.minFontSize ?? 8,
+      color: layer.color ?? undefined,
+      align: (layer.align as MangaPanelLayer['align']) ?? undefined,
+      writingMode: layer.writingMode as MangaPanelLayer['writingMode'],
+      bubbleStyle: layer.bubbleStyle as MangaPanelLayer['bubbleStyle'],
+      tailStyle: layer.tailStyle as MangaPanelLayer['tailStyle'],
+      bubblePoints: layer.bubblePoints
+        ? (JSON.parse(layer.bubblePoints) as MangaPanelLayer['bubblePoints'])
+        : undefined,
+      background: layer.background ?? undefined,
+      borderColor: layer.borderColor ?? undefined,
+      borderWidth: layer.borderWidth ?? undefined,
+      cornerRadius: layer.cornerRadius ?? undefined,
+      strokeColor: layer.strokeColor ?? undefined,
+      strokeWidth: layer.strokeWidth ?? undefined,
+      shadowColor: layer.shadowColor ?? undefined,
+      shadowBlur: layer.shadowBlur ?? 0,
+      shadowOffsetX: layer.shadowOffsetX ?? 0,
+      shadowOffsetY: layer.shadowOffsetY ?? 0,
+      tailX: layer.tailX ?? undefined,
+      tailY: layer.tailY ?? undefined,
+    })
+    layersByPanel.set(layer.panelId, list)
+  }
+
   const document: MangaDocument = {
     format: MANGA_FORMAT,
     version: MANGA_VERSION,
@@ -921,6 +985,15 @@ export function getMangaDocument(projectId: string): {
         imageFilter: panel.imageFilter as MangaPanel['imageFilter'],
         points: panelPointsFromRow(panel.panelPoints),
         split: panelSplitFromRow(panel.panelSplit),
+        rasterWidth: panel.rasterWidth ?? undefined,
+        rasterHeight: panel.rasterHeight ?? undefined,
+        rasterFit:
+          panel.rasterFit === 'contain' ||
+          panel.rasterFit === 'cover' ||
+          panel.rasterFit === 'stretch'
+            ? panel.rasterFit
+            : undefined,
+        layers: layersByPanel.get(panel.id) ?? [],
       })),
     })),
   }
@@ -940,6 +1013,7 @@ export function saveMangaDocument(
 
   const pageIds = new Set<string>()
   const panelIds = new Set<string>()
+  const layerIds = new Set<string>()
   for (const page of document.pages) {
     if (pageIds.has(page.id)) {
       throw new RepoError('VALIDATION_FAILED', `duplicate page id ${page.id}`)
@@ -950,6 +1024,12 @@ export function saveMangaDocument(
         throw new RepoError('VALIDATION_FAILED', `duplicate panel id ${panel.id}`)
       }
       panelIds.add(panel.id)
+      for (const layer of panel.layers ?? []) {
+        if (layerIds.has(layer.id)) {
+          throw new RepoError('VALIDATION_FAILED', `duplicate layer id ${layer.id}`)
+        }
+        layerIds.add(layer.id)
+      }
     }
   }
 
@@ -1018,10 +1098,68 @@ export function saveMangaDocument(
             imageFilter: panel.imageFilter ?? 'none',
             panelPoints: panel.points ? JSON.stringify(panel.points) : null,
             panelSplit: panel.split ? JSON.stringify(panel.split) : null,
+            rasterWidth: panel.rasterWidth ?? null,
+            rasterHeight: panel.rasterHeight ?? null,
+            rasterFit: panel.rasterFit ?? null,
             createdAt: timestamp,
             updatedAt: timestamp,
           })
           .run()
+        for (const [layerPosition, layer] of (panel.layers ?? []).entries()) {
+          tx.insert(schema.mangaPanelLayers)
+            .values({
+              id: layer.id,
+              panelId: panel.id,
+              position: layerPosition,
+              kind: layer.kind,
+              name: layer.name,
+              visible: layer.visible,
+              locked: layer.locked,
+              includeInModel: layer.includeInModel,
+              opacity: layer.opacity,
+              blendMode: layer.blendMode ?? 'source-over',
+              groupId: layer.groupId ?? null,
+              assetHash: layer.assetHash ?? null,
+              maskHash: layer.maskHash ?? null,
+              maskFeather: layer.maskFeather ?? 0,
+              x: layer.x,
+              y: layer.y,
+              width: layer.width,
+              height: layer.height,
+              content: layer.text ?? null,
+              fontHash: layer.fontHash ?? null,
+              fontSubsetHash: layer.fontSubsetHash ?? null,
+              fontName: layer.fontName ?? null,
+              fontFamily: layer.fontFamily ?? null,
+              fontSize: layer.fontSize ?? null,
+              fontWeight: layer.fontWeight ?? null,
+              lineHeight: layer.lineHeight ?? null,
+              letterSpacing: layer.letterSpacing ?? null,
+              autoFit: layer.autoFit ?? false,
+              minFontSize: layer.minFontSize ?? 8,
+              color: layer.color ?? null,
+              align: layer.align ?? null,
+              writingMode: layer.writingMode ?? 'horizontal',
+              bubbleStyle: layer.bubbleStyle ?? 'rounded',
+              tailStyle: layer.tailStyle ?? 'triangle',
+              bubblePoints: layer.bubblePoints ? JSON.stringify(layer.bubblePoints) : null,
+              background: layer.background ?? null,
+              borderColor: layer.borderColor ?? null,
+              borderWidth: layer.borderWidth ?? null,
+              cornerRadius: layer.cornerRadius ?? null,
+              strokeColor: layer.strokeColor ?? null,
+              strokeWidth: layer.strokeWidth ?? null,
+              shadowColor: layer.shadowColor ?? null,
+              shadowBlur: layer.shadowBlur ?? 0,
+              shadowOffsetX: layer.shadowOffsetX ?? 0,
+              shadowOffsetY: layer.shadowOffsetY ?? 0,
+              tailX: layer.tailX ?? null,
+              tailY: layer.tailY ?? null,
+              createdAt: timestamp,
+              updatedAt: timestamp,
+            })
+            .run()
+        }
       }
     }
 

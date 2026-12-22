@@ -70,6 +70,9 @@ function documentHashes(kind: string, document: unknown): string[] {
   for (const page of manga.pages) {
     for (const panel of page.panels) {
       if (panel.imageHash) hashes.add(panel.imageHash)
+      for (const layer of panel.layers ?? []) {
+        if (layer.assetHash) hashes.add(layer.assetHash)
+      }
     }
   }
   return [...hashes]

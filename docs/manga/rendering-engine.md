@@ -93,6 +93,6 @@ Do not maintain two independently rendered editors.
 
 ## Related
 
-- Panel Studio/layer editing were removed in the 2026-12-22 simplification; see [rebuild.md](rebuild.md).
+- [Panel Studio](panel-studio.md)
 - [Browser/Fabric baseline](../platform/performance-browser.md)
 - [Manga rebuild](rebuild.md)

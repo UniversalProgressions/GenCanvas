@@ -7,11 +7,10 @@ A personal toolbox for AI image generation, built on [Bun](https://bun.com).
 frontends and one shared backend. Both editors are image-heavy, so they do not share a browser
 document; they share the platform underneath.
 
-> **Status, 2026-12-22.** Manga was simplified to a page/panel image compositor. Cell Workspace,
-> panel layers, brushes, text/bubbles, masks, effects, fonts and AI model paint were removed. Krita /
-> Krita AI Diffusion are external tools; GenCanvas manages pages, panel geometry, one image per
-> panel, image transforms, autosave and export. Project import/export and Krita `.kra` linking are
-> deferred.
+> **Status, 2026-12-22.** Manga keeps its full non-AI editing surface: Cell Workspace with
+> panel-internal layers, brushes, text/bubbles, masks, effects, fonts, and the Page Editor with
+> page/panel layout, image transforms, autosave and PNG/CBZ/PDF export. AI/Forge generation remains
+> removed. Project import/export and Krita `.kra` linking are deferred.
 >
 > Design: [`structure.md`](docs/platform/structure.md) · [`central-storage.md`](docs/platform/central-storage.md) ·
 > [`backups.md`](docs/platform/backups.md) · [`style-annotations.md`](docs/atlas/style-annotations.md) ·
@@ -23,13 +22,13 @@ document; they share the platform underneath.
 | Path | Package | Stack |
 | --- | --- | --- |
 | `apps/atlas` | `@gencanvas/atlas` | Svelte 5 + Vite 8 + Svelte Flow; project graph, annotations, Styles |
-| `apps/manga` | `@gencanvas/manga` | Svelte 5 + Vite 8 + Tailwind 4.3.x; Fabric.js page layout + one-image panels |
+| `apps/manga` | `@gencanvas/manga` | Svelte 5 + Vite 8 + Tailwind 4.3.x; Fabric.js page + Cell Workspace |
 | `apps/server` | `@gencanvas/server` | Bun + Elysia 1.x + SQLite (`bun:sqlite`); one process, one migration history |
 | `packages/shared` | `@gencanvas/shared` | Atlas/Manga documents, DTOs, tag normalization |
 | `packages/web-common` | `@gencanvas/web-common` | Eden typed API client |
 
 A project has `kind = 'atlas' | 'manga'`. Atlas is the graph journal: nodes, edges, parameter
-diffs, notes, covers and style annotations. Manga is pages, panels and one image per panel; Manga can
+diffs, notes, covers and style annotations. Manga is pages, panels and panel-internal layers/text/bubbles; Manga can
 link the Atlas explorations it used.
 
 ## Atlas
@@ -53,19 +52,20 @@ owns the SQLite file and assembles `.atlas.json`; there is no document JSON colu
 
 ## Manga
 
-`apps/manga` is a separate Tailwind frontend and is deliberately small:
+`apps/manga` is a separate Tailwind frontend with a Fabric.js Page Editor and a modal Cell Workspace:
 
-- Fabric.js page layout: pages, rectangular/polygon panels, one image per panel, vertex editing,
-  straight knife split, ratio/grid/random split and blank-panel merge. Page-level undo/redo, page
-  presets/layout templates, duplicate/delete/reorder, thumbnails.
-- Image work: upload, drag a file onto a specific panel, paste from clipboard, panel copy/paste,
-  image pan/zoom/rotate/flip/source crop/filter presets.
-- Export: current page PNG, all pages CBZ (`ComicInfo.xml` + PNGs), or all pages PDF with DPI/bleed.
-- Save: server SQLite document with revision/conflicts, 700 ms local draft plus
-  10 s-idle / 30 s-max server autosave.
-- No Cell Workspace, panel layers, text/bubbles, brush/eraser, masks, effects, fonts or AI
-  generation. Draw/generate externally in Krita or Krita AI Diffusion, then insert the result image.
-- Project import/export and Krita `.kra` cell linking are deferred; the project history is in git.
+- Page Editor: page/polygon-panel layout, image upload/drag-drop/clipboard, image transforms,
+  vertex editing, straight knife split, ratio/grid/random split, blank-panel merge, page history,
+  autosave, PNG/CBZ/PDF export.
+- Cell Workspace: panel-internal layer stack (paint/model/text/bubble/reference/group), raster
+  brush/eraser, masks, blend modes, groups, opacity, layer history, CJK horizontal/vertical text,
+  bubble shapes/tails/custom outlines, font upload/subsetting, auto-fit, shadows, vertical
+  punctuation, screentone/speed-line effects, group preview and view pan/zoom.
+- **No AI generation**: the Forge img2img proxy, Base model/LoRA controls and model-paint UI were
+  removed in 2026-12-22. `model` layers remain as imported/external raster layers.
+- Project save stays on the GenCanvas server (SQLite/revision/autosave); Manga Editor Desu's
+  Zip-per-save project management is not used.
+- Project import/export and Krita `.kra` linking are deferred.
 
 Cross-tool: link Atlas projects from a Manga project; the shared `web-common` Styles panel searches
 Atlas annotations. PWA shell caches the app shell; API calls stay network-only.
